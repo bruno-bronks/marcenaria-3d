@@ -2,7 +2,7 @@
 nome: ""                     # obrigatório (ex.: projeto-svc)
 dono: plataforma
 imagem:
-  repositorio: ""            # ex.: ghcr.io/esquadro/esquadro-projeto-svc
+  repositorio: ""            # ex.: ghcr.io/bruno-bronks/esquadro-projeto-svc
   digest: ""                 # obrigatório: sha256:... (política exigir-digest)
 replicas: 1
 porta: 8080

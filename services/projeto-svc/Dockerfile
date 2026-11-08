@@ -3,8 +3,8 @@
 # Em CI as imagens base são fixadas por digest (Renovate atualiza) — docs/09-qualidade/sast-sbom.md §4.
 
 FROM node:22.12.0-bookworm-slim AS build
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-RUN corepack enable
+# corepack do Node 22.12 tem chaves de assinatura do npm desatualizadas → pnpm fixado via npm
+RUN npm install -g pnpm@9.15.4 --no-fund --no-audit
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/core/package.json packages/core/
@@ -19,7 +19,7 @@ FROM gcr.io/distroless/nodejs22-debian12:nonroot AS runtime
 ARG SERVICE_VERSION=0.0.0-dev
 ENV NODE_ENV=production SERVICE_VERSION=${SERVICE_VERSION} PORT=8080
 LABEL org.opencontainers.image.title="esquadro-projeto-svc" \
-      org.opencontainers.image.source="https://github.com/esquadro/esquadro" \
+      org.opencontainers.image.source="https://github.com/bruno-bronks/marcenaria-3d" \
       org.opencontainers.image.licenses="LicenseRef-Proprietary"
 WORKDIR /app
 COPY --from=build --chown=nonroot:nonroot /repo/services/projeto-svc/dist/main.js ./main.js

@@ -14,7 +14,7 @@ spec:
         any:
           - resources: { kinds: [Pod], namespaces: [esquadro] }
       verifyImages:
-        - imageReferences: ["ghcr.io/esquadro/esquadro-*"]
+        - imageReferences: ["ghcr.io/bruno-bronks/esquadro-*"]
           mutateDigest: false
           verifyDigest: true
           required: true
@@ -22,7 +22,7 @@ spec:
             - entries:
                 - keyless:
                     issuer: https://token.actions.githubusercontent.com
-                    subject: "https://github.com/esquadro/esquadro/.github/workflows/release.yml@refs/heads/main"
+                    subject: "https://github.com/bruno-bronks/marcenaria-3d/.github/workflows/release.yml@refs/heads/main"
                     rekor: { url: https://rekor.sigstore.dev }
 ---
 apiVersion: kyverno.io/v1

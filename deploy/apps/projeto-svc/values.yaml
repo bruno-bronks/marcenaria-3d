@@ -1,7 +1,7 @@
 nome: projeto-svc
 dono: time-projeto
 imagem:
-  repositorio: ghcr.io/esquadro/esquadro-projeto-svc
+  repositorio: ghcr.io/bruno-bronks/esquadro-projeto-svc
   # Atualizado por PR automático do workflow release.yml (nunca à mão).
   digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 replicas: 1
