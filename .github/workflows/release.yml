@@ -64,7 +64,10 @@ jobs:
         run: |
           cosign sign --yes "${IMAGEM}@${{ steps.build.outputs.digest }}"
           cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "${IMAGEM}@${{ steps.build.outputs.digest }}"
+      # Atestação do GitHub indisponível em repositório privado de conta pessoal; nesse caso a
+      # proveniência vem do buildx (provenance: mode=max) + assinatura Cosign acima.
       - name: Atestação de proveniência (SLSA)
+        if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v1
         with:
           subject-name: ${{ env.IMAGEM }}
