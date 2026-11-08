@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: projeto-svc
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/esquadro/esquadro-deploy.git   # SUBSTITUIR
+      targetRevision: main
+      path: deploy/apps/_chart
+      helm:
+        valueFiles:
+          - $valores/deploy/apps/projeto-svc/values.yaml
+    - repoURL: https://github.com/esquadro/esquadro-deploy.git   # SUBSTITUIR
+      targetRevision: main
+      ref: valores
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: esquadro
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }

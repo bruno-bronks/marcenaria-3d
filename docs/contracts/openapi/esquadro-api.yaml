@@ -1,0 +1,1362 @@
+openapi: 3.1.0
+info:
+  title: Esquadro 3D API
+  version: 1.0.0
+  summary: API pública (via BFF) do Esquadro 3D.
+  description: |
+    Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
+    Medidas em milímetros inteiros; dinheiro em centavos inteiros; erros em RFC 9457.
+    O tenant nunca é informado pelo cliente: é derivado do token/sessão.
+  license:
+    name: Proprietária
+    identifier: LicenseRef-Proprietary
+  contact:
+    name: Engenharia Esquadro
+    url: https://esquadro.app/contato
+servers:
+  - url: https://api.esquadro.app
+    description: Produção
+  - url: https://api.staging.esquadro.app
+    description: Staging
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+tags:
+  - name: projetos
+    description: Projetos, módulos e revisões (SPEC-001)
+  - name: engenharia
+    description: Peças, ferragens e validação (SPEC-001)
+  - name: corte
+    description: Plano de corte (SPEC-002)
+  - name: catalogo
+    description: Catálogo e conectores (SPEC-004)
+  - name: orcamentos
+    description: Orçamentos (SPEC-003)
+  - name: exportacoes
+    description: Arquivos de produção (SPEC-005)
+  - name: ia
+    description: Assistente de IA (SPEC-006)
+  - name: jobs
+    description: Tarefas assíncronas
+
+paths:
+  /v1/projetos:
+    get:
+      tags: [projetos]
+      operationId: listarProjetos
+      summary: Lista projetos do tenant
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: Página de projetos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjetoResumo'
+                  proximoCursor:
+                    type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+    post:
+      tags: [projetos]
+      operationId: criarProjeto
+      summary: Cria um projeto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjetoEntrada'
+      responses:
+        '201':
+          description: Criado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Projeto'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/projetos/{projetoId}:
+    parameters:
+      - $ref: '#/components/parameters/ProjetoId'
+    get:
+      tags: [projetos]
+      operationId: obterProjeto
+      summary: Obtém um projeto
+      responses:
+        '200':
+          description: Projeto
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Projeto'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+    put:
+      tags: [projetos]
+      operationId: salvarProjeto
+      summary: Salva o projeto (cria nova revisão)
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          description: Revisão atual conhecida pelo cliente (ETag).
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjetoEntrada'
+      responses:
+        '200':
+          description: Salvo
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Projeto'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflito'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/projetos/{projetoId}/revisoes:
+    parameters:
+      - $ref: '#/components/parameters/ProjetoId'
+    get:
+      tags: [projetos]
+      operationId: listarRevisoes
+      summary: Lista revisões do projeto
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: Revisões
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Revisao'
+                  proximoCursor:
+                    type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
+  /v1/engenharia/pecas:
+    post:
+      tags: [engenharia]
+      operationId: calcularPecas
+      summary: Calcula peças e ferragens de um projeto numa revisão
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReferenciaProjeto'
+      responses:
+        '200':
+          description: Peças e ferragens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoPecas'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/engenharia/validar:
+    post:
+      tags: [engenharia]
+      operationId: validarModulos
+      summary: Valida módulos propostos (sem persistir)
+      description: Usado pelo ia-svc antes de oferecer uma proposta ao usuário (RF-064).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ambiente, modulos]
+              properties:
+                ambiente:
+                  $ref: '#/components/schemas/Ambiente'
+                modulos:
+                  type: array
+                  maxItems: 40
+                  items:
+                    $ref: '#/components/schemas/Modulo'
+      responses:
+        '200':
+          description: Resultado da validação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoValidacao'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+
+  /v1/corte/planos:
+    post:
+      tags: [corte]
+      operationId: calcularPlanoDeCorte
+      summary: Calcula o plano de corte
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ReferenciaProjeto'
+                - type: object
+                  properties:
+                    estrategia:
+                      type: string
+                      enum: [rapida, otimizada]
+                      default: rapida
+      responses:
+        '200':
+          description: Plano calculado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanoDeCorte'
+        '202':
+          $ref: '#/components/responses/JobAceito'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/catalogo/buscar:
+    get:
+      tags: [catalogo]
+      operationId: buscarItemPorReferencia
+      summary: Busca em cascata por referência (local, conectores, IA)
+      parameters:
+        - name: ref
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 64
+          example: FGV-TEL-50
+        - name: usarIa
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Resultado da busca
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fontesConsultadas, itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemCatalogo'
+                  fontesConsultadas:
+                    type: array
+                    items:
+                      type: object
+                      required: [fonte, status]
+                      properties:
+                        fonte:
+                          type: string
+                          examples: [tenant, 'conector:Distribuidora X', ia]
+                        status:
+                          type: string
+                          enum: [encontrado, vazio, erro, ignorado]
+                        duracaoMs:
+                          type: integer
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+
+  /v1/catalogo/itens:
+    get:
+      tags: [catalogo]
+      operationId: listarItens
+      summary: Lista itens do catálogo do tenant
+      parameters:
+        - name: tipo
+          in: query
+          schema:
+            $ref: '#/components/schemas/TipoItem'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limite'
+      responses:
+        '200':
+          description: Itens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ItemCatalogo'
+                  proximoCursor:
+                    type: [string, 'null']
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+
+  /v1/conectores:
+    get:
+      tags: [catalogo]
+      operationId: listarConectores
+      summary: Lista conectores (nunca devolve credenciais)
+      responses:
+        '200':
+          description: Conectores
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Conector'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+    post:
+      tags: [catalogo]
+      operationId: criarConector
+      summary: Cria um conector de fornecedor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConectorEntrada'
+      responses:
+        '201':
+          description: Criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conector'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/orcamentos:
+    post:
+      tags: [orcamentos]
+      operationId: criarOrcamento
+      summary: Cria rascunho de orçamento a partir de um projeto/revisão
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ReferenciaProjeto'
+                - type: object
+                  properties:
+                    config:
+                      $ref: '#/components/schemas/ConfigComercial'
+      responses:
+        '201':
+          description: Rascunho criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Orcamento'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/orcamentos/{orcamentoId}/emitir:
+    parameters:
+      - name: orcamentoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [orcamentos]
+      operationId: emitirOrcamento
+      summary: Emite (congela) a versão do orçamento
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Emitido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Orcamento'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflito'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/exportacoes:
+    post:
+      tags: [exportacoes]
+      operationId: solicitarExportacao
+      summary: Solicita um arquivo de produção ou comercial
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ReferenciaProjeto'
+                - type: object
+                  required: [tipo]
+                  properties:
+                    tipo:
+                      type: string
+                      enum: [csv, dxf, dxf-pecas, etiquetas, book, cortecloud, leoplan]
+                    agrupar:
+                      type: boolean
+                      default: false
+      responses:
+        '202':
+          $ref: '#/components/responses/JobAceito'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/jobs/{jobId}:
+    get:
+      tags: [jobs]
+      operationId: obterJob
+      summary: Status de uma tarefa assíncrona
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
+  /v1/ia/gerar:
+    post:
+      tags: [ia]
+      operationId: gerarLayoutIa
+      summary: Gera proposta de layout a partir de descrição (streaming SSE)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [descricao, ambiente]
+              properties:
+                descricao:
+                  type: string
+                  minLength: 10
+                  maxLength: 8000
+                ambiente:
+                  $ref: '#/components/schemas/Ambiente'
+      responses:
+        '200':
+          description: |
+            Fluxo SSE. Eventos `progresso` (`{"etapa":"interpretando|gerando|validando"}`)
+            e um evento final `proposta` com `PropostaLayout`.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-esq_sessao
+      description: Sessão do BFF (HttpOnly, Secure, SameSite=Lax).
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token Keycloak para chamadas serviço a serviço e agentes MCP.
+
+  headers:
+    ETag:
+      description: Revisão atual do recurso.
+      schema:
+        type: string
+
+  parameters:
+    ProjetoId:
+      name: projetoId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+    Limite:
+      name: limite
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+
+  responses:
+    NaoAutenticado:
+      description: Sessão ausente ou expirada
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    Proibido:
+      description: Papel sem permissão
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    NaoEncontrado:
+      description: Não encontrado (inclui recurso de outro tenant)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    Conflito:
+      description: Conflito de revisão ou transição de status inválida
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    Invalido:
+      description: Entrada inválida ou regra de negócio violada
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    LimiteExcedido:
+      description: Limite do plano ou de taxa excedido
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    Indisponivel:
+      description: Dependência indisponível (ex. provedor de IA)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    JobAceito:
+      description: Tarefa aceita para processamento assíncrono
+      headers:
+        Location:
+          description: URL do job
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Job'
+
+  schemas:
+    Mm:
+      type: integer
+      minimum: 0
+      maximum: 20000
+      description: Milímetros inteiros.
+    Centavos:
+      type: integer
+      format: int64
+      description: Valor monetário em centavos de real.
+    Ref:
+      type: string
+      pattern: '^[A-Z0-9][A-Z0-9._-]{1,63}$'
+      examples: [DTX-BRD]
+    Edges:
+      type: array
+      description: Fita nas bordas [C1, C2, L1, L2]; C1 = borda frontal.
+      minItems: 4
+      maxItems: 4
+      items:
+        type: integer
+        enum: [0, 1]
+    TipoModulo:
+      type: string
+      enum: [balcao, aereo, gaveteiro, torre, estante, nicho, painel, tampo]
+    TipoItem:
+      type: string
+      enum: [chapa, fundo, dobradica, corredica, puxador, acessorio]
+
+    Problema:
+      type: object
+      description: RFC 9457 Problem Details
+      required: [type, title, status, codigo]
+      properties:
+        type:
+          type: string
+          format: uri
+          examples: ['https://esquadro.app/erros/CORTE_PECA_NAO_CABE']
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        codigo:
+          type: string
+          examples: [PROJETO_CONFLITO]
+        traceId:
+          type: string
+        erros:
+          type: array
+          items:
+            type: object
+            required: [campo, mensagem]
+            properties:
+              campo:
+                type: string
+              mensagem:
+                type: string
+
+    Ambiente:
+      type: object
+      required: [w, d, h]
+      properties:
+        w:
+          type: integer
+          minimum: 800
+          maximum: 20000
+        d:
+          type: integer
+          minimum: 800
+          maximum: 20000
+        h:
+          type: integer
+          minimum: 2000
+          maximum: 6000
+        wallR:
+          type: boolean
+          default: false
+        floor:
+          type: string
+          default: madeira
+
+    Modulo:
+      type: object
+      required: [id, type, nome, x, y, z, rot, w, h, d, t]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/TipoModulo'
+        nome:
+          type: string
+          maxLength: 80
+        x:
+          $ref: '#/components/schemas/Mm'
+        y:
+          $ref: '#/components/schemas/Mm'
+        z:
+          $ref: '#/components/schemas/Mm'
+        rot:
+          type: integer
+          enum: [0, 90, 180, 270]
+        w:
+          type: integer
+          minimum: 150
+          maximum: 3000
+        h:
+          type: integer
+          minimum: 18
+          maximum: 2750
+        d:
+          type: integer
+          minimum: 18
+          maximum: 1200
+        t:
+          type: integer
+          enum: [15, 18, 25]
+        doors:
+          type: integer
+          minimum: 0
+          maximum: 6
+        drawers:
+          type: integer
+          minimum: 0
+          maximum: 8
+        drawerPos:
+          type: string
+          enum: [topo, base]
+        shelves:
+          type: integer
+          minimum: 0
+          maximum: 12
+        div:
+          type: integer
+          minimum: 0
+          maximum: 6
+        feet:
+          type: boolean
+        panel:
+          type: boolean
+        top:
+          type: boolean
+        mat:
+          $ref: '#/components/schemas/Ref'
+        matF:
+          $ref: '#/components/schemas/Ref'
+        matB:
+          $ref: '#/components/schemas/Ref'
+        hinge:
+          $ref: '#/components/schemas/Ref'
+        slide:
+          $ref: '#/components/schemas/Ref'
+        handle:
+          $ref: '#/components/schemas/Ref'
+        ov:
+          type: object
+          description: Overrides por chave de peça.
+          additionalProperties:
+            type: object
+            properties:
+              mat:
+                $ref: '#/components/schemas/Ref'
+              edges:
+                $ref: '#/components/schemas/Edges'
+              ops:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Operacao'
+
+    Operacao:
+      oneOf:
+        - type: object
+          required: [k, x, y, d]
+          properties:
+            k:
+              const: furo
+            x:
+              type: number
+            y:
+              type: number
+            d:
+              type: number
+              exclusiveMinimum: 0
+            prof:
+              type: number
+            auto:
+              type: boolean
+        - type: object
+          required: [k, x, y, len, wid, dir]
+          properties:
+            k:
+              const: rasgo
+            x:
+              type: number
+            y:
+              type: number
+            len:
+              type: number
+              exclusiveMinimum: 0
+            wid:
+              type: number
+              exclusiveMinimum: 0
+            prof:
+              type: number
+            dir:
+              type: string
+              enum: [L, W]
+            auto:
+              type: boolean
+      discriminator:
+        propertyName: k
+
+    ProjetoEntrada:
+      type: object
+      required: [nome, ambiente, modulos]
+      properties:
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 120
+        cliente:
+          type: object
+          description: Dados pessoais (LGPD) — cifrados em repouso.
+          properties:
+            nome:
+              type: string
+              maxLength: 120
+            telefone:
+              type: string
+              maxLength: 30
+            endereco:
+              type: string
+              maxLength: 300
+        ambiente:
+          $ref: '#/components/schemas/Ambiente'
+        modulos:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/Modulo'
+        config:
+          $ref: '#/components/schemas/ConfigComercial'
+
+    Projeto:
+      allOf:
+        - $ref: '#/components/schemas/ProjetoEntrada'
+        - type: object
+          required: [id, rev, criadoEm, atualizadoEm]
+          properties:
+            id:
+              type: string
+              format: uuid
+            rev:
+              type: integer
+              minimum: 1
+            criadoEm:
+              type: string
+              format: date-time
+            atualizadoEm:
+              type: string
+              format: date-time
+
+    ProjetoResumo:
+      type: object
+      required: [id, nome, rev, atualizadoEm]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        rev:
+          type: integer
+        atualizadoEm:
+          type: string
+          format: date-time
+        qtdModulos:
+          type: integer
+
+    Revisao:
+      type: object
+      required: [rev, autor, criadoEm]
+      properties:
+        rev:
+          type: integer
+        autor:
+          type: string
+          description: Usuário ou `ia:<modelo>` + usuário
+        criadoEm:
+          type: string
+          format: date-time
+        resumo:
+          type: string
+
+    ReferenciaProjeto:
+      type: object
+      required: [projetoId, rev]
+      properties:
+        projetoId:
+          type: string
+          format: uuid
+        rev:
+          type: integer
+          minimum: 1
+
+    Peca:
+      type: object
+      required: [code, key, nome, role, mod, L, W, t, edges, mat, grain, ops]
+      properties:
+        code:
+          type: string
+          pattern: '^P[0-9]+$'
+        key:
+          type: string
+        nome:
+          type: string
+        role:
+          type: string
+          enum: [corpo, frente, fundo, gaveta]
+        mod:
+          type: string
+          format: uuid
+        L:
+          type: integer
+          minimum: 1
+        W:
+          type: integer
+          minimum: 1
+        t:
+          type: integer
+        edges:
+          $ref: '#/components/schemas/Edges'
+        mat:
+          $ref: '#/components/schemas/Ref'
+        grain:
+          type: boolean
+        ops:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operacao'
+
+    ResultadoPecas:
+      type: object
+      required: [coreVersion, hash, pecas, ferragens]
+      properties:
+        coreVersion:
+          type: string
+        hash:
+          type: string
+          description: SHA-256 do JSON canônico (determinismo).
+        pecas:
+          type: array
+          items:
+            $ref: '#/components/schemas/Peca'
+        ferragens:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 1
+        avisos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Aviso'
+
+    Aviso:
+      type: object
+      required: [codigo, mensagem]
+      properties:
+        codigo:
+          type: string
+        mensagem:
+          type: string
+        moduloId:
+          type: string
+          format: uuid
+        severidade:
+          type: string
+          enum: [info, aviso, bloqueante]
+
+    ResultadoValidacao:
+      type: object
+      required: [valido, avisos]
+      properties:
+        valido:
+          type: boolean
+        avisos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Aviso'
+
+    Colocacao:
+      type: object
+      required: [code, x, y, w, h, rot]
+      properties:
+        code:
+          type: string
+        x:
+          type: integer
+        y:
+          type: integer
+        w:
+          type: integer
+        h:
+          type: integer
+        rot:
+          type: boolean
+
+    PlanoDeCorte:
+      type: object
+      required: [estrategia, grupos, hash]
+      properties:
+        estrategia:
+          type: string
+          enum: [rapida, otimizada]
+        parcial:
+          type: boolean
+          default: false
+        hash:
+          type: string
+        config:
+          type: object
+          required: [sheetL, sheetW, trim, kerf]
+          properties:
+            sheetL:
+              type: integer
+            sheetW:
+              type: integer
+            trim:
+              type: integer
+            kerf:
+              type: integer
+              minimum: 0
+              maximum: 10
+        grupos:
+          type: array
+          items:
+            type: object
+            required: [mat, t, chapas, sobra]
+            properties:
+              mat:
+                $ref: '#/components/schemas/Ref'
+              t:
+                type: integer
+              chapas:
+                type: array
+                items:
+                  type: object
+                  required: [colocacoes, aproveitamento]
+                  properties:
+                    colocacoes:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Colocacao'
+                    aproveitamento:
+                      type: number
+                      minimum: 0
+                      maximum: 1
+              sobra:
+                type: array
+                description: Códigos de peças que não cabem (bloqueia produção).
+                items:
+                  type: string
+
+    ItemCatalogo:
+      type: object
+      required: [ref, fab, nome, tipo, cor, tex, source]
+      properties:
+        ref:
+          $ref: '#/components/schemas/Ref'
+        fab:
+          type: string
+        nome:
+          type: string
+        tipo:
+          $ref: '#/components/schemas/TipoItem'
+        cor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        tex:
+          type: string
+          enum: [liso, madeira]
+        precos:
+          type: object
+          description: Espessura em mm → preço em centavos (chapa e fundo).
+          propertyNames:
+            pattern: '^[0-9]{1,2}$'
+          additionalProperties:
+            $ref: '#/components/schemas/Centavos'
+        preco:
+          $ref: '#/components/schemas/Centavos'
+        fita:
+          $ref: '#/components/schemas/Centavos'
+        source:
+          type: string
+          examples: [base, tabela, 'conector:Distribuidora X', ia-nao-verificado]
+      examples:
+        - ref: DTX-BRD
+          fab: Duratex
+          nome: MDF Branco Diamante
+          tipo: chapa
+          cor: '#F2F2EE'
+          tex: liso
+          precos:
+            '15': 25500
+            '18': 28900
+            '25': 40500
+          fita: 190
+          source: base
+
+    ConectorEntrada:
+      type: object
+      required: [nome, tipo, baseUrl, path, mapa]
+      properties:
+        nome:
+          type: string
+          maxLength: 80
+        tipo:
+          type: string
+          enum: [rest-json, csv-url, adaptador-nativo]
+        baseUrl:
+          type: string
+          format: uri
+          pattern: '^https://'
+        path:
+          type: string
+          examples: ['/produtos/{ref}']
+        authHeader:
+          type: string
+          examples: [X-API-Key]
+        credencial:
+          type: string
+          writeOnly: true
+          description: Gravada cifrada; nunca devolvida.
+        mapa:
+          type: object
+          required: [ref, nome, preco]
+          properties:
+            ref:
+              type: string
+            nome:
+              type: string
+            fab:
+              type: string
+            preco:
+              type: string
+            tipo:
+              type: string
+            cor:
+              type: string
+
+    Conector:
+      type: object
+      required: [id, nome, tipo, baseUrl, path, status, segredoConfigurado]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nome:
+          type: string
+        tipo:
+          type: string
+          enum: [rest-json, csv-url, adaptador-nativo]
+        baseUrl:
+          type: string
+          format: uri
+        path:
+          type: string
+        status:
+          type: string
+          enum: [ok, erro, desativado]
+        segredoConfigurado:
+          type: boolean
+        ultimoSucesso:
+          type: [string, 'null']
+          format: date-time
+
+    ConfigComercial:
+      type: object
+      properties:
+        sheetL:
+          type: integer
+          default: 2750
+        sheetW:
+          type: integer
+          default: 1850
+        kerf:
+          type: integer
+          default: 4
+        trim:
+          type: integer
+          default: 10
+        chargeMode:
+          type: string
+          enum: [inteira, area]
+          default: inteira
+        perdaFita:
+          type: number
+          default: 10
+        moM2:
+          $ref: '#/components/schemas/Centavos'
+        instalacao:
+          $ref: '#/components/schemas/Centavos'
+        frete:
+          $ref: '#/components/schemas/Centavos'
+        margem:
+          type: number
+          minimum: 0
+          default: 35
+        impostos:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 6
+          description: Valores acima de 60 são tratados como 60.
+        descontoVista:
+          type: number
+          minimum: 0
+          maximum: 100
+          default: 5
+        parcelas:
+          type: integer
+          minimum: 1
+          default: 10
+        prazo:
+          type: integer
+          default: 30
+        validade:
+          type: integer
+          default: 15
+        garantia:
+          type: integer
+          default: 12
+
+    Orcamento:
+      type: object
+      required: [id, projetoId, versao, status, custo, total, vista, perMod]
+      properties:
+        id:
+          type: string
+          format: uuid
+        projetoId:
+          type: string
+          format: uuid
+        projetoRev:
+          type: integer
+        versao:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [rascunho, emitido, enviado, aprovado, recusado, expirado]
+        matCost:
+          $ref: '#/components/schemas/Centavos'
+        fitaCost:
+          $ref: '#/components/schemas/Centavos'
+        hwCost:
+          $ref: '#/components/schemas/Centavos'
+        mo:
+          $ref: '#/components/schemas/Centavos'
+        custo:
+          $ref: '#/components/schemas/Centavos'
+        comMargem:
+          $ref: '#/components/schemas/Centavos'
+        total:
+          $ref: '#/components/schemas/Centavos'
+        vista:
+          $ref: '#/components/schemas/Centavos'
+        perMod:
+          type: array
+          items:
+            type: object
+            required: [moduloId, valor]
+            properties:
+              moduloId:
+                type: string
+                format: uuid
+              valor:
+                $ref: '#/components/schemas/Centavos'
+        avisos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Aviso'
+        emitidoEm:
+          type: [string, 'null']
+          format: date-time
+
+    Job:
+      type: object
+      required: [id, status, criadoEm]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pendente, executando, concluido, falhou]
+        criadoEm:
+          type: string
+          format: date-time
+        arquivoUrl:
+          type: [string, 'null']
+          format: uri
+          description: URL pré-assinada (15 min) quando concluído.
+        erro:
+          oneOf:
+            - $ref: '#/components/schemas/Problema'
+            - type: 'null'

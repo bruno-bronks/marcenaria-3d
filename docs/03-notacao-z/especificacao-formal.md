@@ -1,0 +1,301 @@
+# Especificação formal em Notação Z
+
+| Campo | Valor |
+|---|---|
+| Status | Aprovado (v1.0) |
+| Fase | 03 — Notação Z |
+| Entradas | [SPEC-001](../02-spec-driven/specs/SPEC-001-modulo-parametrico.md), [SPEC-002](../02-spec-driven/specs/SPEC-002-plano-de-corte.md), [SPEC-003](../02-spec-driven/specs/SPEC-003-orcamento-custos.md), [SPEC-007](../02-spec-driven/specs/SPEC-007-identidade-tenancy.md) |
+| Saídas | Testes de propriedade (§8), [arquitetura](../04-arquitetura/visao-arquitetural.md) |
+| Critério de saída | Esquemas verificados com *type checker* Z (fuzz ou CZT); cada invariante com teste de propriedade correspondente |
+
+## 1. Por que Z aqui
+
+O coração do produto é um cálculo: se uma peça sai sobreposta no plano de corte ou o preço sai errado, a marcenaria perde dinheiro na chapa ou no orçamento. Z formaliza **o que é um resultado correto** independentemente do algoritmo (MaxRects hoje, outro amanhã). Formalizamos só o domínio crítico — Engenharia, Corte, Orçamento e isolamento de tenant —, não a UI.
+
+Notação: ℕ naturais, ℕ₁ naturais positivos, ℤ inteiros, ℝ reais (usados apenas para razões), `⇸` função parcial, `→` função total, `↦` maplet, `#` cardinalidade, `dom`/`ran` domínio/imagem, `⊕` sobrescrita, `Δ` muda estado, `Ξ` não muda, `?` entrada, `!` saída, `'` estado posterior. Schemas em caixa ASCII.
+
+## 2. Tipos básicos e constantes
+
+```
+[ID_MODULO, ID_PECA, REF, TENANT, ID_PROJETO]
+
+MM == ℕ                         -- milímetros inteiros
+CENTAVOS == ℤ
+BIT ::= 0 | 1
+TIPO ::= balcao | aereo | gaveteiro | torre | estante | nicho | painel | tampo
+PAPEL ::= corpo | frente | fundo | gaveta
+TEXTURA ::= liso | madeira
+ROT ::= r0 | r90 | r180 | r270
+
+FITA == BIT × BIT × BIT × BIT    -- (C1, C2, L1, L2)
+
+│ bt, gap, kerfMax : ℕ
+├──────────────────
+│ bt = 6 ∧ gap = 3 ∧ kerfMax = 10
+```
+
+## 3. Módulo e peça
+
+```
+┌─ Modulo ─────────────────────────────────────────────
+│ id : ID_MODULO
+│ tipo : TIPO
+│ x, y, z : MM
+│ rot : ROT
+│ w, h, d, t : MM
+│ portas, gavetas, prateleiras, divisorias : ℕ
+│ mat, matF, matB : REF
+├──────────────────────────────────────────────────────
+│ t ∈ {15, 18, 25}
+│ 150 ≤ w ≤ 3000 ∧ 18 ≤ h ≤ 2750 ∧ 18 ≤ d ≤ 1200
+│ portas ≤ 6 ∧ gavetas ≤ 8 ∧ prateleiras ≤ 12 ∧ divisorias ≤ 6
+│ tipo ∉ {painel, tampo} ⇒ w > 2 * t ∧ d > bt + 20
+│ gavetas > 0 ⇒ w > 2 * t + 26
+└──────────────────────────────────────────────────────
+
+┌─ Peca ───────────────────────────────────────────────
+│ id : ID_PECA
+│ modulo : ID_MODULO
+│ papel : PAPEL
+│ L, W : ℕ₁
+│ t : MM
+│ fita : FITA
+│ mat : REF
+│ veio : 𝔹
+├──────────────────────────────────────────────────────
+│ papel = fundo ⇒ t = bt ∧ fita = (0,0,0,0) ∧ ¬ veio
+└──────────────────────────────────────────────────────
+```
+
+### Operação de geração (função total e determinística)
+
+```
+gerarPecas : Modulo → 𝔽 Peca
+
+∀ m : Modulo •
+  (∀ p : gerarPecas m • p.modulo = m.id)                              -- (Z1) pertencimento
+  ∧ (∀ p : gerarPecas m | p.papel ≠ fundo • p.t = m.t)                 -- (Z2) espessura
+  ∧ (m.tipo = painel ⇒ #(gerarPecas m) = 1)                            -- (Z3)
+  ∧ (m.tipo = tampo  ⇒ #(gerarPecas m) = 2)                            -- (Z4)
+  ∧ (m.tipo ∉ {painel, tampo} ⇒
+        #{p : gerarPecas m | p.papel = fundo ∧ p.L = m.h ∧ p.W = m.w} = 1)  -- (Z5) um fundo de caixa
+```
+
+`gerarPecas` é **função** (não relação): para a mesma entrada existe exatamente uma saída. Isso é a formalização de RF-013 / RNF-013 (determinismo).
+
+### Canecos de dobradiça
+
+```
+canecos : ℕ₁ → ℕ₁
+canecos L = if L ≤ 900 then 2 else if L ≤ 1600 then 3 else if L ≤ 2000 then 4 else 5
+
+∀ L : ℕ₁ | L > 200 • 2 ≤ canecos L ≤ 5 ∧ (∀ L₂ : ℕ₁ | L₂ ≥ L • canecos L₂ ≥ canecos L)   -- (Z6) monotônica
+```
+
+## 4. Chapa e plano de corte
+
+```
+┌─ ConfigChapa ────────────────────────────────────────
+│ sheetL, sheetW, trim, kerf : MM
+├──────────────────────────────────────────────────────
+│ 2 * trim < sheetW ≤ sheetL
+│ kerf ≤ kerfMax
+└──────────────────────────────────────────────────────
+
+SW, SH : ConfigChapa → ℕ₁
+SW c = c.sheetL − 2 * c.trim
+SH c = c.sheetW − 2 * c.trim
+
+┌─ Colocacao ──────────────────────────────────────────
+│ peca : ID_PECA
+│ chapa : ℕ₁
+│ px, py : MM                  -- canto na área útil
+│ rot : 𝔹
+│ cw, ch : ℕ₁                  -- extensão ocupada SEM kerf
+└──────────────────────────────────────────────────────
+```
+
+Ocupação com kerf de uma colocação `k` em `c`: o retângulo semiaberto
+`occ(k) = [k.px, k.px + k.cw + c.kerf) × [k.py, k.py + k.ch + c.kerf)`.
+
+```
+┌─ PlanoDeCorte ───────────────────────────────────────
+│ cfg : ConfigChapa
+│ pecas : 𝔽 Peca
+│ tex : REF → TEXTURA
+│ col : ID_PECA ⇸ Colocacao
+│ sobra : 𝔽 ID_PECA
+│ nChapas : ℕ
+├──────────────────────────────────────────────────────
+│ -- (Z7) partição: toda peça está colocada XOR na sobra
+│ dom col ∪ sobra = { p : pecas • p.id } ∧ dom col ∩ sobra = ∅
+│
+│ -- (Z8) dentro da área útil
+│ ∀ k : ran col • k.px + k.cw ≤ SW cfg ∧ k.py + k.ch ≤ SH cfg ∧ k.chapa ≤ nChapas
+│
+│ -- (Z9) dimensões preservadas (com ou sem rotação)
+│ ∀ p : pecas | p.id ∈ dom col •
+│     let k == col p.id • (¬ k.rot ∧ k.cw = p.L ∧ k.ch = p.W) ∨ (k.rot ∧ k.cw = p.W ∧ k.ch = p.L)
+│
+│ -- (Z10) veio: madeira com veio nunca gira
+│ ∀ p : pecas | p.id ∈ dom col ∧ p.veio ∧ tex p.mat = madeira • ¬ (col p.id).rot
+│
+│ -- (Z11) sem sobreposição na mesma chapa (considerando kerf)
+│ ∀ a, b : ran col | a ≠ b ∧ a.chapa = b.chapa • occ(a) ∩ occ(b) = ∅
+│
+│ -- (Z12) sobra só quando realmente não cabe numa chapa vazia
+│ ∀ p : pecas | p.id ∈ sobra •
+│     ¬ (p.L ≤ SW cfg ∧ p.W ≤ SH cfg) ∧
+│     (p.veio ∧ tex p.mat = madeira ∨ ¬ (p.W ≤ SW cfg ∧ p.L ≤ SH cfg))
+│
+│ -- (Z13) sem chapa vazia
+│ ∀ i : 1 .. nChapas • ∃ k : ran col • k.chapa = i
+│
+│ -- (Z14) grupo homogêneo
+│ ∀ p, q : pecas • p.mat = q.mat ∧ p.t = q.t
+└──────────────────────────────────────────────────────
+```
+
+> **Fase F0:** o teste de propriedade derivado de Z11 encontrou um contraexemplo no `packSheets` do protótipo (peças encostadas sem kerf), presente inclusive no projeto demo. A correção virou a regra R13 da [SPEC-002](../02-spec-driven/specs/SPEC-002-plano-de-corte.md); a formalização se pagou já na primeira fase.
+>
+> Z11 usa `occ` semiaberto: a peça ocupa sua medida + kerf, mas a última coluna/linha de kerf pode coincidir com a borda da área útil (Z8 não soma kerf). Isso formaliza a observação de T-SPEC-002-01.
+
+### Operação
+
+```
+┌─ Empacotar ──────────────────────────────────────────
+│ cfg? : ConfigChapa
+│ pecas? : 𝔽 Peca
+│ tex? : REF → TEXTURA
+│ plano! : PlanoDeCorte
+├──────────────────────────────────────────────────────
+│ plano!.cfg = cfg? ∧ plano!.pecas = pecas? ∧ plano!.tex = tex?
+└──────────────────────────────────────────────────────
+```
+
+`Empacotar` não fixa o algoritmo: **qualquer** implementação cujo resultado satisfaz o invariante de `PlanoDeCorte` é correta. Otimalidade (menor `nChapas`) é objetivo, não invariante — medida por benchmark (RNF-001) e por `corte_aproveitamento_ratio`.
+
+```
+-- Monotonia da estratégia otimizada (SPEC-002 R11)
+∀ c, ps, tx • nChapas(EmpacotarOtimizado c ps tx) ≤ nChapas(EmpacotarRapido c ps tx)
+```
+
+## 5. Orçamento
+
+```
+┌─ ConfigComercial ────────────────────────────────────
+│ margem, impostos, descontoVista : ℕ       -- %
+│ moM2, instalacao, frete : CENTAVOS
+│ parcelas : ℕ₁
+├──────────────────────────────────────────────────────
+│ moM2 ≥ 0 ∧ instalacao ≥ 0 ∧ frete ≥ 0
+│ descontoVista ≤ 100
+└──────────────────────────────────────────────────────
+
+impEf : ℕ → ℕ
+impEf i = min {i, 60}
+
+┌─ Orcamento ──────────────────────────────────────────
+│ cfg : ConfigComercial
+│ matCost, fitaCost, hwCost, mo, custo : ℝ
+│ comMargem, total, vista : ℝ
+│ perMod : ID_MODULO ⇸ CENTAVOS
+├──────────────────────────────────────────────────────
+│ matCost ≥ 0 ∧ fitaCost ≥ 0 ∧ hwCost ≥ 0 ∧ mo ≥ 0
+│ custo = matCost + fitaCost + hwCost + mo + cfg.instalacao + cfg.frete       -- (Z15)
+│ comMargem = custo * (1 + cfg.margem / 100)                                   -- (Z16)
+│ total * (1 − impEf cfg.impostos / 100) = comMargem                           -- (Z17)
+│ vista = total * (1 − cfg.descontoVista / 100)                                -- (Z18)
+│ Σ (ran perMod) = round(total)                                                -- (Z19) rateio fecha
+│ ∀ v : ran perMod • v ≥ 0
+└──────────────────────────────────────────────────────
+
+-- Teoremas (provados à mão; verificados por teste de propriedade)
+⊢ ∀ o : Orcamento • o.total ≥ o.comMargem ≥ o.custo ≥ 0                       -- (T1)
+⊢ ∀ o : Orcamento • o.vista ≤ o.total                                         -- (T2)
+```
+
+### Imutabilidade do orçamento emitido
+
+```
+STATUS ::= rascunho | emitido | enviado | aprovado | recusado | expirado
+
+┌─ OrcamentoVersionado ────────────────────────────────
+│ versoes : ℕ₁ ⇸ Orcamento
+│ status : ℕ₁ ⇸ STATUS
+├──────────────────────────────────────────────────────
+│ dom status = dom versoes
+└──────────────────────────────────────────────────────
+
+┌─ AlterarVersao ──────────────────────────────────────
+│ Δ OrcamentoVersionado
+│ v? : ℕ₁
+│ novo? : Orcamento
+├──────────────────────────────────────────────────────
+│ status v? = rascunho                                   -- (Z20) pré-condição
+│ versoes' = versoes ⊕ {v? ↦ novo?}
+│ status' = status
+└──────────────────────────────────────────────────────
+
+┌─ Aprovar ────────────────────────────────────────────
+│ Δ OrcamentoVersionado
+│ v? : ℕ₁
+├──────────────────────────────────────────────────────
+│ status v? = enviado                                    -- (Z21)
+│ status' = status ⊕ {v? ↦ aprovado}
+│ versoes' = versoes                                     -- conteúdo nunca muda ao aprovar
+└──────────────────────────────────────────────────────
+```
+
+Transições válidas de status (derivadas): `rascunho → emitido → enviado → (aprovado | recusado | expirado)`. Qualquer outra transição é rejeitada (`ORC_TRANSICAO_INVALIDA`).
+
+## 6. Isolamento de tenant
+
+```
+┌─ Repositorio ────────────────────────────────────────
+│ dono : ID_PROJETO ⇸ TENANT
+└──────────────────────────────────────────────────────
+
+┌─ LerProjeto ─────────────────────────────────────────
+│ Ξ Repositorio
+│ tenant? : TENANT
+│ id? : ID_PROJETO
+│ resp! : RESPOSTA
+├──────────────────────────────────────────────────────
+│ (id? ∈ dom dono ∧ dono id? = tenant?) ⇒ resp! = ok
+│ (id? ∉ dom dono ∨ dono id? ≠ tenant?) ⇒ resp! = naoEncontrado     -- (Z22) não revela existência
+└──────────────────────────────────────────────────────
+```
+
+## 7. Pré-condições calculadas (resumo)
+
+| Operação | Pré-condição | Erro quando falha |
+|---|---|---|
+| `gerarPecas` | `m ∈ Modulo` (invariante de Modulo) | `MODULO_PARAMETRO_INVALIDO` |
+| `Empacotar` | `cfg ∈ ConfigChapa` ∧ grupo homogêneo (Z14) | `CORTE_CONFIG_INVALIDA` |
+| Exportar produção | `sobra = ∅` | `PRODUCAO_PLANO_COM_SOBRA` |
+| Emitir orçamento | todo `REF` usado tem preço ∧ `sobra = ∅` | `ORC_ITEM_SEM_PRECO`, `ORC_CORTE_COM_SOBRA` |
+| `AlterarVersao` | `status v? = rascunho` | `ORC_JA_EMITIDO` |
+| `Aprovar` | `status v? = enviado` | `ORC_TRANSICAO_INVALIDA` |
+
+## 8. Mapeamento Z → testes de propriedade
+
+Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia-svc`, **Hypothesis** (Python) quando o Python reimplementa ou valida estruturas.
+
+| Invariante | Propriedade | Arquivo |
+|---|---|---|
+| Z1–Z5 | `fc.property(arbModulo, m => checaPecas(m, gerarPecas(m)))` | `packages/core/test/pecas.prop.test.ts` |
+| Z6 | monotonia de `canecos` em `fc.nat()` | `packages/core/test/ferragens.prop.test.ts` |
+| Z7–Z14 | `fc.property(arbCfg, arbPecas, (c, ps) => validaPlano(empacotar(ps, c)))` — 10 000 execuções no CI noturno, 500 no PR | `packages/core/test/corte.prop.test.ts` |
+| Monotonia otimizada | `nChapas(otim) ≤ nChapas(rapido)` | `services/engenharia/test/corte-otimizado.prop.test.ts` |
+| Z15–Z19, T1, T2 | geradores de custos e configs; tolerância de 1 centavo | `packages/core/test/orcamento.prop.test.ts` |
+| Z20–Z21 | teste baseado em modelo (`fc.commands`) da máquina de status | `services/comercial/test/orcamento-status.model.test.ts` |
+| Z22 | gerador de pares de tenants × endpoints | `tests/security/tenant-isolation.test.ts` |
+| Determinismo | `hash(gerarPecas(m))` no Node = no navegador (Playwright) | `apps/web/e2e/determinismo.spec.ts` |
+
+O validador `validaPlano` é escrito **diretamente a partir de Z7–Z14** e é também usado em produção como *assertion* pós-cálculo na estratégia otimizada (defesa em profundidade): se falhar, o serviço descarta o resultado otimizado e devolve o rápido, emitindo o evento de log `corte.invariante_violada` (alerta crítico).
+
+## 9. Verificação da especificação
+
+- Os schemas são transcritos para LaTeX (`fuzz`/`zed-csp`) em `docs/03-notacao-z/latex/esquadro.tex` e verificados com `fuzz -t` no CI (job `z-typecheck`).
+- Alternativa executável: tradução de Z7–Z14 para **Alloy 6** para busca de contraexemplos em escopo pequeno (≤ 6 peças, 2 chapas) quando o invariante for alterado.

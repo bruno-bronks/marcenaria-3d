@@ -1,0 +1,6 @@
+apiVersion: v2
+name: esquadro-servico
+description: Chart comum de todo serviço do Esquadro (servicos.md §5 — chassis operacional).
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

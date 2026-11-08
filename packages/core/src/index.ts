@@ -1,0 +1,19 @@
+// API pública do @esquadro/core (docs/05-c4/c4-codigo.md §3).
+export const CORE_VERSION = "0.1.0";
+
+export type * from "./tipos";
+export { TIPOS_MODULO, CONFIG_PADRAO, ESPESSURA_FUNDO, FOLGA_FRENTE, ehTipoModulo } from "./modulo/tipos-modulo";
+export { criarModulo, normalizarProjeto, proximoX, type ProjetoNormalizado } from "./modulo/fabrica";
+export { validarModulo } from "./modulo/validar";
+export { CATALOGO_BASE, TIPOS_ITEM } from "./catalogo/base";
+export { buscarItem, precoChapa } from "./catalogo/precos";
+export { canecos, qtdCanecos } from "./pecas/furacao";
+export { geometria, type Geometria } from "./pecas/geometria";
+export { gerarPecas, overridesOrfaos } from "./pecas/gerador";
+export { calcularFerragens } from "./ferragens/calcular";
+export type { PecaCorte, Colocacao, Chapa, Retangulo, ResultadoCorte, EstrategiaCorte } from "./corte/estrategia";
+export { maxRectsBSSF, maxRectsBSSFLegado } from "./corte/maxrects-bssf";
+export { validarPlano } from "./corte/validador";
+export { precoVenda, metrosDeFita, paraCentavos, ratearCentavos, IMPOSTO_MAXIMO, type ConfigPreco, type PrecoVenda } from "./orcamento/preco";
+export { consolidar, type ResultadoProjeto, type LinhaChapa, type LinhaFerragem, type GrupoCorte, type OpcoesConsolidar } from "./projeto/consolidar";
+export { sha256Hex, jsonCanonico, hashCanonico } from "./util/hash";

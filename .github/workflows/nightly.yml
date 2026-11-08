@@ -1,0 +1,37 @@
+# Execução noturna: propriedades em volume, mutation completo (docs/10-entrega/ci-cd.md §3).
+name: nightly
+on:
+  schedule:
+    - cron: "0 6 * * *"   # 03:00 BRT
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  profundo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Propriedades Z com 10 000 casos
+        env:
+          FC_RUNS: "10000"
+        run: pnpm --filter @esquadro/core test
+      - name: Mutation testing completo
+        working-directory: packages/core
+        env:
+          FC_RUNS: "100"
+        run: pnpm exec stryker run
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorio-mutacao
+          path: packages/core/reports/mutation/

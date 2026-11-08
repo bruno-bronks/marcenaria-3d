@@ -1,0 +1,26 @@
+# Padrões seguros; cada serviço sobrescreve em apps/<svc>/values.yaml e ambientes/<amb>/.
+nome: ""                     # obrigatório (ex.: projeto-svc)
+dono: plataforma
+imagem:
+  repositorio: ""            # ex.: ghcr.io/esquadro/esquadro-projeto-svc
+  digest: ""                 # obrigatório: sha256:... (política exigir-digest)
+replicas: 1
+porta: 8080
+env: {}
+recursos:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { cpu: 500m, memory: 256Mi }
+hpa:
+  habilitado: false
+  min: 1
+  max: 3
+  cpuAlvo: 70
+pdb:
+  minDisponivel: 1
+# Quem pode chamar este serviço (NetworkPolicy default-deny + estas origens)
+ingressoDe:
+  - podSelector:
+      matchLabels:
+        app.kubernetes.io/name: bff
+saidaPara: []                # destinos além de DNS (ex.: postgres, nats)
+encerramentoSegundos: 25     # > 20 s de drenagem do serviço

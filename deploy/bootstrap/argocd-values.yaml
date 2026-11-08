@@ -1,0 +1,33 @@
+# Valores do Argo CD para nó único (orçamento: ~500 MB–1 GB — ADR-0008).
+global:
+  domain: argocd.interno            # acessível só pela VPN (Tailscale)
+configs:
+  params:
+    server.insecure: true           # TLS termina no Traefik
+  cm:
+    timeout.reconciliation: 180s
+    admin.enabled: "false"          # login via Keycloak (OIDC) após a F2; até lá, conta local temporária
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 768Mi }
+repoServer:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+server:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 256Mi }
+applicationSet:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+redis:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+dex:
+  enabled: false
+notifications:
+  enabled: true

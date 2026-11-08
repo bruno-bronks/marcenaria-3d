@@ -1,0 +1,65 @@
+import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import { CORE_VERSION } from "@esquadro/core";
+import type { Config } from "./config";
+
+export const NOME_SERVICO = "projeto-svc";
+
+/** Porta de saída para o readiness: cada dependência (Postgres, NATS…) fornece uma verificação. */
+export type Verificacao = () => Promise<void>;
+
+export interface Dependencias { config: Config; verificacoes: Verificacao[] }
+
+/** RFC 9457 Problem Details com o código estável das SPECs. */
+function problema(reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) {
+  return reply
+    .code(status)
+    .type("application/problem+json")
+    .send({ type: `https://esquadro.app/erros/${codigo}`, title, status, codigo, ...(detail ? { detail } : {}), instance: reply.request.url });
+}
+
+export function criarApp({ config, verificacoes }: Dependencias): FastifyInstance {
+  const app = Fastify({
+    logger: {
+      level: config.nivelLog,
+      base: { servico: NOME_SERVICO, versao: config.versao },
+      // nunca registrar segredos nem dados pessoais (RNF-061)
+      redact: { paths: ["req.headers.authorization", "req.headers.cookie", "*.cliente", "*.credencial"], remove: true },
+    },
+    disableRequestLogging: false,
+    requestIdHeader: "x-request-id",
+  });
+
+  app.addHook("onSend", async (_req, reply) => {
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("referrer-policy", "no-referrer");
+    reply.header("cache-control", "no-store");
+    reply.removeHeader("x-powered-by");
+  });
+
+  app.get("/healthz", async () => ({ status: "ok" }));
+
+  app.get("/readyz", async (_req, reply) => {
+    try {
+      await Promise.all(verificacoes.map((v) => v()));
+      return { status: "pronto" };
+    } catch (e) {
+      app.log.warn({ err: e }, "readiness falhou");
+      return problema(reply, 503, "SERVICO_INDISPONIVEL", "Serviço indisponível", "Uma dependência não respondeu.");
+    }
+  });
+
+  app.get("/v1/info", async () => ({ servico: NOME_SERVICO, versao: config.versao, coreVersion: CORE_VERSION }));
+
+  app.setNotFoundHandler((_req, reply) => problema(reply, 404, "RECURSO_NAO_ENCONTRADO", "Recurso não encontrado"));
+
+  app.setErrorHandler((err: { statusCode?: number; message: string }, req, reply) => {
+    const status = err.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
+    if (status === 500) {
+      req.log.error({ err }, "erro inesperado");
+      return problema(reply, 500, "ERRO_INTERNO", "Erro interno");
+    }
+    return problema(reply, status, "REQUISICAO_INVALIDA", "Requisição inválida", err.message);
+  });
+
+  return app;
+}

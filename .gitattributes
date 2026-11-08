@@ -1,0 +1,5 @@
+# LF sempre: cloud-init, YAML, scripts e golden files são comparados byte a byte.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.glb binary

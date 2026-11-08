@@ -1,0 +1,20 @@
+# App of Apps (ADR-0008). Aplicado UMA vez no bootstrap; depois tudo vem do Git.
+#   kubectl apply -n argocd -f deploy/bootstrap/root-app.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: esquadro-raiz
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/esquadro/esquadro-deploy.git   # SUBSTITUIR pelo repositório real
+    targetRevision: main
+    path: deploy/ambientes/producao
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

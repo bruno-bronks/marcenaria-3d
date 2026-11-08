@@ -1,0 +1,399 @@
+{
+ "TYPES": {
+  "balcao": {
+   "nome": "Balcão",
+   "w": 800,
+   "h": 720,
+   "d": 560,
+   "y": 100,
+   "doors": 2,
+   "drawers": 1,
+   "shelves": 1,
+   "div": 0,
+   "feet": true,
+   "drawerPos": "topo"
+  },
+  "aereo": {
+   "nome": "Aéreo",
+   "w": 800,
+   "h": 700,
+   "d": 350,
+   "y": 1500,
+   "doors": 2,
+   "drawers": 0,
+   "shelves": 1,
+   "div": 0
+  },
+  "gaveteiro": {
+   "nome": "Gaveteiro",
+   "w": 450,
+   "h": 720,
+   "d": 560,
+   "y": 100,
+   "doors": 0,
+   "drawers": 4,
+   "shelves": 0,
+   "div": 0,
+   "feet": true,
+   "drawerPos": "topo"
+  },
+  "torre": {
+   "nome": "Torre / roupeiro",
+   "w": 900,
+   "h": 2300,
+   "d": 600,
+   "y": 0,
+   "doors": 2,
+   "drawers": 2,
+   "shelves": 3,
+   "div": 0,
+   "drawerPos": "base"
+  },
+  "estante": {
+   "nome": "Estante",
+   "w": 1000,
+   "h": 1800,
+   "d": 320,
+   "y": 0,
+   "doors": 0,
+   "drawers": 0,
+   "shelves": 4,
+   "div": 1
+  },
+  "nicho": {
+   "nome": "Nicho",
+   "w": 600,
+   "h": 300,
+   "d": 300,
+   "y": 1400,
+   "doors": 0,
+   "drawers": 0,
+   "shelves": 0,
+   "div": 0
+  },
+  "painel": {
+   "nome": "Painel",
+   "w": 1800,
+   "h": 1000,
+   "d": 18,
+   "y": 900,
+   "panel": true
+  },
+  "tampo": {
+   "nome": "Tampo / bancada",
+   "w": 1600,
+   "h": 36,
+   "d": 600,
+   "y": 820,
+   "top": true
+  }
+ },
+ "DEF_SETTINGS": {
+  "sheetL": 2750,
+  "sheetW": 1850,
+  "kerf": 4,
+  "trim": 10,
+  "chargeMode": "inteira",
+  "perdaFita": 10,
+  "moM2": 135,
+  "instalacao": 450,
+  "frete": 180,
+  "margem": 35,
+  "impostos": 6,
+  "descontoVista": 5,
+  "parcelas": 10,
+  "prazo": 30,
+  "validade": 15,
+  "garantia": 12
+ },
+ "CATALOG_BASE": [
+  {
+   "ref": "DTX-BRD",
+   "fab": "Duratex",
+   "nome": "MDF Branco Diamante",
+   "tipo": "chapa",
+   "cor": "#F2F2EE",
+   "tex": "liso",
+   "precos": {
+    "15": 255,
+    "18": 289,
+    "25": 405
+   },
+   "fita": 1.9
+  },
+  {
+   "ref": "DTX-HAN",
+   "fab": "Duratex",
+   "nome": "MDF Carvalho Hanover",
+   "tipo": "chapa",
+   "cor": "#B38A5F",
+   "tex": "madeira",
+   "precos": {
+    "15": 339,
+    "18": 379,
+    "25": 520
+   },
+   "fita": 2.6
+  },
+  {
+   "ref": "DTX-FRP",
+   "fab": "Duratex",
+   "nome": "MDF Freijó Puro",
+   "tipo": "chapa",
+   "cor": "#9E7B50",
+   "tex": "madeira",
+   "precos": {
+    "15": 335,
+    "18": 372
+   },
+   "fita": 2.6
+  },
+  {
+   "ref": "DTX-CSG",
+   "fab": "Duratex",
+   "nome": "MDF Cinza Sagrado",
+   "tipo": "chapa",
+   "cor": "#8D918C",
+   "tex": "liso",
+   "precos": {
+    "15": 315,
+    "18": 352
+   },
+   "fita": 2.4
+  },
+  {
+   "ref": "DTX-PTX",
+   "fab": "Duratex",
+   "nome": "MDF Preto Texturizado",
+   "tipo": "chapa",
+   "cor": "#2C2D2E",
+   "tex": "liso",
+   "precos": {
+    "15": 325,
+    "18": 362
+   },
+   "fita": 2.4
+  },
+  {
+   "ref": "ARC-BSP",
+   "fab": "Arauco",
+   "nome": "MDF Branco Supremo",
+   "tipo": "chapa",
+   "cor": "#F6F6F3",
+   "tex": "liso",
+   "precos": {
+    "15": 249,
+    "18": 282
+   },
+   "fita": 1.9
+  },
+  {
+   "ref": "ARC-GIA",
+   "fab": "Arauco",
+   "nome": "MDF Gianduia",
+   "tipo": "chapa",
+   "cor": "#6A4B34",
+   "tex": "madeira",
+   "precos": {
+    "15": 345,
+    "18": 384
+   },
+   "fita": 2.7
+  },
+  {
+   "ref": "ARC-NOG",
+   "fab": "Arauco",
+   "nome": "MDF Nogueira",
+   "tipo": "chapa",
+   "cor": "#7B5537",
+   "tex": "madeira",
+   "precos": {
+    "15": 342,
+    "18": 380
+   },
+   "fita": 2.7
+  },
+  {
+   "ref": "GUA-BNV",
+   "fab": "Guararapes",
+   "nome": "MDF Branco Neve",
+   "tipo": "chapa",
+   "cor": "#F4F5F2",
+   "tex": "liso",
+   "precos": {
+    "15": 245,
+    "18": 276
+   },
+   "fita": 1.8
+  },
+  {
+   "ref": "GUA-LOU",
+   "fab": "Guararapes",
+   "nome": "MDF Louro Freijó",
+   "tipo": "chapa",
+   "cor": "#A8834F",
+   "tex": "madeira",
+   "precos": {
+    "15": 330,
+    "18": 366
+   },
+   "fita": 2.5
+  },
+  {
+   "ref": "BER-AZP",
+   "fab": "Berneck",
+   "nome": "MDF Azul Petróleo",
+   "tipo": "chapa",
+   "cor": "#2F4F5B",
+   "tex": "liso",
+   "precos": {
+    "15": 338,
+    "18": 375
+   },
+   "fita": 2.6
+  },
+  {
+   "ref": "BER-VSL",
+   "fab": "Berneck",
+   "nome": "MDF Verde Sálvia",
+   "tipo": "chapa",
+   "cor": "#98A48C",
+   "tex": "liso",
+   "precos": {
+    "15": 338,
+    "18": 375
+   },
+   "fita": 2.6
+  },
+  {
+   "ref": "GEN-MDF6-BR",
+   "fab": "Genérico",
+   "nome": "MDF Branco 6 mm (fundo)",
+   "tipo": "fundo",
+   "cor": "#EFEFEA",
+   "tex": "liso",
+   "precos": {
+    "3": 72,
+    "6": 119
+   },
+   "fita": 0
+  },
+  {
+   "ref": "GEN-HDF3-BR",
+   "fab": "Genérico",
+   "nome": "HDF Branco 3 mm (fundo)",
+   "tipo": "fundo",
+   "cor": "#F1F1EC",
+   "tex": "liso",
+   "precos": {
+    "3": 68,
+    "6": 119
+   },
+   "fita": 0
+  },
+  {
+   "ref": "BLM-71B3550",
+   "fab": "Blum",
+   "nome": "Dobradiça Clip top Blumotion 110° reta",
+   "tipo": "dobradica",
+   "preco": 38.9,
+   "cor": "#9AA0A6"
+  },
+  {
+   "ref": "HTT-8645I",
+   "fab": "Hettich",
+   "nome": "Dobradiça Sensys 8645i 110° com amortecedor",
+   "tipo": "dobradica",
+   "preco": 33.5,
+   "cor": "#A3A8AD"
+  },
+  {
+   "ref": "FGV-DOB35-AMT",
+   "fab": "FGVTN",
+   "nome": "Dobradiça caneco 35 mm com amortecedor",
+   "tipo": "dobradica",
+   "preco": 11.9,
+   "cor": "#B0B4B8"
+  },
+  {
+   "ref": "BLM-TBX-ANT",
+   "fab": "Blum",
+   "nome": "Gaveta Tandembox antaro (par + laterais)",
+   "tipo": "corredica",
+   "preco": 289,
+   "cor": "#8F959A"
+  },
+  {
+   "ref": "BLM-MOV-40",
+   "fab": "Blum",
+   "nome": "Corrediça oculta Movento 40 kg (par)",
+   "tipo": "corredica",
+   "preco": 219,
+   "cor": "#8F959A"
+  },
+  {
+   "ref": "HTT-ATIRA",
+   "fab": "Hettich",
+   "nome": "Gaveta InnoTech Atira (par)",
+   "tipo": "corredica",
+   "preco": 245,
+   "cor": "#9097A0"
+  },
+  {
+   "ref": "FGV-TEL-45",
+   "fab": "FGVTN",
+   "nome": "Corrediça telescópica 45 kg (par)",
+   "tipo": "corredica",
+   "preco": 42,
+   "cor": "#A9AEB3"
+  },
+  {
+   "ref": "HAF-PERF-160",
+   "fab": "Häfele",
+   "nome": "Puxador perfil alumínio 160 mm",
+   "tipo": "puxador",
+   "preco": 24.5,
+   "cor": "#C9CCCF"
+  },
+  {
+   "ref": "HAF-BOT-ESC",
+   "fab": "Häfele",
+   "nome": "Puxador botão preto fosco",
+   "tipo": "puxador",
+   "preco": 12.9,
+   "cor": "#2B2B2B"
+  },
+  {
+   "ref": "GEN-CAVA",
+   "fab": "Usinagem",
+   "nome": "Puxador cava usinada (sem peça)",
+   "tipo": "puxador",
+   "preco": 0,
+   "cor": "#777"
+  },
+  {
+   "ref": "GEN-PE-100",
+   "fab": "Genérico",
+   "nome": "Pé regulável 100 mm",
+   "tipo": "acessorio",
+   "preco": 4.5,
+   "cor": "#333"
+  },
+  {
+   "ref": "GEN-SUP-PRAT",
+   "fab": "Genérico",
+   "nome": "Suporte de prateleira 5 mm",
+   "tipo": "acessorio",
+   "preco": 0.35,
+   "cor": "#999"
+  },
+  {
+   "ref": "HAF-MINIFIX",
+   "fab": "Häfele",
+   "nome": "Minifix 15 mm com pino",
+   "tipo": "acessorio",
+   "preco": 1.2,
+   "cor": "#999"
+  }
+ ]
+}

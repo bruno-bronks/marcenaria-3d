@@ -1,0 +1,70 @@
+# Políticas de admissão (docs/10-entrega/gitops.md §5). Modo Enforce no namespace esquadro.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: esquadro-verificar-assinatura
+  annotations:
+    policies.kyverno.io/description: Só imagens assinadas pelo workflow release.yml do repositório esquadro.
+spec:
+  validationFailureAction: Enforce
+  webhookTimeoutSeconds: 15
+  rules:
+    - name: cosign-keyless
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [esquadro] }
+      verifyImages:
+        - imageReferences: ["ghcr.io/esquadro/esquadro-*"]
+          mutateDigest: false
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    issuer: https://token.actions.githubusercontent.com
+                    subject: "https://github.com/esquadro/esquadro/.github/workflows/release.yml@refs/heads/main"
+                    rekor: { url: https://rekor.sigstore.dev }
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: esquadro-pod-restrito
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: exigir-digest
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [esquadro] }
+      validate:
+        message: "Imagem precisa ser referenciada por digest (@sha256:...)."
+        pattern:
+          spec:
+            containers:
+              - image: "*@sha256:*"
+    - name: exigir-requests-limits
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [esquadro] }
+      validate:
+        message: "Todo container precisa de requests e limits de CPU e memória."
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  requests: { cpu: "?*", memory: "?*" }
+                  limits: { cpu: "?*", memory: "?*" }
+    - name: nao-root-e-somente-leitura
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: [esquadro] }
+      validate:
+        message: "Containers devem rodar como não-root, sem escalonamento e com filesystem somente leitura."
+        pattern:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+            containers:
+              - securityContext:
+                  allowPrivilegeEscalation: false
+                  readOnlyRootFilesystem: true

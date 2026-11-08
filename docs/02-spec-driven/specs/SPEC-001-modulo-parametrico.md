@@ -1,0 +1,131 @@
+# SPEC-001 — Módulo paramétrico, peças e ferragens
+
+| Campo | Valor |
+|---|---|
+| Status | Aprovado (v1.0) |
+| Requisitos | RF-001…RF-013, RF-080, RF-081, RNF-002, RNF-013 |
+| Contexto | Projeto (estado) + Engenharia (geração) |
+| Serviço | `projeto-svc` (persistência), `@esquadro/core` (geração, usado por `apps/web` e `engenharia-svc`) |
+| Fonte no protótipo | `TYPES`, `newModule`, `nextX`, `buildParts`, `hingeHoles`, `hardwareFor`, `fixProject`, `store` |
+
+## 1. Objetivo
+A partir de um módulo descrito por poucos parâmetros, gerar de forma determinística a lista completa de peças, operações e ferragens, idêntica no navegador e no servidor.
+
+## 2. Escopo
+**Dentro:** tipos de módulo, parâmetros, geração de peças, overrides, ferragens, furação automática, persistência e versões do projeto, importação do protótipo, operação offline.
+**Fora:** renderização 3D (camada `viewer`, só consome `Part.x0…sz`), plano de corte (SPEC-002), preço (SPEC-003).
+
+## 3. Modelo de dados
+
+```ts
+type Mm = number;                       // inteiro, milímetros
+type TipoModulo = "balcao"|"aereo"|"gaveteiro"|"torre"|"estante"|"nicho"|"painel"|"tampo";
+type Edges = [0|1, 0|1, 0|1, 0|1];      // [C1, C2, L1, L2]; C1 = borda frontal
+
+interface Modulo {
+  id: UUID; type: TipoModulo; nome: string;
+  x: Mm; y: Mm; z: Mm; rot: 0|90|180|270;
+  w: Mm; h: Mm; d: Mm; t: Mm;           // t = espessura da caixa (15 | 18 | 25)
+  doors: number; drawers: number; shelves: number; div: number;
+  drawerPos: "topo"|"base"; feet: boolean; panel: boolean; top: boolean;
+  mat: Ref; matF: Ref; matB: Ref;       // caixa, frente, fundo
+  hinge: Ref; slide: Ref; handle: Ref;
+  ov: Record<PartKey, { mat?: Ref; edges?: Edges; ops?: Operacao[] }>;
+}
+
+interface Peca {
+  key: PartKey; code?: string; nome: string; role: "corpo"|"frente"|"fundo"|"gaveta";
+  mod: UUID; x0: Mm; y0: Mm; z0: Mm; sx: Mm; sy: Mm; sz: Mm;   // caixa no espaço do módulo
+  L: Mm; W: Mm; t: Mm; edges: Edges; mat: Ref; grain: boolean; ops: Operacao[];
+  door?: { left: boolean }; handle?: boolean; shelf?: boolean; drawer?: number; slide?: Mm;
+}
+
+type Operacao =
+  | { k: "furo";  x: Mm; y: Mm; d: Mm; prof?: Mm; auto?: boolean }
+  | { k: "rasgo"; x: Mm; y: Mm; len: Mm; wid: Mm; prof?: Mm; dir: "L"|"W"; auto?: boolean };
+```
+
+**Limites de entrada** (validados por Zod no core; violação = erro `MODULO_PARAMETRO_INVALIDO`):
+
+| Campo | Mínimo | Máximo | Observação |
+|---|---|---|---|
+| `w` | 150 | 3000 | garante também a contrafrente da gaveta (`w > 4·t + 26`) |
+| `h` | caixa e painel 150; tampo `t` | caixa e painel 2750; tampo 200 | |
+| `d` | caixa e tampo 150 (painel livre) | 1200 | **com gaveta: ≥ 276** (corrediça mínima 250 + fundo 6 + folga 20) |
+| `t` | 15 | 25 | valores aceitos 15, 18, 25 |
+| `rot`, `x`, `y`, `z` | — | — | `rot ∈ {0, 90, 180, 270}`; posição ≥ 0 |
+| `doors` | 0 | 6 | altura da porta (`doorExt − 3`) ≥ 200 mm |
+| `drawers` | 0 | 8 | altura de cada frente ≥ 100 mm |
+| `shelves` | 0 | 12 | zona interna `yt − yb > t` quando houver prateleira ou divisória |
+| `div` | 0 | 6 | vão `bayW ≥ 150` |
+
+> **Fase F0 (2026-11-08):** as restrições de profundidade com gaveta, altura de porta e zona interna foram **descobertas pelos testes de propriedade**. Sem elas o protótipo gera, por exemplo, corrediças de 250 mm em caixas de 150 mm (gaveta saindo pelo fundo) e canecos fora da porta. Implementado em `validarModulo` ([packages/core/src/modulo/validar.ts](../../../packages/core/src/modulo/validar.ts)).
+
+## 4. Regras
+
+Constantes: fundo `bt = 6`, folga de frente `gap = 3`.
+
+- **R1 — Valores padrão.** `newModule(type)` aplica a tabela `TYPES` (ex.: `balcao` = 800 × 720 × 560, y = 100, 2 portas, 1 gaveta, 1 prateleira, pés) e materiais padrão `mat = DTX-BRD`, `matF = DTX-HAN`, `matB = GEN-MDF6-BR`, ferragens `BLM-71B3550`, `FGV-TEL-45`, `HAF-PERF-160`.
+- **R2 — Posição automática.** Novo módulo recebe `x = nextX(...)`: encostado à direita do último módulo da mesma faixa de altura.
+- **R3 — Painel.** `panel = true` → uma única peça `painel`, `L = max(w,h)`, `W = min(w,h)`, fita nas 4 bordas, papel `frente`.
+- **R4 — Tampo.** `top = true` → `tampo` (w × d, fita `[1,0,1,1]`) + `engr` engrosso frontal (w × 100).
+- **R5 — Caixa.** Demais tipos geram: `fundo` (h × w, 6 mm, sem fita, sem veio), `lat-e` e `lat-d` (h × (d − 6)), `base` e `topo` ((w − 2t) × (d − 6)); laterais/base/topo com fita só em C1.
+- **R6 — Extensão de gavetas.** Com `drawers > 0`: se há portas, `drawerExt = min(0,6·h, drawers·170)`; senão `drawerExt = h`. `drawerPos = "base"` inverte a ordem vertical portas/gavetas.
+- **R7 — Gaveta.** Para cada gaveta: frente (`fg-i`, fita 4 bordas, puxador), duas laterais, contrafrente, traseira e fundo. Comprimento da corrediça `slideL = clamp(floor((d − 6 − 20)/50)·50, 250, 550)`.
+- **R8 — Portas.** `doors` portas dividindo `w` igualmente, altura `doorExt − gap`, largura `w/doors − gap`; abertura à esquerda na metade esquerda (porta única: esquerda).
+- **R9 — Canecos.** `hingeHoles(L, W, left)`: `n = 2` se L ≤ 900, `3` se ≤ 1600, `4` se ≤ 2000, senão `5`; posições ao longo do comprimento `x_i = round(100 + (L − 200)·i/(n − 1))`; `y = 22,5` (abertura à esquerda) ou `W − 22,5` (direita); Ø 35 mm; `auto = true`.
+- **R10 — Travessa.** Portas e gavetas juntas geram `trav` (travessa divisória) entre as zonas.
+- **R11 — Divisórias e prateleiras.** Só quando a caixa não é 100 % gaveta. `bayW = (iw − div·t)/(div + 1)`; prateleiras distribuídas igualmente na zona livre, uma por vão, profundidade `d − 6 − 20`.
+- **R12 — Overrides.** Override em `ov[key]` substitui `mat` e `edges` e **acrescenta** `ops` às automáticas. Chave inexistente após regeneração é preservada e sinalizada como "override órfão" (não descartada).
+- **R13 — Arredondamento.** `L` e `W` são arredondados para inteiro com `Math.round` — mesma função em TS e Python (half-up para positivos).
+- **R14 — Ferragens** (`hardwareFor`): dobradiças = soma de canecos automáticos das portas; 1 puxador por peça com `handle`; corrediças = `drawers` (pares); pés `GEN-PE-100` = 6 se `w > 900` senão 4; `GEN-SUP-PRAT` = 4 por prateleira; `HAF-MINIFIX` = `8 + 4·div + (4 se portas e gavetas)`. Painel e tampo não recebem caixa nem minifix.
+- **R15 — Sistema 32** (novo, RF-012): laterais com prateleira recebem linhas de furos Ø 5 mm, passo 32 mm, a 37 mm das bordas frontal e traseira, começando a 64 mm da base e terminando a 64 mm do topo; desligável por módulo.
+- **R16 — Códigos de peça.** Ao consolidar o projeto, peças recebem `P1…Pn` na ordem: módulos na ordem do projeto, peças na ordem de geração. Códigos são estáveis enquanto a ordem não mudar.
+- **R17 — Persistência.** Autosave com *debounce* de 1,5 s; cada salvamento cria uma revisão (`rev` monotônico). Escrita com `If-Match: <rev>`; conflito → `409 PROJETO_CONFLITO`.
+- **R18 — Offline.** O editor guarda alterações em IndexedDB como operações (*op-log*) e reenvia ao reconectar; conflito de campo é resolvido por "último a escrever vence" por campo de módulo, com aviso ao usuário.
+- **R19 — Importação do protótipo.** Lê `localStorage` `esquadro:v1:*`, aplica `fixProject` (normalização) e cria o projeto no servidor, preservando `id` dos módulos.
+
+## 5. Operações
+
+| Operação | Entrada | Saída | Onde |
+|---|---|---|---|
+| `gerarPecas(m)` | `Modulo` | `Peca[]` | core (puro) |
+| `calcularFerragens(m, pecas)` | `Modulo`, `Peca[]` | `Record<Ref, number>` | core (puro) |
+| `consolidar(projeto)` | `Projeto` | `{ pecas, ferragens }` com códigos | core (puro) |
+| `salvarProjeto` | `Projeto`, `rev` | `{ rev }` | `PUT /v1/projetos/{id}` |
+| `listarRevisoes` / `restaurar` | `id`, `rev` | revisões | `GET /v1/projetos/{id}/revisoes` |
+
+## 6. Erros
+
+| Código | Condição | Mensagem |
+|---|---|---|
+| `MODULO_PARAMETRO_INVALIDO` | Limite da §3 violado | "A largura do módulo precisa estar entre 150 e 3000 mm." (campo específico) |
+| `MODULO_TIPO_DESCONHECIDO` | `type` fora da enumeração | "Tipo de módulo desconhecido." |
+| `PROJETO_CONFLITO` | `rev` desatualizado | "Este projeto foi alterado em outro lugar. Recarregue para continuar." |
+| `PROJETO_OVERRIDE_ORFAO` (aviso) | Override sem peça correspondente | "Há uma alteração manual numa peça que não existe mais." |
+
+## 7. Exemplos (viram testes)
+
+| ID | Entrada | Esperado |
+|---|---|---|
+| T-SPEC-001-01 | `balcao` padrão | 1 fundo 720×800×6; laterais 720×554; base/topo 764×554; 1 gaveta; 2 portas; 1 travessa |
+| T-SPEC-001-02 | `hingeHoles(700, 397, true)` | 2 furos em x = 100 e 600, y = 22,5 |
+| T-SPEC-001-03 | `hingeHoles(2297, 447, false)` | 5 furos; x de 100 a 2197; y = 424,5 |
+| T-SPEC-001-04 | `painel` 1800×1000 | 1 peça, L 1800, W 1000, fita [1,1,1,1] |
+| T-SPEC-001-05 | `gaveteiro` padrão | 29 peças (5 da caixa + 4 gavetas × 6); sem portas, travessa ou prateleiras; 4 corrediças; 4 pés |
+| T-SPEC-001-06 | Projeto demo (`demoProject`) | Snapshot dourado da lista consolidada (gerado do protótipo na Fase 0) |
+| T-SPEC-001-07 | Qualquer módulo válido (fast-check) | Toda peça com `L > 0`, `W > 0`, `t ∈ {6, m.t}`; toda caixa `[x0, y0, z0, sx, sy, sz]` contida em `[0, w] × [0, h] × [0, d]` (frentes podem avançar até `d + t`) |
+
+## 8. Qualidade
+RNF-002 (≤ 300 ms para 150 peças no navegador), RNF-013 (determinismo: teste dourado executado em Node e no navegador via Playwright, comparando hash SHA-256 do JSON canônico).
+
+## 9. Observabilidade
+Spans `core.gerar_pecas` (atributos `modulo.tipo`, `pecas.qtd`), `projeto.salvar`. Métrica `projeto_revisoes_total`. Evento de domínio `esquadro.projeto.projeto.atualizado.v1`.
+
+## 10. Questões abertas (registradas, não bloqueiam v1)
+1. Peças de caixa usam `L = altura` e `W = profundidade`, então `L < W` é possível (ex.: nicho 300 × 300). O plano de corte não depende de `L ≥ W`, mas o veio sim: **definir que `L` é sempre o sentido do veio**. Decisão: manter comportamento atual e documentar `L` = sentido do veio (ADR futura se mudar).
+2. `fundo` usa `L = h`, `W = w` sem descontar encaixe em canal; confirmar com marceneiros se o fundo é sobreposto (atual) ou encaixado (−10 mm + rasgo).
+
+## Histórico
+- v1.1 (2026-11-08) — Fase F0: limites de entrada completados a partir dos contraexemplos do fast-check; caracterização bit a bit de `buildParts`, `hingeHoles` e `hardwareFor` em 21 projetos.
+- v1.0 (2026-11-08) — Especificação inicial a partir do protótipo.

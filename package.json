@@ -1,0 +1,15 @@
+{
+  "name": "esquadro",
+  "private": true,
+  "description": "Esquadro 3D — monorepo (ver docs/README.md)",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "caracterizar": "node tools/caracterizacao/extrair.mjs",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "test:mutation": "pnpm --filter @esquadro/core test:mutation"
+  }
+}

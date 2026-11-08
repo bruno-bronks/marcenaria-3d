@@ -1,0 +1,682 @@
+[
+ {
+  "ref": "DTX-BRD",
+  "t": 3,
+  "saida": 51
+ },
+ {
+  "ref": "DTX-BRD",
+  "t": 6,
+  "saida": 102
+ },
+ {
+  "ref": "DTX-BRD",
+  "t": 15,
+  "saida": 255
+ },
+ {
+  "ref": "DTX-BRD",
+  "t": 18,
+  "saida": 289
+ },
+ {
+  "ref": "DTX-BRD",
+  "t": 25,
+  "saida": 405
+ },
+ {
+  "ref": "DTX-HAN",
+  "t": 3,
+  "saida": 67.8
+ },
+ {
+  "ref": "DTX-HAN",
+  "t": 6,
+  "saida": 135.6
+ },
+ {
+  "ref": "DTX-HAN",
+  "t": 15,
+  "saida": 339
+ },
+ {
+  "ref": "DTX-HAN",
+  "t": 18,
+  "saida": 379
+ },
+ {
+  "ref": "DTX-HAN",
+  "t": 25,
+  "saida": 520
+ },
+ {
+  "ref": "DTX-FRP",
+  "t": 3,
+  "saida": 67
+ },
+ {
+  "ref": "DTX-FRP",
+  "t": 6,
+  "saida": 134
+ },
+ {
+  "ref": "DTX-FRP",
+  "t": 15,
+  "saida": 335
+ },
+ {
+  "ref": "DTX-FRP",
+  "t": 18,
+  "saida": 372
+ },
+ {
+  "ref": "DTX-FRP",
+  "t": 25,
+  "saida": 516.6666666666666
+ },
+ {
+  "ref": "DTX-CSG",
+  "t": 3,
+  "saida": 63
+ },
+ {
+  "ref": "DTX-CSG",
+  "t": 6,
+  "saida": 126
+ },
+ {
+  "ref": "DTX-CSG",
+  "t": 15,
+  "saida": 315
+ },
+ {
+  "ref": "DTX-CSG",
+  "t": 18,
+  "saida": 352
+ },
+ {
+  "ref": "DTX-CSG",
+  "t": 25,
+  "saida": 488.8888888888889
+ },
+ {
+  "ref": "DTX-PTX",
+  "t": 3,
+  "saida": 65
+ },
+ {
+  "ref": "DTX-PTX",
+  "t": 6,
+  "saida": 130
+ },
+ {
+  "ref": "DTX-PTX",
+  "t": 15,
+  "saida": 325
+ },
+ {
+  "ref": "DTX-PTX",
+  "t": 18,
+  "saida": 362
+ },
+ {
+  "ref": "DTX-PTX",
+  "t": 25,
+  "saida": 502.77777777777777
+ },
+ {
+  "ref": "ARC-BSP",
+  "t": 3,
+  "saida": 49.8
+ },
+ {
+  "ref": "ARC-BSP",
+  "t": 6,
+  "saida": 99.6
+ },
+ {
+  "ref": "ARC-BSP",
+  "t": 15,
+  "saida": 249
+ },
+ {
+  "ref": "ARC-BSP",
+  "t": 18,
+  "saida": 282
+ },
+ {
+  "ref": "ARC-BSP",
+  "t": 25,
+  "saida": 391.6666666666667
+ },
+ {
+  "ref": "ARC-GIA",
+  "t": 3,
+  "saida": 69
+ },
+ {
+  "ref": "ARC-GIA",
+  "t": 6,
+  "saida": 138
+ },
+ {
+  "ref": "ARC-GIA",
+  "t": 15,
+  "saida": 345
+ },
+ {
+  "ref": "ARC-GIA",
+  "t": 18,
+  "saida": 384
+ },
+ {
+  "ref": "ARC-GIA",
+  "t": 25,
+  "saida": 533.3333333333334
+ },
+ {
+  "ref": "ARC-NOG",
+  "t": 3,
+  "saida": 68.4
+ },
+ {
+  "ref": "ARC-NOG",
+  "t": 6,
+  "saida": 136.8
+ },
+ {
+  "ref": "ARC-NOG",
+  "t": 15,
+  "saida": 342
+ },
+ {
+  "ref": "ARC-NOG",
+  "t": 18,
+  "saida": 380
+ },
+ {
+  "ref": "ARC-NOG",
+  "t": 25,
+  "saida": 527.7777777777778
+ },
+ {
+  "ref": "GUA-BNV",
+  "t": 3,
+  "saida": 49
+ },
+ {
+  "ref": "GUA-BNV",
+  "t": 6,
+  "saida": 98
+ },
+ {
+  "ref": "GUA-BNV",
+  "t": 15,
+  "saida": 245
+ },
+ {
+  "ref": "GUA-BNV",
+  "t": 18,
+  "saida": 276
+ },
+ {
+  "ref": "GUA-BNV",
+  "t": 25,
+  "saida": 383.3333333333333
+ },
+ {
+  "ref": "GUA-LOU",
+  "t": 3,
+  "saida": 66
+ },
+ {
+  "ref": "GUA-LOU",
+  "t": 6,
+  "saida": 132
+ },
+ {
+  "ref": "GUA-LOU",
+  "t": 15,
+  "saida": 330
+ },
+ {
+  "ref": "GUA-LOU",
+  "t": 18,
+  "saida": 366
+ },
+ {
+  "ref": "GUA-LOU",
+  "t": 25,
+  "saida": 508.3333333333333
+ },
+ {
+  "ref": "BER-AZP",
+  "t": 3,
+  "saida": 67.6
+ },
+ {
+  "ref": "BER-AZP",
+  "t": 6,
+  "saida": 135.2
+ },
+ {
+  "ref": "BER-AZP",
+  "t": 15,
+  "saida": 338
+ },
+ {
+  "ref": "BER-AZP",
+  "t": 18,
+  "saida": 375
+ },
+ {
+  "ref": "BER-AZP",
+  "t": 25,
+  "saida": 520.8333333333334
+ },
+ {
+  "ref": "BER-VSL",
+  "t": 3,
+  "saida": 67.6
+ },
+ {
+  "ref": "BER-VSL",
+  "t": 6,
+  "saida": 135.2
+ },
+ {
+  "ref": "BER-VSL",
+  "t": 15,
+  "saida": 338
+ },
+ {
+  "ref": "BER-VSL",
+  "t": 18,
+  "saida": 375
+ },
+ {
+  "ref": "BER-VSL",
+  "t": 25,
+  "saida": 520.8333333333334
+ },
+ {
+  "ref": "GEN-MDF6-BR",
+  "t": 3,
+  "saida": 72
+ },
+ {
+  "ref": "GEN-MDF6-BR",
+  "t": 6,
+  "saida": 119
+ },
+ {
+  "ref": "GEN-MDF6-BR",
+  "t": 15,
+  "saida": 297.5
+ },
+ {
+  "ref": "GEN-MDF6-BR",
+  "t": 18,
+  "saida": 357
+ },
+ {
+  "ref": "GEN-MDF6-BR",
+  "t": 25,
+  "saida": 495.8333333333333
+ },
+ {
+  "ref": "GEN-HDF3-BR",
+  "t": 3,
+  "saida": 68
+ },
+ {
+  "ref": "GEN-HDF3-BR",
+  "t": 6,
+  "saida": 119
+ },
+ {
+  "ref": "GEN-HDF3-BR",
+  "t": 15,
+  "saida": 297.5
+ },
+ {
+  "ref": "GEN-HDF3-BR",
+  "t": 18,
+  "saida": 357
+ },
+ {
+  "ref": "GEN-HDF3-BR",
+  "t": 25,
+  "saida": 495.8333333333333
+ },
+ {
+  "ref": "BLM-71B3550",
+  "t": 3,
+  "saida": 38.9
+ },
+ {
+  "ref": "BLM-71B3550",
+  "t": 6,
+  "saida": 38.9
+ },
+ {
+  "ref": "BLM-71B3550",
+  "t": 15,
+  "saida": 38.9
+ },
+ {
+  "ref": "BLM-71B3550",
+  "t": 18,
+  "saida": 38.9
+ },
+ {
+  "ref": "BLM-71B3550",
+  "t": 25,
+  "saida": 38.9
+ },
+ {
+  "ref": "HTT-8645I",
+  "t": 3,
+  "saida": 33.5
+ },
+ {
+  "ref": "HTT-8645I",
+  "t": 6,
+  "saida": 33.5
+ },
+ {
+  "ref": "HTT-8645I",
+  "t": 15,
+  "saida": 33.5
+ },
+ {
+  "ref": "HTT-8645I",
+  "t": 18,
+  "saida": 33.5
+ },
+ {
+  "ref": "HTT-8645I",
+  "t": 25,
+  "saida": 33.5
+ },
+ {
+  "ref": "FGV-DOB35-AMT",
+  "t": 3,
+  "saida": 11.9
+ },
+ {
+  "ref": "FGV-DOB35-AMT",
+  "t": 6,
+  "saida": 11.9
+ },
+ {
+  "ref": "FGV-DOB35-AMT",
+  "t": 15,
+  "saida": 11.9
+ },
+ {
+  "ref": "FGV-DOB35-AMT",
+  "t": 18,
+  "saida": 11.9
+ },
+ {
+  "ref": "FGV-DOB35-AMT",
+  "t": 25,
+  "saida": 11.9
+ },
+ {
+  "ref": "BLM-TBX-ANT",
+  "t": 3,
+  "saida": 289
+ },
+ {
+  "ref": "BLM-TBX-ANT",
+  "t": 6,
+  "saida": 289
+ },
+ {
+  "ref": "BLM-TBX-ANT",
+  "t": 15,
+  "saida": 289
+ },
+ {
+  "ref": "BLM-TBX-ANT",
+  "t": 18,
+  "saida": 289
+ },
+ {
+  "ref": "BLM-TBX-ANT",
+  "t": 25,
+  "saida": 289
+ },
+ {
+  "ref": "BLM-MOV-40",
+  "t": 3,
+  "saida": 219
+ },
+ {
+  "ref": "BLM-MOV-40",
+  "t": 6,
+  "saida": 219
+ },
+ {
+  "ref": "BLM-MOV-40",
+  "t": 15,
+  "saida": 219
+ },
+ {
+  "ref": "BLM-MOV-40",
+  "t": 18,
+  "saida": 219
+ },
+ {
+  "ref": "BLM-MOV-40",
+  "t": 25,
+  "saida": 219
+ },
+ {
+  "ref": "HTT-ATIRA",
+  "t": 3,
+  "saida": 245
+ },
+ {
+  "ref": "HTT-ATIRA",
+  "t": 6,
+  "saida": 245
+ },
+ {
+  "ref": "HTT-ATIRA",
+  "t": 15,
+  "saida": 245
+ },
+ {
+  "ref": "HTT-ATIRA",
+  "t": 18,
+  "saida": 245
+ },
+ {
+  "ref": "HTT-ATIRA",
+  "t": 25,
+  "saida": 245
+ },
+ {
+  "ref": "FGV-TEL-45",
+  "t": 3,
+  "saida": 42
+ },
+ {
+  "ref": "FGV-TEL-45",
+  "t": 6,
+  "saida": 42
+ },
+ {
+  "ref": "FGV-TEL-45",
+  "t": 15,
+  "saida": 42
+ },
+ {
+  "ref": "FGV-TEL-45",
+  "t": 18,
+  "saida": 42
+ },
+ {
+  "ref": "FGV-TEL-45",
+  "t": 25,
+  "saida": 42
+ },
+ {
+  "ref": "HAF-PERF-160",
+  "t": 3,
+  "saida": 24.5
+ },
+ {
+  "ref": "HAF-PERF-160",
+  "t": 6,
+  "saida": 24.5
+ },
+ {
+  "ref": "HAF-PERF-160",
+  "t": 15,
+  "saida": 24.5
+ },
+ {
+  "ref": "HAF-PERF-160",
+  "t": 18,
+  "saida": 24.5
+ },
+ {
+  "ref": "HAF-PERF-160",
+  "t": 25,
+  "saida": 24.5
+ },
+ {
+  "ref": "HAF-BOT-ESC",
+  "t": 3,
+  "saida": 12.9
+ },
+ {
+  "ref": "HAF-BOT-ESC",
+  "t": 6,
+  "saida": 12.9
+ },
+ {
+  "ref": "HAF-BOT-ESC",
+  "t": 15,
+  "saida": 12.9
+ },
+ {
+  "ref": "HAF-BOT-ESC",
+  "t": 18,
+  "saida": 12.9
+ },
+ {
+  "ref": "HAF-BOT-ESC",
+  "t": 25,
+  "saida": 12.9
+ },
+ {
+  "ref": "GEN-CAVA",
+  "t": 3,
+  "saida": 0
+ },
+ {
+  "ref": "GEN-CAVA",
+  "t": 6,
+  "saida": 0
+ },
+ {
+  "ref": "GEN-CAVA",
+  "t": 15,
+  "saida": 0
+ },
+ {
+  "ref": "GEN-CAVA",
+  "t": 18,
+  "saida": 0
+ },
+ {
+  "ref": "GEN-CAVA",
+  "t": 25,
+  "saida": 0
+ },
+ {
+  "ref": "GEN-PE-100",
+  "t": 3,
+  "saida": 4.5
+ },
+ {
+  "ref": "GEN-PE-100",
+  "t": 6,
+  "saida": 4.5
+ },
+ {
+  "ref": "GEN-PE-100",
+  "t": 15,
+  "saida": 4.5
+ },
+ {
+  "ref": "GEN-PE-100",
+  "t": 18,
+  "saida": 4.5
+ },
+ {
+  "ref": "GEN-PE-100",
+  "t": 25,
+  "saida": 4.5
+ },
+ {
+  "ref": "GEN-SUP-PRAT",
+  "t": 3,
+  "saida": 0.35
+ },
+ {
+  "ref": "GEN-SUP-PRAT",
+  "t": 6,
+  "saida": 0.35
+ },
+ {
+  "ref": "GEN-SUP-PRAT",
+  "t": 15,
+  "saida": 0.35
+ },
+ {
+  "ref": "GEN-SUP-PRAT",
+  "t": 18,
+  "saida": 0.35
+ },
+ {
+  "ref": "GEN-SUP-PRAT",
+  "t": 25,
+  "saida": 0.35
+ },
+ {
+  "ref": "HAF-MINIFIX",
+  "t": 3,
+  "saida": 1.2
+ },
+ {
+  "ref": "HAF-MINIFIX",
+  "t": 6,
+  "saida": 1.2
+ },
+ {
+  "ref": "HAF-MINIFIX",
+  "t": 15,
+  "saida": 1.2
+ },
+ {
+  "ref": "HAF-MINIFIX",
+  "t": 18,
+  "saida": 1.2
+ },
+ {
+  "ref": "HAF-MINIFIX",
+  "t": 25,
+  "saida": 1.2
+ },
+ {
+  "ref": null,
+  "t": 18,
+  "saida": 0
+ }
+]

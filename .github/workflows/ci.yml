@@ -1,0 +1,112 @@
+# Gate G2 — Pull request (docs/09-qualidade/quality-gates.md §1).
+# Versões de actions: no repositório remoto o Renovate fixa cada uma por SHA de commit.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    name: tipos · testes · cobertura
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm -r typecheck
+      - name: Testes (unidade, SPECs, caracterização, propriedades Z)
+        run: pnpm -r test
+      - name: Cobertura do core (linhas ≥ 95 %, ramos ≥ 90 %)
+        run: pnpm --filter @esquadro/core test:coverage
+      - name: Golden files coerentes com o protótipo
+        run: |
+          pnpm caracterizar
+          git diff --exit-code -- packages/core/test/caracterizacao || (echo "::error::golden files divergem de esquadro.html — regenere com 'pnpm caracterizar' num PR explícito" && exit 1)
+      - name: Build dos serviços
+        run: pnpm --filter "./services/**" build
+
+  mutacao:
+    name: mutation testing (incremental)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Stryker (gate ≥ 70 %)
+        working-directory: packages/core
+        env:
+          FC_RUNS: "100"
+        run: pnpm exec stryker run --incremental
+
+  contratos:
+    name: contratos OpenAPI + AsyncAPI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npx -y @redocly/cli@1.25.11 lint docs/contracts/openapi/esquadro-api.yaml
+      - run: npx -y @asyncapi/cli@2.7.1 validate docs/contracts/asyncapi/esquadro-events.yaml
+      - name: Quebra de contrato (oasdiff)
+        if: github.event_name == 'pull_request'
+        run: |
+          git show origin/${{ github.base_ref }}:docs/contracts/openapi/esquadro-api.yaml > /tmp/base.yaml 2>/dev/null || exit 0
+          docker run --rm -v /tmp:/base -v "$PWD/docs/contracts/openapi:/novo" tufin/oasdiff:v1.10.25 breaking /base/base.yaml /novo/esquadro-api.yaml --fail-on ERR
+
+  seguranca:
+    name: SAST · segredos · SCA · IaC
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks (segredos)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Semgrep (OWASP + regras do Esquadro)
+        run: |
+          pip install semgrep==1.99.0
+          semgrep scan --config p/owasp-top-ten --config p/typescript --config .semgrep/esquadro.yml --error --sarif --output semgrep.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: semgrep.sarif
+      - name: Trivy (dependências e IaC)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          exit-code: "1"

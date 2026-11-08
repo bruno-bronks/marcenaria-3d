@@ -1,0 +1,24 @@
+{
+ "geradoPor": "tools/caracterizacao/extrair.mjs",
+ "prototipo": "esquadro.html",
+ "prototipoSha256": "3aa3c23214cd3fb99f7acc97f790534353b19961dea8c29db5fa90e59de9f08c",
+ "funcoes": [
+  "num",
+  "norm",
+  "clamp",
+  "TIPOS",
+  "CATALOG_BASE",
+  "chapaPreco",
+  "TYPES",
+  "DEF_SETTINGS",
+  "newModule",
+  "demoProject",
+  "hingeHoles",
+  "buildParts",
+  "hardwareFor",
+  "packSheets",
+  "computeAll",
+  "fixProject"
+ ],
+ "projetos": 21
+}

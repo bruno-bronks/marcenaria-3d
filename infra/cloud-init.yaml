@@ -1,0 +1,143 @@
+#cloud-config
+# Provisionamento da VPS Hostinger (Ubuntu 24.04) — docs/11-plataforma/vps-hostinger-k3s.md §2–§4.
+# Cole este arquivo na criação da VPS (ou aplique via API). Idempotente; nenhum segredo aqui:
+#   - SUBSTITUIR a chave SSH pública abaixo pela sua (a privada nunca sai do seu computador).
+#   - O auth key do Tailscale é passado depois, manualmente, uma única vez (ver infra/README.md).
+
+hostname: esquadro-prod-1
+timezone: America/Sao_Paulo
+locale: pt_BR.UTF-8
+
+users:
+  - name: deploy
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - "ssh-ed25519 SUBSTITUIR_PELA_SUA_CHAVE_PUBLICA deploy@esquadro"
+
+disable_root: true
+ssh_pwauth: false
+
+package_update: true
+package_upgrade: true
+packages:
+  - ufw
+  - fail2ban
+  - unattended-upgrades
+  - apt-listchanges
+  - auditd
+  - curl
+  - jq
+  - open-iscsi        # requisito do Longhorn (multi-nó, futuro)
+  - nfs-common
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-esquadro.conf
+    permissions: "0644"
+    content: |
+      Port 2222
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PubkeyAuthentication yes
+      AllowUsers deploy
+      MaxAuthTries 3
+      LoginGraceTime 20
+      X11Forwarding no
+      AllowTcpForwarding no
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
+
+  - path: /etc/fail2ban/jail.d/sshd.local
+    permissions: "0644"
+    content: |
+      [sshd]
+      enabled = true
+      port = 2222
+      maxretry = 4
+      findtime = 10m
+      bantime = 1h
+
+  - path: /etc/apt/apt.conf.d/52esquadro-unattended
+    permissions: "0644"
+    content: |
+      Unattended-Upgrade::Allowed-Origins { "${distro_id}:${distro_codename}-security"; };
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+      Unattended-Upgrade::Remove-Unused-Dependencies "true";
+
+  - path: /etc/sysctl.d/90-esquadro.conf
+    permissions: "0644"
+    content: |
+      # exigidos por --protect-kernel-defaults do kubelet
+      vm.panic_on_oom = 0
+      vm.overcommit_memory = 1
+      kernel.panic = 10
+      kernel.panic_on_oops = 1
+      # endurecimento
+      net.ipv4.conf.all.rp_filter = 1
+      net.ipv4.conf.all.accept_redirects = 0
+      net.ipv4.conf.all.send_redirects = 0
+      net.ipv4.conf.all.accept_source_route = 0
+      kernel.unprivileged_bpf_disabled = 1
+      kernel.kptr_restrict = 2
+      fs.protected_hardlinks = 1
+      fs.protected_symlinks = 1
+
+  - path: /etc/rancher/k3s/config.yaml
+    permissions: "0600"
+    content: |
+      # k3s — vps-hostinger-k3s.md §4
+      secrets-encryption: true
+      protect-kernel-defaults: true
+      disable:
+        - servicelb
+      write-kubeconfig-mode: "0600"
+      kube-apiserver-arg:
+        - "audit-log-path=/var/log/k3s-audit.log"
+        - "audit-policy-file=/etc/rancher/k3s/audit-policy.yaml"
+        - "audit-log-maxage=14"
+        - "audit-log-maxbackup=5"
+      kubelet-arg:
+        - "system-reserved=cpu=500m,memory=1Gi"
+        - "kube-reserved=cpu=500m,memory=1Gi"
+        - "eviction-hard=memory.available<1Gi,nodefs.available<10%"
+
+  - path: /etc/rancher/k3s/audit-policy.yaml
+    permissions: "0600"
+    content: |
+      apiVersion: audit.k8s.io/v1
+      kind: Policy
+      omitStages: ["RequestReceived"]
+      rules:
+        - level: None
+          users: ["system:kube-proxy"]
+        - level: Metadata
+          resources:
+            - group: ""
+              resources: ["secrets", "configmaps"]
+        - level: RequestResponse
+          verbs: ["create", "update", "patch", "delete"]
+        - level: Metadata
+
+runcmd:
+  - sysctl --system
+  # firewall: entrada só HTTP/HTTPS, SSH (porta alternativa) e Tailscale; API do Kubernetes (6443) NÃO exposta
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw allow 2222/tcp
+  - ufw allow 41641/udp
+  - ufw --force enable
+  - systemctl restart ssh
+  - systemctl enable --now fail2ban auditd
+  # Tailscale (acesso administrativo); o login é feito depois com: sudo tailscale up --ssh --auth-key=...
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  # k3s (canal estável) — lê /etc/rancher/k3s/config.yaml
+  - curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=stable sh -s - server
+  - mkdir -p /home/deploy/.kube && cp /etc/rancher/k3s/k3s.yaml /home/deploy/.kube/config && chown -R deploy:deploy /home/deploy/.kube && chmod 600 /home/deploy/.kube/config
+
+final_message: "Esquadro: VPS pronta em $UPTIME s. Próximo passo: infra/README.md (Tailscale, Argo CD bootstrap)."

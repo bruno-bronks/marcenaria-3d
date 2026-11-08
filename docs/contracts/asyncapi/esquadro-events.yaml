@@ -1,0 +1,436 @@
+asyncapi: 3.0.0
+info:
+  title: Esquadro 3D — Eventos de domínio
+  version: 1.0.0
+  description: |
+    Eventos publicados entre bounded contexts via NATS JetStream.
+    Envelope CloudEvents 1.0 em modo binário: atributos `ce-*` nos headers NATS,
+    `data` no corpo (JSON). `traceparent` propagado em header (W3C Trace Context).
+    Entrega at-least-once; consumidores idempotentes por `ce-id`.
+  license:
+    name: Proprietária
+defaultContentType: application/json
+
+servers:
+  producao:
+    host: nats.esquadro.svc.cluster.local:4222
+    protocol: nats
+    description: NATS JetStream no cluster k3s (somente rede interna)
+    security:
+      - $ref: '#/components/securitySchemes/natsCreds'
+
+channels:
+  projetoAtualizado:
+    address: esquadro.projeto.projeto.atualizado.v1
+    description: Stream PROJETO
+    messages:
+      projetoAtualizado:
+        $ref: '#/components/messages/ProjetoAtualizado'
+  corteCalculado:
+    address: esquadro.engenharia.corte.calculado.v1
+    description: Stream ENGENHARIA
+    messages:
+      corteCalculado:
+        $ref: '#/components/messages/CorteCalculado'
+  corteSolicitado:
+    address: esquadro.engenharia.corte.solicitado.v1
+    description: Work queue do corte otimizado (stream ENGENHARIA_WQ, retenção work-queue)
+    messages:
+      corteSolicitado:
+        $ref: '#/components/messages/CorteSolicitado'
+  precoAlterado:
+    address: esquadro.catalogo.preco.alterado.v1
+    description: Stream CATALOGO
+    messages:
+      precoAlterado:
+        $ref: '#/components/messages/PrecoAlterado'
+  orcamentoEmitido:
+    address: esquadro.comercial.orcamento.emitido.v1
+    description: Stream COMERCIAL
+    messages:
+      orcamentoEmitido:
+        $ref: '#/components/messages/OrcamentoEmitido'
+  orcamentoAprovado:
+    address: esquadro.comercial.orcamento.aprovado.v1
+    description: Stream COMERCIAL
+    messages:
+      orcamentoAprovado:
+        $ref: '#/components/messages/OrcamentoAprovado'
+  ordemCriada:
+    address: esquadro.producao.ordem.criada.v1
+    description: Stream PRODUCAO
+    messages:
+      ordemCriada:
+        $ref: '#/components/messages/OrdemCriada'
+  ordemBloqueada:
+    address: esquadro.producao.ordem.bloqueada.v1
+    description: Stream PRODUCAO
+    messages:
+      ordemBloqueada:
+        $ref: '#/components/messages/OrdemBloqueada'
+  arquivoGerado:
+    address: esquadro.producao.arquivo.gerado.v1
+    description: Stream PRODUCAO
+    messages:
+      arquivoGerado:
+        $ref: '#/components/messages/ArquivoGerado'
+  propostaIaGerada:
+    address: esquadro.ia.proposta.gerada.v1
+    description: Stream IA
+    messages:
+      propostaIaGerada:
+        $ref: '#/components/messages/PropostaIaGerada'
+
+operations:
+  publicarProjetoAtualizado:
+    action: send
+    channel:
+      $ref: '#/channels/projetoAtualizado'
+    summary: projeto-svc publica a cada nova revisão
+  consumirProjetoAtualizadoEngenharia:
+    action: receive
+    channel:
+      $ref: '#/channels/projetoAtualizado'
+    summary: engenharia-svc invalida cache de peças/corte
+  publicarCorteCalculado:
+    action: send
+    channel:
+      $ref: '#/channels/corteCalculado'
+    summary: engenharia-svc publica após calcular e validar um plano
+  consumirCorteSolicitado:
+    action: receive
+    channel:
+      $ref: '#/channels/corteSolicitado'
+    summary: workers do engenharia-svc competem pela tarefa
+  publicarPrecoAlterado:
+    action: send
+    channel:
+      $ref: '#/channels/precoAlterado'
+    summary: catalogo-svc publica via outbox
+  consumirPrecoAlteradoComercial:
+    action: receive
+    channel:
+      $ref: '#/channels/precoAlterado'
+    summary: comercial-svc marca orçamentos enviados com aviso de preço
+  publicarOrcamentoEmitido:
+    action: send
+    channel:
+      $ref: '#/channels/orcamentoEmitido'
+  publicarOrcamentoAprovado:
+    action: send
+    channel:
+      $ref: '#/channels/orcamentoAprovado'
+    summary: comercial-svc publica na aprovação pelo cliente
+  consumirOrcamentoAprovadoProducao:
+    action: receive
+    channel:
+      $ref: '#/channels/orcamentoAprovado'
+    summary: producao-svc cria a ordem de produção (saga)
+  publicarOrdemCriada:
+    action: send
+    channel:
+      $ref: '#/channels/ordemCriada'
+  publicarOrdemBloqueada:
+    action: send
+    channel:
+      $ref: '#/channels/ordemBloqueada'
+  publicarArquivoGerado:
+    action: send
+    channel:
+      $ref: '#/channels/arquivoGerado'
+  publicarPropostaIaGerada:
+    action: send
+    channel:
+      $ref: '#/channels/propostaIaGerada'
+
+components:
+  securitySchemes:
+    natsCreds:
+      type: userPassword
+      description: Credenciais NATS (NKey/JWT) por serviço, com permissões de publish/subscribe restritas aos próprios subjects.
+
+  messageTraits:
+    CloudEvent:
+      headers:
+        type: object
+        required: [ce-specversion, ce-id, ce-source, ce-type, ce-time, ce-tenantid]
+        properties:
+          ce-specversion:
+            type: string
+            const: '1.0'
+          ce-id:
+            type: string
+            format: uuid
+            description: Também usado como Nats-Msg-Id (deduplicação)
+          ce-source:
+            type: string
+            examples: [/esquadro/projeto-svc]
+          ce-type:
+            type: string
+            examples: [esquadro.projeto.projeto.atualizado.v1]
+          ce-time:
+            type: string
+            format: date-time
+          ce-subject:
+            type: string
+            description: ID do agregado
+          ce-tenantid:
+            type: string
+            format: uuid
+            description: Extensão CloudEvents com o tenant
+          traceparent:
+            type: string
+            description: W3C Trace Context
+          tracestate:
+            type: string
+
+  messages:
+    ProjetoAtualizado:
+      name: ProjetoAtualizado
+      title: Projeto atualizado
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [projetoId, rev, modulosAlterados]
+        properties:
+          projetoId:
+            type: string
+            format: uuid
+          rev:
+            type: integer
+            minimum: 1
+          modulosAlterados:
+            type: array
+            items:
+              type: string
+              format: uuid
+          autor:
+            type: string
+
+    CorteSolicitado:
+      name: CorteSolicitado
+      title: Corte otimizado solicitado
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [jobId, projetoId, rev]
+        properties:
+          jobId:
+            type: string
+            format: uuid
+          projetoId:
+            type: string
+            format: uuid
+          rev:
+            type: integer
+          orcamentoTempoMs:
+            type: integer
+            default: 1500
+
+    CorteCalculado:
+      name: CorteCalculado
+      title: Plano de corte calculado
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [projetoId, rev, estrategia, hash, totalChapas, aproveitamentoMedio, temSobra]
+        properties:
+          projetoId:
+            type: string
+            format: uuid
+          rev:
+            type: integer
+          estrategia:
+            type: string
+            enum: [rapida, otimizada]
+          hash:
+            type: string
+          totalChapas:
+            type: integer
+          aproveitamentoMedio:
+            type: number
+            minimum: 0
+            maximum: 1
+          temSobra:
+            type: boolean
+
+    PrecoAlterado:
+      name: PrecoAlterado
+      title: Preço de item alterado
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [ref, valorAnteriorCentavos, valorNovoCentavos, vigenteDesde, origem]
+        properties:
+          ref:
+            type: string
+          espessura:
+            type: [integer, 'null']
+          fornecedorId:
+            type: [string, 'null']
+            format: uuid
+          valorAnteriorCentavos:
+            type: integer
+          valorNovoCentavos:
+            type: integer
+          vigenteDesde:
+            type: string
+            format: date-time
+          origem:
+            type: string
+            enum: [manual, importacao, conector]
+
+    OrcamentoEmitido:
+      name: OrcamentoEmitido
+      title: Orçamento emitido
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [orcamentoId, projetoId, projetoRev, versao, totalCentavos]
+        properties:
+          orcamentoId:
+            type: string
+            format: uuid
+          projetoId:
+            type: string
+            format: uuid
+          projetoRev:
+            type: integer
+          versao:
+            type: integer
+          totalCentavos:
+            type: integer
+
+    OrcamentoAprovado:
+      name: OrcamentoAprovado
+      title: Orçamento aprovado pelo cliente
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [orcamentoId, projetoId, projetoRev, versao, totalCentavos, aprovadoEm]
+        properties:
+          orcamentoId:
+            type: string
+            format: uuid
+          projetoId:
+            type: string
+            format: uuid
+          projetoRev:
+            type: integer
+          versao:
+            type: integer
+          totalCentavos:
+            type: integer
+          aprovadoEm:
+            type: string
+            format: date-time
+      examples:
+        - name: aprovado
+          headers:
+            ce-specversion: '1.0'
+            ce-id: 0192f4e2-7c1a-7b3e-9a10-1d2c3b4a5f60
+            ce-source: /esquadro/comercial-svc
+            ce-type: esquadro.comercial.orcamento.aprovado.v1
+            ce-time: '2026-11-08T14:03:00Z'
+            ce-tenantid: 0192f4e2-0000-7000-8000-000000000001
+          payload:
+            orcamentoId: 0192f4e2-7c1a-7b3e-9a10-000000000002
+            projetoId: 0192f4e2-7c1a-7b3e-9a10-000000000003
+            projetoRev: 42
+            versao: 2
+            totalCentavos: 1436170
+            aprovadoEm: '2026-11-08T14:02:58Z'
+
+    OrdemCriada:
+      name: OrdemCriada
+      title: Ordem de produção criada
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [ordemId, orcamentoId, projetoId, projetoRev]
+        properties:
+          ordemId:
+            type: string
+            format: uuid
+          orcamentoId:
+            type: string
+            format: uuid
+          projetoId:
+            type: string
+            format: uuid
+          projetoRev:
+            type: integer
+
+    OrdemBloqueada:
+      name: OrdemBloqueada
+      title: Ordem de produção bloqueada
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [orcamentoId, motivo]
+        properties:
+          orcamentoId:
+            type: string
+            format: uuid
+          motivo:
+            type: string
+            enum: [PRODUCAO_PLANO_COM_SOBRA, PROJETO_REV_INEXISTENTE]
+          detalhes:
+            type: string
+
+    ArquivoGerado:
+      name: ArquivoGerado
+      title: Arquivo gerado
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [jobId, tipo, objeto, sha256, bytes]
+        properties:
+          jobId:
+            type: string
+            format: uuid
+          tipo:
+            type: string
+            enum: [csv, dxf, dxf-pecas, etiquetas, book, cortecloud, leoplan, proposta, contrato]
+          objeto:
+            type: string
+            description: Chave no storage de objetos
+          sha256:
+            type: string
+          bytes:
+            type: integer
+
+    PropostaIaGerada:
+      name: PropostaIaGerada
+      title: Proposta de layout gerada pela IA
+      traits:
+        - $ref: '#/components/messageTraits/CloudEvent'
+      payload:
+        type: object
+        required: [execucaoId, projetoId, modelo, valida, custoCentavos]
+        properties:
+          execucaoId:
+            type: string
+            format: uuid
+          projetoId:
+            type: string
+            format: uuid
+          modelo:
+            type: string
+          versaoPrompt:
+            type: string
+          valida:
+            type: boolean
+          qtdModulos:
+            type: integer
+          custoCentavos:
+            type: integer

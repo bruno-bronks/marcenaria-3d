@@ -1,0 +1,76 @@
+# Gate G3 — imagem imutável, SBOM, assinatura keyless e proveniência (docs/10-entrega/ci-cd.md).
+# A promoção para staging/produção acontece por PR no repositório esquadro-deploy (GitOps).
+name: release
+on:
+  push:
+    branches: [main]
+    paths: ["services/**", "packages/**", "pnpm-lock.yaml"]
+permissions:
+  contents: read
+
+jobs:
+  imagem:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write        # Cosign keyless (OIDC → Fulcio)
+      attestations: write
+    strategy:
+      matrix:
+        servico: [projeto-svc]
+    env:
+      IMAGEM: ghcr.io/${{ github.repository_owner }}/esquadro-${{ matrix.servico }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Versão
+        id: v
+        run: echo "versao=$(jq -r .version services/${{ matrix.servico }}/package.json)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Build e push (reprodutível)
+        id: build
+        uses: docker/build-push-action@v6
+        env:
+          SOURCE_DATE_EPOCH: "0"
+        with:
+          context: .
+          file: services/${{ matrix.servico }}/Dockerfile
+          push: true
+          build-args: SERVICE_VERSION=${{ steps.v.outputs.versao }}
+          tags: ${{ env.IMAGEM }}:${{ steps.v.outputs.versao }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+      - name: SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.IMAGEM }}@${{ steps.build.outputs.digest }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+      - name: Vulnerabilidades da imagem (0 crítica)
+        uses: anchore/scan-action@v5
+        with:
+          sbom: sbom.cdx.json
+          severity-cutoff: critical
+          fail-build: true
+      - uses: sigstore/cosign-installer@v3
+      - name: Assinar imagem e anexar SBOM
+        run: |
+          cosign sign --yes "${IMAGEM}@${{ steps.build.outputs.digest }}"
+          cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "${IMAGEM}@${{ steps.build.outputs.digest }}"
+      - name: Atestação de proveniência (SLSA)
+        uses: actions/attest-build-provenance@v1
+        with:
+          subject-name: ${{ env.IMAGEM }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Resumo
+        run: |
+          echo "### ${{ matrix.servico }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`${IMAGEM}@${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"

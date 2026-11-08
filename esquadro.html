@@ -1,0 +1,1711 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Esquadro 3D — projeto, orçamento e produção de móveis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E9ECEA; --surface:#FFFFFF; --surface2:#F4F6F5; --ink:#1C2628; --muted:#5D6A6D; --line:#D2D8D5;
+  --pencil:#F2B705; --pencil-ink:#2A2000; --blue:#1F4E79; --blue-ink:#FFFFFF; --danger:#B3261E; --ok:#2E7D4F;
+  --stage:#DDE2DF; --shadow:0 1px 0 rgba(28,38,40,.06);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141A1C; --surface:#1D2528; --surface2:#232D30; --ink:#E5ECEB; --muted:#93A1A3; --line:#2F3B3E;
+    --pencil:#F2B705; --pencil-ink:#2A2000; --blue:#6FA8DC; --blue-ink:#0E1A24; --danger:#F2867E; --ok:#7BC99A;
+    --stage:#1A2224; --shadow:none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141A1C; --surface:#1D2528; --surface2:#232D30; --ink:#E5ECEB; --muted:#93A1A3; --line:#2F3B3E;
+  --pencil:#F2B705; --pencil-ink:#2A2000; --blue:#6FA8DC; --blue-ink:#0E1A24; --danger:#F2867E; --ok:#7BC99A;
+  --stage:#1A2224; --shadow:none; color-scheme: dark;
+}
+:root{ box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); }
+html{ scroll-padding-top:env(safe-area-inset-top,0px); }
+*,*::before,*::after{ box-sizing:inherit; }
+body{ margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 "Barlow", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+body::before{ content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); z-index:30; background:var(--surface); }
+h1,h2,h3{ font-family:"Barlow Condensed", "Arial Narrow", "Barlow", sans-serif; font-weight:600; margin:0; letter-spacing:.01em; }
+button,input,select,textarea{ font:inherit; color:inherit; }
+:focus-visible{ outline:2px solid var(--pencil); outline-offset:2px; }
+.sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+
+/* top bar */
+.top{ position:sticky; top:env(safe-area-inset-top,0px); z-index:20; display:flex; align-items:center; gap:10px; padding:8px 14px; background:var(--surface); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+.brand{ display:flex; align-items:center; gap:8px; font-family:"Barlow Condensed",sans-serif; font-weight:700; font-size:22px; letter-spacing:.02em; }
+.brand svg{ width:26px; height:26px; }
+.projname{ min-width:120px; flex:1 1 180px; max-width:340px; border:1px solid transparent; background:transparent; padding:5px 8px; border-radius:4px; font-weight:500; }
+.projname:hover,.projname:focus{ border-color:var(--line); background:var(--surface2); }
+.top .sp{ flex:1; }
+.btn{ display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--surface); padding:6px 11px; border-radius:4px; cursor:pointer; white-space:nowrap; font-weight:500; font-size:14px; }
+.btn:hover{ background:var(--surface2); }
+.btn.pri{ background:var(--blue); color:var(--blue-ink); border-color:var(--blue); }
+.btn.pri:hover{ filter:brightness(1.08); }
+.btn.acc{ background:var(--pencil); color:var(--pencil-ink); border-color:var(--pencil); }
+.btn.ghost{ border-color:transparent; background:transparent; }
+.btn.danger{ color:var(--danger); }
+.btn.sm{ padding:3px 8px; font-size:13px; }
+.btn[disabled]{ opacity:.5; cursor:not-allowed; }
+.save-state{ font-size:13px; color:var(--muted); }
+
+/* workspace */
+.ws{ display:grid; grid-template-columns:290px minmax(0,1fr) 320px; height:max(540px, calc(100vh - 58px)); border-bottom:1px solid var(--line); }
+.panel{ background:var(--surface); overflow:auto; min-height:0; }
+.panel.left{ border-right:1px solid var(--line); }
+.panel.right{ border-left:1px solid var(--line); }
+.ptabs{ display:flex; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--surface); z-index:2; }
+.ptabs button{ flex:1; background:none; border:0; padding:10px 6px 9px; cursor:pointer; color:var(--muted); font-weight:500; border-bottom:3px solid transparent; }
+.ptabs button[aria-selected="true"]{ color:var(--ink); border-bottom-color:var(--pencil); }
+.sec{ padding:12px 14px; border-bottom:1px solid var(--line); }
+.sec h3{ font-size:17px; margin-bottom:8px; }
+.hint{ font-size:13px; color:var(--muted); margin:4px 0 0; }
+
+.modgrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.modbtn{ display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--surface2); cursor:pointer; }
+.modbtn:hover{ border-color:var(--pencil); }
+.modbtn svg{ width:100%; height:46px; }
+.modbtn b{ font-weight:600; font-size:14px; }
+.modbtn small{ color:var(--muted); font-size:12px; }
+
+.field{ display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px; margin:6px 0; font-size:14px; }
+.field label{ color:var(--muted); }
+.row3{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.row2{ display:grid; grid-template-columns:repeat(2,1fr); gap:6px; }
+.num{ display:flex; align-items:center; border:1px solid var(--line); border-radius:4px; background:var(--surface2); overflow:hidden; }
+.num input{ width:100%; min-width:0; border:0; background:transparent; padding:5px 6px; text-align:right; font-variant-numeric:tabular-nums; }
+.num span{ padding:0 6px 0 2px; color:var(--muted); font-size:12px; }
+.lab{ display:block; font-size:12px; color:var(--muted); margin-bottom:2px; }
+select,.inp{ width:100%; border:1px solid var(--line); border-radius:4px; background:var(--surface2); padding:5px 6px; min-width:0; }
+textarea.inp{ resize:vertical; min-height:80px; }
+.stack>*+*{ margin-top:8px; }
+
+/* catalog */
+.search{ display:flex; gap:6px; }
+.search input{ flex:1; }
+.chips{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+.chip{ border:1px solid var(--line); background:var(--surface2); border-radius:999px; padding:2px 10px; font-size:13px; cursor:pointer; }
+.chip[aria-pressed="true"]{ background:var(--ink); color:var(--surface); border-color:var(--ink); }
+.cat-list{ list-style:none; margin:0; padding:0; }
+.cat-item{ display:grid; grid-template-columns:36px 1fr; gap:10px; padding:9px 14px; border-bottom:1px solid var(--line); }
+.sw{ width:36px; height:36px; border-radius:4px; border:1px solid var(--line); background-size:cover; }
+.cat-item .nm{ font-weight:600; font-size:14px; line-height:1.25; }
+.cat-item .meta{ font-size:12px; color:var(--muted); }
+.cat-item .acts{ display:flex; gap:6px; flex-wrap:wrap; margin-top:5px; }
+.tag{ display:inline-block; font-size:11px; padding:0 6px; border-radius:3px; background:var(--surface2); border:1px solid var(--line); color:var(--muted); }
+.tag.ai{ border-color:var(--blue); color:var(--blue); }
+.conn{ display:grid; grid-template-columns:10px 1fr auto; gap:8px; align-items:center; padding:6px 0; font-size:14px; }
+.dot{ width:9px; height:9px; border-radius:50%; background:var(--muted); }
+.dot.on{ background:var(--ok); } .dot.off{ background:var(--danger); } .dot.wait{ background:var(--pencil); }
+
+/* stage */
+.stage{ position:relative; background:var(--stage); min-width:0; min-height:0; overflow:hidden; }
+#gl{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+.tools{ position:absolute; left:10px; top:10px; display:flex; gap:6px; flex-wrap:wrap; z-index:3; right:10px; pointer-events:none; }
+.tools>*{ pointer-events:auto; }
+.tgroup{ display:flex; background:var(--surface); border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+.tgroup button{ border:0; background:none; padding:6px 10px; cursor:pointer; font-size:13px; font-weight:500; border-right:1px solid var(--line); }
+.tgroup button:last-child{ border-right:0; }
+.tgroup button[aria-pressed="true"]{ background:var(--pencil); color:var(--pencil-ink); }
+.explode{ display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:4px 10px; font-size:13px; }
+.explode input{ width:110px; accent-color:var(--pencil); }
+.dims{ position:absolute; inset:0; pointer-events:none; z-index:2; }
+.dim{ position:absolute; transform:translate(-50%,-50%); background:var(--pencil); color:var(--pencil-ink); font:600 12px/1 "Barlow Condensed",sans-serif; padding:3px 5px; border-radius:3px; white-space:nowrap; letter-spacing:.02em; }
+.stage-info{ position:absolute; left:10px; bottom:10px; font-size:12px; color:var(--muted); background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:3px 8px; z-index:3; max-width:calc(100% - 20px); }
+.empty3d{ position:absolute; inset:auto 0 50% 0; text-align:center; color:var(--muted); z-index:1; pointer-events:none; }
+
+/* inspector */
+.insp-empty{ padding:24px 16px; color:var(--muted); }
+.insp-head{ display:flex; align-items:center; gap:8px; }
+.insp-head input{ font-family:"Barlow Condensed",sans-serif; font-size:19px; font-weight:600; border:1px solid transparent; background:transparent; padding:2px 4px; border-radius:4px; width:100%; }
+.insp-head input:hover,.insp-head input:focus{ border-color:var(--line); }
+.parts{ list-style:none; margin:0; padding:0; font-size:13px; }
+.parts li{ display:grid; grid-template-columns:12px 1fr auto; gap:8px; align-items:center; padding:5px 6px; border-radius:4px; cursor:pointer; }
+.parts li:hover{ background:var(--surface2); }
+.parts li[aria-selected="true"]{ background:var(--pencil); color:var(--pencil-ink); }
+.parts li .d{ font-variant-numeric:tabular-nums; color:inherit; opacity:.8; }
+.pswatch{ width:12px; height:12px; border-radius:2px; border:1px solid rgba(0,0,0,.2); }
+.edge-ed{ display:grid; place-items:center; padding:6px 0; }
+.edge-ed svg{ width:220px; max-width:100%; }
+.edge-ed .side{ cursor:pointer; }
+.ops{ list-style:none; padding:0; margin:6px 0; font-size:13px; }
+.ops li{ display:flex; justify-content:space-between; align-items:center; padding:3px 0; border-bottom:1px dashed var(--line); }
+
+/* docs */
+.docs{ background:var(--surface); }
+.dtabs{ display:flex; gap:2px; padding:0 14px; border-bottom:1px solid var(--line); overflow-x:auto; position:sticky; top:calc(env(safe-area-inset-top,0px) + 50px); background:var(--surface); z-index:10; }
+.dtabs button{ background:none; border:0; padding:12px 12px 10px; cursor:pointer; color:var(--muted); font-weight:500; border-bottom:3px solid transparent; white-space:nowrap; font-size:15px; }
+.dtabs button[aria-selected="true"]{ color:var(--ink); border-bottom-color:var(--pencil); }
+.dpane{ padding:18px 14px 40px; max-width:1240px; margin:0 auto; }
+.dpane[hidden]{ display:none; }
+.dhead{ display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+.dhead h2{ font-size:26px; }
+.dhead .sp{ flex:1; }
+.tbl-wrap{ overflow-x:auto; border:1px solid var(--line); border-radius:6px; }
+table{ border-collapse:collapse; width:100%; font-size:14px; }
+th,td{ padding:7px 10px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+th{ background:var(--surface2); font-weight:600; font-size:13px; color:var(--muted); }
+td.n,th.n{ text-align:right; font-variant-numeric:tabular-nums; }
+tr.sub td{ background:var(--surface2); font-weight:600; }
+tr:last-child td{ border-bottom:0; }
+.quote{ display:grid; grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr); gap:18px; align-items:start; }
+.totbox{ border:1px solid var(--line); border-radius:6px; padding:14px; background:var(--surface2); position:sticky; top:120px; }
+.totbox .big{ font-family:"Barlow Condensed",sans-serif; font-size:40px; font-weight:700; line-height:1; margin:6px 0 2px; font-variant-numeric:tabular-nums; }
+.totline{ display:flex; justify-content:space-between; font-size:14px; padding:3px 0; font-variant-numeric:tabular-nums; }
+.totline.b{ font-weight:600; border-top:1px solid var(--line); margin-top:4px; padding-top:6px; }
+.settings{ display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:10px; margin-top:14px; }
+.sheets{ display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:16px; }
+.sheet{ border:1px solid var(--line); border-radius:6px; padding:10px; background:var(--surface2); }
+.sheet h3{ font-size:16px; display:flex; justify-content:space-between; gap:8px; }
+.sheet svg{ width:100%; height:auto; display:block; margin-top:6px; }
+.labels{ display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
+.label{ display:grid; grid-template-columns:76px 1fr; gap:10px; border:1px dashed var(--muted); border-radius:4px; padding:8px; background:#fff; color:#1C2628; cursor:pointer; text-align:left; }
+.label:hover{ outline:2px solid var(--pencil); }
+.label .qr{ width:76px; height:76px; }
+.label .qr img,.label .qr canvas{ width:76px!important; height:76px!important; }
+.label b{ font-family:"Barlow Condensed",sans-serif; font-size:18px; }
+.label .l1{ font-size:13px; font-weight:600; }
+.label .l2{ font-size:12px; color:#5D6A6D; line-height:1.3; }
+.ai-out{ white-space:pre-wrap; background:var(--surface2); border:1px solid var(--line); border-radius:6px; padding:12px; font-size:14px; min-height:48px; }
+.cols2{ display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+.note{ font-size:13px; color:var(--muted); border-left:3px solid var(--pencil); padding:4px 10px; margin:10px 0; background:var(--surface2); }
+.toast{ position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); background:var(--ink); color:var(--surface); padding:9px 14px; border-radius:6px; font-size:14px; z-index:100; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
+.toast.show{ opacity:1; }
+dialog{ border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); padding:0; width:min(560px,92vw); }
+dialog::backdrop{ background:rgba(10,15,16,.45); }
+dialog .dh{ padding:14px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; }
+dialog .db{ padding:14px 16px; max-height:65vh; overflow:auto; }
+dialog .df{ padding:10px 16px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:8px; }
+.plist{ list-style:none; padding:0; margin:0; }
+.plist li{ display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
+.plist li .grow{ flex:1; }
+
+@media (max-width: 980px){
+  .ws{ grid-template-columns:1fr; height:auto; }
+  .stage{ height:62vh; min-height:380px; order:-1; }
+  .panel.left,.panel.right{ border:0; border-top:1px solid var(--line); max-height:none; }
+  .quote,.cols2{ grid-template-columns:1fr; }
+  .totbox{ position:static; }
+  .dtabs{ top:calc(env(safe-area-inset-top,0px) + 50px); }
+  .sheets{ grid-template-columns:1fr; }
+}
+@media (prefers-reduced-motion: reduce){ .toast{ transition:none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand" aria-label="Esquadro 3D">
+    <svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 3h6v14h14v6H3z" fill="var(--pencil)"/><path d="M3 3h6v14h14v6H3z" fill="none" stroke="var(--ink)" stroke-width="1.4"/><path d="M5 7h2M5 10h2M5 13h2M12 19v2M15 19v2M18 19v2" stroke="var(--ink)" stroke-width="1.2"/></svg>
+    Esquadro
+  </div>
+  <input class="projname" id="projName" aria-label="Nome do projeto" value="">
+  <span class="save-state" id="saveState"></span>
+  <span class="sp"></span>
+  <button class="btn" id="btnNew">Novo</button>
+  <button class="btn" id="btnProjects">Projetos</button>
+  <button class="btn" id="btnExportJson">Exportar projeto</button>
+  <label class="btn" for="importJson">Importar projeto<input type="file" id="importJson" accept=".json,application/json" class="sr"></label>
+  <button class="btn ghost" id="btnTheme" aria-label="Alternar tema claro ou escuro">◐</button>
+</header>
+
+<main class="ws">
+  <aside class="panel left">
+    <div class="ptabs" role="tablist">
+      <button role="tab" aria-selected="true" data-ptab="mods">Módulos</button>
+      <button role="tab" aria-selected="false" data-ptab="cat">Catálogo</button>
+      <button role="tab" aria-selected="false" data-ptab="amb">Ambiente</button>
+    </div>
+    <div data-ppane="mods">
+      <div class="sec">
+        <h3>Adicionar módulo</h3>
+        <div class="modgrid" id="modGrid"></div>
+        <p class="hint">Clique para inserir. Arraste o módulo no 3D para posicionar; ele encosta nos vizinhos e na parede.</p>
+      </div>
+      <div class="sec">
+        <h3>Módulos do projeto</h3>
+        <ul class="parts" id="modList"></ul>
+      </div>
+    </div>
+    <div data-ppane="cat" hidden>
+      <div class="sec">
+        <h3>Buscar por referência</h3>
+        <div class="search">
+          <input class="inp" id="catQ" placeholder="Ex.: 71B3550, Hanover, Tandembox" aria-label="Referência, nome ou fabricante">
+        </div>
+        <div class="chips" id="catChips"></div>
+        <p class="hint" id="catTarget"></p>
+      </div>
+      <ul class="cat-list" id="catList"></ul>
+      <div class="sec" id="aiLookup" hidden>
+        <h3>Não está no catálogo</h3>
+        <p class="hint">Identifique a referência com IA e adicione ao seu catálogo. Confira o preço com o fornecedor antes de orçar.</p>
+        <button class="btn pri" id="btnAiRef" style="margin-top:8px">Identificar referência com IA</button>
+        <div id="aiRefOut" style="margin-top:10px"></div>
+      </div>
+      <div class="sec">
+        <h3>Fontes de dados dos fabricantes</h3>
+        <div id="connList"></div>
+        <div class="row2" style="margin-top:8px">
+          <label class="btn sm" for="importCsv" style="justify-content:center">Importar tabela CSV<input type="file" id="importCsv" accept=".csv,.txt,.json" class="sr"></label>
+          <button class="btn sm" id="btnConnNew">Configurar API</button>
+        </div>
+        <p class="hint">CSV com colunas: ref; fabricante; nome; tipo; espessura; preco; cor; fita. Tipos: chapa, fundo, dobradica, corredica, puxador, acessorio.</p>
+      </div>
+    </div>
+    <div data-ppane="amb" hidden>
+      <div class="sec">
+        <h3>Planta do ambiente</h3>
+        <div class="row3">
+          <div><span class="lab">Largura</span><div class="num"><input type="number" id="roomW" step="10"><span>mm</span></div></div>
+          <div><span class="lab">Profund.</span><div class="num"><input type="number" id="roomD" step="10"><span>mm</span></div></div>
+          <div><span class="lab">Pé-direito</span><div class="num"><input type="number" id="roomH" step="10"><span>mm</span></div></div>
+        </div>
+        <div class="field"><label for="roomWallR">Parede direita</label><input type="checkbox" id="roomWallR"></div>
+        <div class="field"><label for="roomFloor">Piso</label><select id="roomFloor" style="width:140px"><option value="madeira">Madeira</option><option value="cimento">Cimento queimado</option><option value="claro">Porcelanato claro</option></select></div>
+      </div>
+      <div class="sec">
+        <h3>Cliente</h3>
+        <div class="stack">
+          <div><span class="lab">Nome</span><input class="inp" id="cliName"></div>
+          <div><span class="lab">Telefone</span><input class="inp" id="cliPhone"></div>
+          <div><span class="lab">Endereço da obra</span><input class="inp" id="cliAddr"></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="stage" aria-label="Visualização 3D">
+    <canvas id="gl"></canvas>
+    <div class="dims" id="dims"></div>
+    <div class="tools">
+      <div class="tgroup" role="group" aria-label="Vista">
+        <button data-view="persp" aria-pressed="true">3D</button>
+        <button data-view="front" aria-pressed="false">Frente</button>
+        <button data-view="top" aria-pressed="false">Planta</button>
+      </div>
+      <div class="tgroup" role="group" aria-label="Exibição">
+        <button id="tOpen" aria-pressed="false">Abrir portas</button>
+        <button id="tDims" aria-pressed="true">Cotas</button>
+        <button id="tRoom" aria-pressed="true">Paredes</button>
+      </div>
+      <label class="explode">Explodir <input type="range" id="explode" min="0" max="100" value="0"></label>
+    </div>
+    <div class="empty3d" id="empty3d" hidden>Adicione um módulo pela lista à esquerda.</div>
+    <div class="stage-info" id="stageInfo">Arraste para girar · role para aproximar · clique num módulo para editar</div>
+  </section>
+
+  <aside class="panel right" id="insp" aria-label="Propriedades"></aside>
+</main>
+
+<section class="docs">
+  <nav class="dtabs" role="tablist" aria-label="Documentos do projeto">
+    <button role="tab" aria-selected="true" data-dtab="orc">Orçamento</button>
+    <button role="tab" aria-selected="false" data-dtab="mat">Lista de material</button>
+    <button role="tab" aria-selected="false" data-dtab="corte">Plano de corte</button>
+    <button role="tab" aria-selected="false" data-dtab="etq">Etiquetas</button>
+    <button role="tab" aria-selected="false" data-dtab="ia">Assistente IA</button>
+  </nav>
+  <div class="dpane" data-dpane="orc" id="paneOrc"></div>
+  <div class="dpane" data-dpane="mat" id="paneMat" hidden></div>
+  <div class="dpane" data-dpane="corte" id="paneCorte" hidden></div>
+  <div class="dpane" data-dpane="etq" id="paneEtq" hidden></div>
+  <div class="dpane" data-dpane="ia" id="paneIa" hidden></div>
+</section>
+
+<dialog id="dlg"><div class="dh"><h2 id="dlgTitle" style="font-size:20px"></h2><button class="btn ghost" data-close aria-label="Fechar">✕</button></div><div class="db" id="dlgBody"></div><div class="df" id="dlgFoot"></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+"use strict";
+/* ============ utilidades ============ */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const uid = () => Math.random().toString(36).slice(2, 9);
+const brl = v => (isFinite(v) ? v : 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const n1 = v => (Math.round(v * 10) / 10).toLocaleString("pt-BR");
+const norm = s => (s ?? "").toString().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const esc = s => (s ?? "").toString().replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const num = (v, d = 0) => { const x = parseFloat(String(v).replace(",", ".")); return isFinite(x) ? x : d; };
+function store(key, val) { try { if (val === undefined) { const r = localStorage.getItem(key); return r ? JSON.parse(r) : null; } localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return null; } }
+let toastT;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
+
+/* ============ catálogo de exemplo (códigos e preços ilustrativos) ============ */
+const TIPOS = { chapa: "Chapa", fundo: "Fundo", dobradica: "Dobradiça", corredica: "Corrediça", puxador: "Puxador", acessorio: "Acessório" };
+const CATALOG_BASE = [
+  { ref: "DTX-BRD", fab: "Duratex", nome: "MDF Branco Diamante", tipo: "chapa", cor: "#F2F2EE", tex: "liso", precos: { 15: 255, 18: 289, 25: 405 }, fita: 1.9 },
+  { ref: "DTX-HAN", fab: "Duratex", nome: "MDF Carvalho Hanover", tipo: "chapa", cor: "#B38A5F", tex: "madeira", precos: { 15: 339, 18: 379, 25: 520 }, fita: 2.6 },
+  { ref: "DTX-FRP", fab: "Duratex", nome: "MDF Freijó Puro", tipo: "chapa", cor: "#9E7B50", tex: "madeira", precos: { 15: 335, 18: 372 }, fita: 2.6 },
+  { ref: "DTX-CSG", fab: "Duratex", nome: "MDF Cinza Sagrado", tipo: "chapa", cor: "#8D918C", tex: "liso", precos: { 15: 315, 18: 352 }, fita: 2.4 },
+  { ref: "DTX-PTX", fab: "Duratex", nome: "MDF Preto Texturizado", tipo: "chapa", cor: "#2C2D2E", tex: "liso", precos: { 15: 325, 18: 362 }, fita: 2.4 },
+  { ref: "ARC-BSP", fab: "Arauco", nome: "MDF Branco Supremo", tipo: "chapa", cor: "#F6F6F3", tex: "liso", precos: { 15: 249, 18: 282 }, fita: 1.9 },
+  { ref: "ARC-GIA", fab: "Arauco", nome: "MDF Gianduia", tipo: "chapa", cor: "#6A4B34", tex: "madeira", precos: { 15: 345, 18: 384 }, fita: 2.7 },
+  { ref: "ARC-NOG", fab: "Arauco", nome: "MDF Nogueira", tipo: "chapa", cor: "#7B5537", tex: "madeira", precos: { 15: 342, 18: 380 }, fita: 2.7 },
+  { ref: "GUA-BNV", fab: "Guararapes", nome: "MDF Branco Neve", tipo: "chapa", cor: "#F4F5F2", tex: "liso", precos: { 15: 245, 18: 276 }, fita: 1.8 },
+  { ref: "GUA-LOU", fab: "Guararapes", nome: "MDF Louro Freijó", tipo: "chapa", cor: "#A8834F", tex: "madeira", precos: { 15: 330, 18: 366 }, fita: 2.5 },
+  { ref: "BER-AZP", fab: "Berneck", nome: "MDF Azul Petróleo", tipo: "chapa", cor: "#2F4F5B", tex: "liso", precos: { 15: 338, 18: 375 }, fita: 2.6 },
+  { ref: "BER-VSL", fab: "Berneck", nome: "MDF Verde Sálvia", tipo: "chapa", cor: "#98A48C", tex: "liso", precos: { 15: 338, 18: 375 }, fita: 2.6 },
+  { ref: "GEN-MDF6-BR", fab: "Genérico", nome: "MDF Branco 6 mm (fundo)", tipo: "fundo", cor: "#EFEFEA", tex: "liso", precos: { 3: 72, 6: 119 }, fita: 0 },
+  { ref: "GEN-HDF3-BR", fab: "Genérico", nome: "HDF Branco 3 mm (fundo)", tipo: "fundo", cor: "#F1F1EC", tex: "liso", precos: { 3: 68, 6: 119 }, fita: 0 },
+  { ref: "BLM-71B3550", fab: "Blum", nome: "Dobradiça Clip top Blumotion 110° reta", tipo: "dobradica", preco: 38.9, cor: "#9AA0A6" },
+  { ref: "HTT-8645I", fab: "Hettich", nome: "Dobradiça Sensys 8645i 110° com amortecedor", tipo: "dobradica", preco: 33.5, cor: "#A3A8AD" },
+  { ref: "FGV-DOB35-AMT", fab: "FGVTN", nome: "Dobradiça caneco 35 mm com amortecedor", tipo: "dobradica", preco: 11.9, cor: "#B0B4B8" },
+  { ref: "BLM-TBX-ANT", fab: "Blum", nome: "Gaveta Tandembox antaro (par + laterais)", tipo: "corredica", preco: 289, cor: "#8F959A" },
+  { ref: "BLM-MOV-40", fab: "Blum", nome: "Corrediça oculta Movento 40 kg (par)", tipo: "corredica", preco: 219, cor: "#8F959A" },
+  { ref: "HTT-ATIRA", fab: "Hettich", nome: "Gaveta InnoTech Atira (par)", tipo: "corredica", preco: 245, cor: "#9097A0" },
+  { ref: "FGV-TEL-45", fab: "FGVTN", nome: "Corrediça telescópica 45 kg (par)", tipo: "corredica", preco: 42, cor: "#A9AEB3" },
+  { ref: "HAF-PERF-160", fab: "Häfele", nome: "Puxador perfil alumínio 160 mm", tipo: "puxador", preco: 24.5, cor: "#C9CCCF" },
+  { ref: "HAF-BOT-ESC", fab: "Häfele", nome: "Puxador botão preto fosco", tipo: "puxador", preco: 12.9, cor: "#2B2B2B" },
+  { ref: "GEN-CAVA", fab: "Usinagem", nome: "Puxador cava usinada (sem peça)", tipo: "puxador", preco: 0, cor: "#777" },
+  { ref: "GEN-PE-100", fab: "Genérico", nome: "Pé regulável 100 mm", tipo: "acessorio", preco: 4.5, cor: "#333" },
+  { ref: "GEN-SUP-PRAT", fab: "Genérico", nome: "Suporte de prateleira 5 mm", tipo: "acessorio", preco: 0.35, cor: "#999" },
+  { ref: "HAF-MINIFIX", fab: "Häfele", nome: "Minifix 15 mm com pino", tipo: "acessorio", preco: 1.2, cor: "#999" }
+];
+let customCatalog = store("esquadro:v1:catalogo") || [];
+const catalog = () => [...CATALOG_BASE, ...customCatalog];
+const item = ref => catalog().find(i => i.ref === ref) || null;
+function chapaPreco(it, t) {
+  if (!it) return 0;
+  if (it.precos) { if (it.precos[t] != null) return +it.precos[t]; const ks = Object.keys(it.precos).map(Number); if (!ks.length) return 0; const k = ks.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a); return it.precos[k] * t / k; }
+  return +it.preco || 0;
+}
+
+/* ============ tipos de módulo ============ */
+const TYPES = {
+  balcao: { nome: "Balcão", w: 800, h: 720, d: 560, y: 100, doors: 2, drawers: 1, shelves: 1, div: 0, feet: true, drawerPos: "topo" },
+  aereo: { nome: "Aéreo", w: 800, h: 700, d: 350, y: 1500, doors: 2, drawers: 0, shelves: 1, div: 0 },
+  gaveteiro: { nome: "Gaveteiro", w: 450, h: 720, d: 560, y: 100, doors: 0, drawers: 4, shelves: 0, div: 0, feet: true, drawerPos: "topo" },
+  torre: { nome: "Torre / roupeiro", w: 900, h: 2300, d: 600, y: 0, doors: 2, drawers: 2, shelves: 3, div: 0, drawerPos: "base" },
+  estante: { nome: "Estante", w: 1000, h: 1800, d: 320, y: 0, doors: 0, drawers: 0, shelves: 4, div: 1 },
+  nicho: { nome: "Nicho", w: 600, h: 300, d: 300, y: 1400, doors: 0, drawers: 0, shelves: 0, div: 0 },
+  painel: { nome: "Painel", w: 1800, h: 1000, d: 18, y: 900, panel: true },
+  tampo: { nome: "Tampo / bancada", w: 1600, h: 36, d: 600, y: 820, top: true }
+};
+const TYPE_ICONS = {
+  balcao: '<rect x="8" y="6" width="44" height="30" /><line x1="8" y1="14" x2="52" y2="14"/><line x1="30" y1="14" x2="30" y2="36"/><line x1="12" y1="36" x2="12" y2="40"/><line x1="48" y1="36" x2="48" y2="40"/>',
+  aereo: '<rect x="8" y="4" width="44" height="26"/><line x1="30" y1="4" x2="30" y2="30"/><line x1="2" y1="2" x2="58" y2="2"/>',
+  gaveteiro: '<rect x="18" y="4" width="24" height="34"/><line x1="18" y1="12.5" x2="42" y2="12.5"/><line x1="18" y1="21" x2="42" y2="21"/><line x1="18" y1="29.5" x2="42" y2="29.5"/>',
+  torre: '<rect x="16" y="2" width="28" height="40"/><line x1="30" y1="2" x2="30" y2="30"/><line x1="16" y1="30" x2="44" y2="30"/><line x1="16" y1="36" x2="44" y2="36"/>',
+  estante: '<rect x="10" y="2" width="40" height="40"/><line x1="30" y1="2" x2="30" y2="42"/><line x1="10" y1="12" x2="50" y2="12"/><line x1="10" y1="22" x2="50" y2="22"/><line x1="10" y1="32" x2="50" y2="32"/>',
+  nicho: '<rect x="14" y="12" width="32" height="18"/><rect x="17" y="15" width="26" height="12" opacity=".35"/>',
+  painel: '<rect x="6" y="6" width="48" height="30"/><rect x="18" y="13" width="24" height="13" opacity=".35"/>',
+  tampo: '<rect x="4" y="16" width="52" height="6"/><line x1="4" y1="22" x2="4" y2="36"/><line x1="56" y1="22" x2="56" y2="36"/>'
+};
+const DEF_SETTINGS = {
+  sheetL: 2750, sheetW: 1850, kerf: 4, trim: 10, chargeMode: "inteira", perdaFita: 10,
+  moM2: 135, instalacao: 450, frete: 180, margem: 35, impostos: 6, descontoVista: 5, parcelas: 10,
+  prazo: 30, validade: 15, garantia: 12
+};
+function newModule(type, over = {}) {
+  const T = TYPES[type];
+  return Object.assign({
+    id: uid(), type, nome: T.nome, x: 0, y: T.y, z: 0, rot: 0, w: T.w, h: T.h, d: T.d, t: 18,
+    doors: T.doors || 0, drawers: T.drawers || 0, shelves: T.shelves || 0, div: T.div || 0, drawerPos: T.drawerPos || "topo",
+    feet: !!T.feet, panel: !!T.panel, top: !!T.top,
+    mat: "DTX-BRD", matF: type === "painel" || type === "tampo" ? "DTX-HAN" : "DTX-HAN", matB: "GEN-MDF6-BR",
+    hinge: "BLM-71B3550", slide: "FGV-TEL-45", handle: "HAF-PERF-160", ov: {}
+  }, over);
+}
+function demoProject() {
+  const p = { id: uid(), name: "Cozinha — exemplo", client: { name: "", phone: "", addr: "" }, room: { w: 3400, d: 2600, h: 2650, wallR: false, floor: "madeira" }, settings: { ...DEF_SETTINGS }, modules: [] };
+  const M = p.modules;
+  M.push(newModule("gaveteiro", { x: 0, nome: "Gaveteiro" }));
+  M.push(newModule("balcao", { x: 450, nome: "Balcão pia" }));
+  M.push(newModule("balcao", { x: 1250, nome: "Balcão cooktop", w: 800 }));
+  M.push(newModule("tampo", { x: 0, w: 2050, nome: "Bancada" }));
+  M.push(newModule("torre", { x: 2050, nome: "Torre quente", doors: 2, drawers: 2, d: 600 }));
+  M.push(newModule("aereo", { x: 0, w: 450, doors: 1, nome: "Aéreo 1 porta" }));
+  M.push(newModule("aereo", { x: 450, nome: "Aéreo pia" }));
+  M.push(newModule("aereo", { x: 1250, nome: "Aéreo cooktop" }));
+  return p;
+}
+
+/* ============ geração paramétrica de peças ============ */
+// eixo X = largura, Y = altura, Z = profundidade (0 = parede, d = frente). mm.
+// edges = [C1, C2, L1, L2] (comprimento 1/2, largura 1/2). C1 = borda frontal/aparente.
+function hingeHoles(L, W, left) {
+  const n = L <= 900 ? 2 : L <= 1600 ? 3 : L <= 2000 ? 4 : 5;
+  const ys = []; for (let i = 0; i < n; i++) ys.push(Math.round(100 + (L - 200) * i / (n - 1)));
+  return ys.map(x => ({ k: "furo", x, y: left ? 22.5 : W - 22.5, d: 35, auto: true }));
+}
+function buildParts(m) {
+  const P = [], t = m.t, w = m.w, h = m.h, d = m.d, bt = 6, gap = 3, ov = m.ov || {};
+  const add = (key, nome, role, b, L, W, th, edges, extra = {}) => {
+    const o = ov[key] || {};
+    const matDefault = role === "frente" ? m.matF : role === "fundo" ? m.matB : m.mat;
+    const autoOps = extra.ops || [];
+    delete extra.ops;
+    P.push(Object.assign({ key, nome, role, mod: m.id, x0: b[0], y0: b[1], z0: b[2], sx: b[3], sy: b[4], sz: b[5], L: Math.round(L), W: Math.round(W), t: th, edges: o.edges || edges, mat: o.mat || matDefault, ops: [...autoOps, ...(o.ops || [])], grain: true }, extra));
+  };
+  if (m.panel) { add("painel", "Painel", "frente", [0, 0, 0, w, h, t], Math.max(w, h), Math.min(w, h), t, [1, 1, 1, 1]); return P; }
+  if (m.top) {
+    add("tampo", "Tampo", "frente", [0, h - t, 0, w, t, d], w, d, t, [1, 0, 1, 1]);
+    add("engr", "Engrosso frontal", "frente", [0, Math.max(0, h - 2 * t), d - 100, w, t, 100], w, 100, t, [1, 0, 1, 1]);
+    return P;
+  }
+  const zb = bt, cd = d - bt, iw = w - 2 * t;
+  add("fundo", "Fundo", "fundo", [0, 0, 0, w, h, bt], h, w, bt, [0, 0, 0, 0], { grain: false });
+  add("lat-e", "Lateral esquerda", "corpo", [0, 0, zb, t, h, cd], h, cd, t, [1, 0, 0, 0]);
+  add("lat-d", "Lateral direita", "corpo", [w - t, 0, zb, t, h, cd], h, cd, t, [1, 0, 0, 0]);
+  add("base", "Base", "corpo", [t, 0, zb, iw, t, cd], iw, cd, t, [1, 0, 0, 0]);
+  add("topo", "Topo", "corpo", [t, h - t, zb, iw, t, cd], iw, cd, t, [1, 0, 0, 0]);
+  const nD = Math.max(0, m.drawers | 0), nP = Math.max(0, m.doors | 0);
+  let drawerExt = 0;
+  if (nD > 0) drawerExt = nP > 0 ? Math.min(h * 0.6, nD * 170) : h;
+  const doorExt = nP > 0 ? h - drawerExt : 0;
+  const dzTop = m.drawerPos !== "base";
+  const drawerY0 = dzTop ? h - drawerExt : 0;
+  const doorY0 = dzTop ? 0 : drawerExt;
+  if (nD > 0) {
+    const fh = drawerExt / nD;
+    const slideL = Math.max(250, Math.min(550, Math.floor((cd - 20) / 50) * 50));
+    const bw = iw - 26, bh = Math.max(60, Math.round(fh - 70)), bd = slideL, bx = t + 13, bz = d - bd;
+    for (let i = 0; i < nD; i++) {
+      const y = drawerY0 + i * fh, by = y + 30;
+      const dr = { drawer: i, slide: bd };
+      add(`fg-${i}`, `Frente de gaveta ${i + 1}`, "frente", [gap / 2, y + gap / 2, d, w - gap, fh - gap, t], w - gap, fh - gap, t, [1, 1, 1, 1], { handle: true, ...dr });
+      add(`gle-${i}`, `Lateral gaveta ${i + 1} esq.`, "gaveta", [bx, by, bz, t, bh, bd], bd, bh, t, [1, 0, 0, 0], { ...dr });
+      add(`gld-${i}`, `Lateral gaveta ${i + 1} dir.`, "gaveta", [bx + bw - t, by, bz, t, bh, bd], bd, bh, t, [1, 0, 0, 0], { ...dr });
+      add(`gcf-${i}`, `Contrafrente gaveta ${i + 1}`, "gaveta", [bx + t, by, d - t, bw - 2 * t, bh, t], bw - 2 * t, bh, t, [1, 0, 0, 0], { ...dr });
+      add(`gtr-${i}`, `Traseira gaveta ${i + 1}`, "gaveta", [bx + t, by, bz, bw - 2 * t, bh, t], bw - 2 * t, bh, t, [1, 0, 0, 0], { ...dr });
+      add(`gfu-${i}`, `Fundo gaveta ${i + 1}`, "fundo", [bx, by - bt, bz, bw, bt, bd], bd, bw, bt, [0, 0, 0, 0], { grain: false, ...dr });
+    }
+  }
+  if (nP > 0) {
+    const dw = w / nP;
+    for (let i = 0; i < nP; i++) {
+      const left = nP === 1 ? true : i < nP / 2;
+      const L = doorExt - gap, W = dw - gap;
+      add(`pt-${i}`, `Porta ${i + 1}`, "frente", [i * dw + gap / 2, doorY0 + gap / 2, d, W, L, t], L, W, t, [1, 1, 1, 1], { door: { left }, handle: true, ops: hingeHoles(L, W, left) });
+    }
+  }
+  let yb = t, yt = h - t;
+  if (nD > 0 && nP > 0) {
+    const ty = dzTop ? drawerY0 - t / 2 : drawerExt - t / 2;
+    add("trav", "Travessa divisória", "corpo", [t, ty, zb, iw, t, cd], iw, cd, t, [1, 0, 0, 0]);
+    if (dzTop) yt = ty; else yb = ty + t;
+  }
+  if (!(nD > 0 && nP === 0)) {
+    const nDiv = Math.max(0, m.div | 0), bayW = (iw - nDiv * t) / (nDiv + 1);
+    for (let k = 0; k < nDiv; k++) {
+      const x = t + bayW * (k + 1) + t * k;
+      add(`div-${k}`, `Divisória ${k + 1}`, "corpo", [x, yb, zb, t, yt - yb, cd - 20], yt - yb, cd - 20, t, [1, 0, 0, 0]);
+    }
+    const nS = Math.max(0, m.shelves | 0);
+    for (let s = 0; s < nS; s++) {
+      const y = yb + (yt - yb) * (s + 1) / (nS + 1) - t / 2;
+      for (let k = 0; k <= nDiv; k++) {
+        const x = t + k * (bayW + t);
+        add(`pr-${s}-${k}`, `Prateleira ${s + 1}${nDiv ? "." + (k + 1) : ""}`, "corpo", [x, y, zb, bayW, t, cd - 20], bayW, cd - 20, t, [1, 0, 0, 0], { shelf: true });
+      }
+    }
+  }
+  return P;
+}
+function hardwareFor(m, parts) {
+  const hw = {};
+  const add = (ref, q) => { if (ref && q > 0) hw[ref] = (hw[ref] || 0) + q; };
+  parts.forEach(p => { if (p.door) add(m.hinge, p.ops.filter(o => o.auto).length); if (p.handle) add(m.handle, 1); });
+  if (!m.panel && !m.top) add(m.slide, m.drawers | 0);
+  if (m.feet) add("GEN-PE-100", m.w > 900 ? 6 : 4);
+  add("GEN-SUP-PRAT", parts.filter(p => p.shelf).length * 4);
+  if (!m.panel && !m.top) add("HAF-MINIFIX", 8 + (m.div | 0) * 4 + (m.drawers && m.doors ? 4 : 0));
+  return hw;
+}
+
+/* ============ plano de corte (MaxRects, melhor encaixe pelo lado menor) ============ */
+function packSheets(pieces, SW, SH, kerf) {
+  const sheets = [], over = [];
+  const sorted = [...pieces].sort((a, b) => b.L * b.W - a.L * a.W || b.L - a.L);
+  const place = (s, p) => {
+    let best = null;
+    const tryO = (pw, ph, rot) => {
+      for (const f of s.free) {
+        if (pw <= f.w && ph <= f.h) {
+          const sc = Math.min(f.w - pw, f.h - ph), sc2 = Math.max(f.w - pw, f.h - ph);
+          if (!best || sc < best.sc || (sc === best.sc && sc2 < best.sc2)) best = { x: f.x, y: f.y, pw, ph, rot, sc, sc2 };
+        }
+      }
+    };
+    tryO(p.L, p.W, false);
+    if (p.canRot) tryO(p.W, p.L, true);
+    if (!best) return false;
+    const r = { x: best.x, y: best.y, w: best.pw + kerf, h: best.ph + kerf };
+    const nf = [];
+    for (const f of s.free) {
+      if (r.x >= f.x + f.w || r.x + r.w <= f.x || r.y >= f.y + f.h || r.y + r.h <= f.y) { nf.push(f); continue; }
+      if (r.x > f.x) nf.push({ x: f.x, y: f.y, w: r.x - f.x, h: f.h });
+      if (r.x + r.w < f.x + f.w) nf.push({ x: r.x + r.w, y: f.y, w: f.x + f.w - r.x - r.w, h: f.h });
+      if (r.y > f.y) nf.push({ x: f.x, y: f.y, w: f.w, h: r.y - f.y });
+      if (r.y + r.h < f.y + f.h) nf.push({ x: f.x, y: r.y + r.h, w: f.w, h: f.y + f.h - r.y - r.h });
+    }
+    s.free = nf.filter((a, i) => !nf.some((b, j) => j !== i && a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h && (j < i || !(a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h))));
+    s.used.push({ x: best.x, y: best.y, w: best.pw, h: best.ph, rot: best.rot, p });
+    s.area += p.L * p.W;
+    return true;
+  };
+  for (const p of sorted) {
+    if (!((p.L <= SW && p.W <= SH) || (p.canRot && p.W <= SW && p.L <= SH))) { over.push(p); continue; }
+    let ok = false;
+    for (const s of sheets) if (place(s, p)) { ok = true; break; }
+    if (!ok) { const s = { free: [{ x: 0, y: 0, w: SW, h: SH }], used: [], area: 0 }; sheets.push(s); place(s, p); }
+  }
+  return { sheets, over };
+}
+
+/* ============ cálculo geral ============ */
+function computeAll(P) {
+  const S = P.settings;
+  const parts = [], hw = {};
+  let code = 1;
+  P.modules.forEach(m => {
+    const ps = buildParts(m);
+    ps.forEach(p => { p.code = "P" + (code++); p.modName = m.nome; parts.push(p); });
+    const h = hardwareFor(m, ps);
+    for (const k in h) hw[k] = (hw[k] || 0) + h[k];
+  });
+  // agrupamento por material + espessura
+  const groups = {};
+  parts.forEach(p => { const g = p.mat + "|" + p.t; (groups[g] = groups[g] || { mat: p.mat, t: p.t, parts: [] }).parts.push(p); });
+  const SW = S.sheetL - 2 * S.trim, SH = S.sheetW - 2 * S.trim;
+  const cut = [];
+  let matCost = 0, fitaCost = 0, areaPecas = 0;
+  const lines = [];
+  Object.values(groups).forEach(g => {
+    const it = item(g.mat);
+    const wood = it && it.tex === "madeira";
+    const pieces = g.parts.map(p => ({ L: p.L, W: p.W, canRot: !(wood && p.grain), part: p }));
+    const res = packSheets(pieces, SW, SH, S.kerf);
+    const area = g.parts.reduce((a, p) => a + p.L * p.W, 0) / 1e6;
+    areaPecas += area;
+    const sheetArea = S.sheetL * S.sheetW / 1e6;
+    const qty = S.chargeMode === "inteira" ? res.sheets.length : Math.round(area * 1.15 / sheetArea * 100) / 100;
+    const pr = chapaPreco(it, g.t);
+    const cost = qty * pr;
+    matCost += cost;
+    const fitaM = g.parts.reduce((a, p) => a + (p.L * (p.edges[0] + p.edges[1]) + p.W * (p.edges[2] + p.edges[3])), 0) / 1000 * (1 + S.perdaFita / 100);
+    const fc = fitaM * (it && it.fita || 0);
+    fitaCost += fc;
+    lines.push({ kind: "chapa", it, ref: g.mat, t: g.t, qty, unit: pr, cost, area, fitaM, fitaCost: fc, sheets: res.sheets.length });
+    cut.push({ g, it, res, area, wood });
+  });
+  let hwCost = 0;
+  const hwLines = Object.entries(hw).map(([ref, q]) => { const it = item(ref); const c = q * (it ? +it.preco || 0 : 0); hwCost += c; return { ref, it, q, unit: it ? +it.preco || 0 : 0, cost: c }; });
+  const frontArea = parts.filter(p => p.role !== "fundo").reduce((a, p) => a + p.L * p.W, 0) / 1e6;
+  const mo = frontArea * S.moM2;
+  const custo = matCost + fitaCost + hwCost + mo + (+S.instalacao) + (+S.frete);
+  const comMargem = custo * (1 + S.margem / 100);
+  const total = comMargem / (1 - Math.min(S.impostos, 60) / 100);
+  const vista = total * (1 - S.descontoVista / 100);
+  // rateio por módulo, pela área de peças
+  const modArea = {};
+  parts.forEach(p => { modArea[p.mod] = (modArea[p.mod] || 0) + p.L * p.W; });
+  const sumA = Object.values(modArea).reduce((a, b) => a + b, 0) || 1;
+  const perMod = P.modules.map(m => ({ m, value: total * (modArea[m.id] || 0) / sumA }));
+  return { parts, hw, hwLines, lines, cut, matCost, fitaCost, hwCost, mo, custo, comMargem, total, vista, perMod, areaPecas, frontArea };
+}
+
+/* ============ estado e persistência ============ */
+const KEY_P = "esquadro:v1:projetos", KEY_CUR = "esquadro:v1:atual";
+let projects = store(KEY_P) || {};
+let P = projects[store(KEY_CUR)] || null;
+if (!P) { P = demoProject(); projects[P.id] = P; }
+function fixProject(p) {
+  p.settings = Object.assign({ ...DEF_SETTINGS }, p.settings || {});
+  p.room = Object.assign({ w: 3400, d: 2600, h: 2650, wallR: false, floor: "madeira" }, p.room || {});
+  p.client = Object.assign({ name: "", phone: "", addr: "" }, p.client || {});
+  p.modules = (p.modules || []).filter(m => TYPES[m.type]).map(m => Object.assign(newModule(m.type), m, { ov: m.ov || {} }));
+  return p;
+}
+fixProject(P);
+const sel = { mod: null, part: null };
+let R = computeAll(P);
+let saveT;
+function saveSoon() {
+  $("#saveState").textContent = "salvando…";
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    P.updated = Date.now();
+    projects[P.id] = P;
+    const ok = store(KEY_P, projects) && store(KEY_CUR, P.id);
+    $("#saveState").textContent = ok ? "salvo neste navegador" : "não foi possível salvar neste navegador";
+  }, 500);
+}
+let docsT;
+function changed(opts = {}) {
+  if (opts.rebuild !== false) rebuildScene();
+  R = computeAll(P);
+  renderModList();
+  if (opts.insp !== false) renderInspector();
+  clearTimeout(docsT);
+  docsT = setTimeout(renderDocs, 120);
+  saveSoon();
+}
+const modById = id => P.modules.find(m => m.id === id);
+
+/* ============ cena 3D ============ */
+const canvas = $("#gl");
+const stageEl = canvas.parentElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 80);
+camera.position.set(3.6, 2.4, 4.6);
+const controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.12;
+controls.target.set(1.5, 1, 0.6);
+controls.maxPolarAngle = Math.PI * 0.495;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f8c, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+sun.position.set(3, 5, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 20 });
+sun.shadow.bias = -0.0006;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.25);
+fill.position.set(-3, 2, 5);
+scene.add(fill);
+
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function applyStageColor() { renderer.setClearColor(new THREE.Color(cssVar("--stage") || "#DDE2DF")); }
+applyStageColor();
+
+const texCache = {};
+function woodTexture(hex, seed) {
+  const key = hex + "|" + seed;
+  if (texCache[key]) return texCache[key];
+  const c = document.createElement("canvas"); c.width = 256; c.height = 512;
+  const g = c.getContext("2d");
+  const base = new THREE.Color(hex);
+  g.fillStyle = "#" + base.getHexString(); g.fillRect(0, 0, 256, 512);
+  let s = seed * 9301 + 49297;
+  const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * 256, wv = 1 + rnd() * 5, dark = rnd() < 0.6;
+    const col = base.clone().offsetHSL(0, 0, (dark ? -1 : 1) * (0.03 + rnd() * 0.07));
+    g.strokeStyle = "#" + col.getHexString(); g.globalAlpha = 0.35 + rnd() * 0.4; g.lineWidth = wv;
+    g.beginPath(); g.moveTo(x, 0);
+    for (let y = 0; y <= 512; y += 32) g.lineTo(x + Math.sin(y / 80 + i) * (3 + rnd() * 6), y);
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  texCache[key] = t;
+  return t;
+}
+function partMaterial(p) {
+  const it = item(p.mat) || { cor: "#cccccc", tex: "liso" };
+  const opt = { color: new THREE.Color(it.cor || "#ccc"), roughness: it.tex === "madeira" ? 0.72 : 0.55, metalness: 0 };
+  if (it.tex === "madeira") {
+    const tx = woodTexture(it.cor, (it.ref || "").length).clone();
+    tx.needsUpdate = true;
+    // veio ao longo do comprimento de corte
+    const longY = p.sy >= p.sx && p.sy >= p.sz;
+    tx.repeat.set(longY ? Math.max(p.sx, p.sz) / 500 : 1, longY ? p.sy / 1100 : Math.max(p.sx, p.sz) / 1100);
+    if (!longY) tx.rotation = Math.PI / 2;
+    opt.map = tx; opt.color = new THREE.Color("#ffffff");
+  }
+  return new THREE.MeshStandardMaterial(opt);
+}
+
+// ambiente
+const roomGroup = new THREE.Group(); scene.add(roomGroup);
+const modsGroup = new THREE.Group(); scene.add(modsGroup);
+const dimGroup = new THREE.Group(); scene.add(dimGroup);
+let showWalls = true, showDims = true, explodeK = 0, openTarget = 0, openAmt = 0;
+function buildRoom() {
+  roomGroup.clear();
+  const r = P.room, W = r.w / 1000, D = r.d / 1000, H = r.h / 1000;
+  const floorCol = { madeira: "#A78462", cimento: "#9A9C98", claro: "#D9D7D1" }[r.floor] || "#A78462";
+  const fm = new THREE.MeshStandardMaterial({ color: r.floor === "madeira" ? "#ffffff" : floorCol, roughness: 0.9, map: r.floor === "madeira" ? (() => { const t = woodTexture(floorCol, 7).clone(); t.needsUpdate = true; t.repeat.set(W * 2, D / 1.2); t.rotation = Math.PI / 2; return t; })() : null });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), fm);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(W / 2, 0, D / 2); floor.receiveShadow = true; floor.userData.floor = true;
+  roomGroup.add(floor);
+  if (showWalls) {
+    const wm = new THREE.MeshStandardMaterial({ color: "#EEEDEA", roughness: 0.95 });
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(W, H), wm);
+    back.position.set(W / 2, H / 2, 0); back.receiveShadow = true; roomGroup.add(back);
+    const left = new THREE.Mesh(new THREE.PlaneGeometry(D, H), wm.clone());
+    left.material.color.set("#E4E3DF"); left.rotation.y = Math.PI / 2; left.position.set(0, H / 2, D / 2); left.receiveShadow = true; roomGroup.add(left);
+    if (r.wallR) { const right = new THREE.Mesh(new THREE.PlaneGeometry(D, H), left.material); right.rotation.y = -Math.PI / 2; right.position.set(W, H / 2, D / 2); right.receiveShadow = true; roomGroup.add(right); }
+  }
+  const grid = new THREE.GridHelper(Math.max(W, D) * 2, Math.round(Math.max(W, D) * 2 / 0.1), 0x000000, 0x000000);
+  grid.material.opacity = 0.05; grid.material.transparent = true; grid.position.set(W / 2, 0.001, D / 2);
+  roomGroup.add(grid);
+}
+const pickables = [];
+const modGroups = {};
+function rebuildScene() {
+  buildRoom();
+  modsGroup.clear(); pickables.length = 0;
+  for (const k in modGroups) delete modGroups[k];
+  P.modules.forEach(m => {
+    const g = new THREE.Group();
+    const w = m.w / 1000, h = m.h / 1000, d = m.d / 1000;
+    g.position.set(m.x / 1000 + w / 2, m.y / 1000, m.z / 1000 + d / 2);
+    g.rotation.y = -m.rot * Math.PI / 180;
+    g.userData = { modId: m.id };
+    const inner = new THREE.Group(); inner.position.set(-w / 2, 0, -d / 2); g.add(inner);
+    const parts = buildParts(m);
+    const mc = new THREE.Vector3(m.w / 2, m.h / 2, m.d / 2);
+    parts.forEach(p => {
+      const geo = new THREE.BoxGeometry(Math.max(p.sx, 1) / 1000, Math.max(p.sy, 1) / 1000, Math.max(p.sz, 1) / 1000);
+      const mesh = new THREE.Mesh(geo, partMaterial(p));
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.userData = { modId: m.id, partKey: p.key };
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x1c2628, transparent: true, opacity: 0.22 }));
+      mesh.add(edges);
+      let holder = mesh;
+      const c = new THREE.Vector3(p.x0 + p.sx / 2, p.y0 + p.sy / 2, p.z0 + p.sz / 2);
+      if (p.door) {
+        const pivot = new THREE.Group();
+        const px = p.door.left ? p.x0 : p.x0 + p.sx;
+        pivot.position.set(px / 1000, 0, p.z0 / 1000);
+        mesh.position.set((p.door.left ? p.sx / 2 : -p.sx / 2) / 1000, c.y / 1000, p.sz / 2 / 1000);
+        pivot.add(mesh); holder = pivot;
+        pivot.userData.door = p.door;
+      } else {
+        mesh.position.set(c.x / 1000, c.y / 1000, c.z / 1000);
+      }
+      const dir = c.clone().sub(mc).multiplyScalar(1 / 1000);
+      if (p.role === "fundo" && p.drawer == null) dir.z -= 0.25;
+      if (p.role === "frente") dir.z += 0.25;
+      holder.userData.base = holder.position.clone();
+      holder.userData.dir = dir;
+      holder.userData.drawer = p.drawer != null ? p.slide / 1000 : 0;
+      inner.add(holder);
+      pickables.push(mesh);
+      if (p.handle && m.handle && m.handle !== "GEN-CAVA") {
+        const hi = item(m.handle) || {};
+        const isBtn = /bot/i.test(hi.nome || "");
+        const hg = isBtn ? new THREE.CylinderGeometry(0.012, 0.012, 0.022, 20) : new THREE.BoxGeometry(0.16, 0.012, 0.022);
+        const hm = new THREE.Mesh(hg, new THREE.MeshStandardMaterial({ color: hi.cor || "#c9cccf", metalness: 0.7, roughness: 0.35 }));
+        if (isBtn) hm.rotation.x = Math.PI / 2;
+        hm.castShadow = true;
+        const isDoor = !!p.door;
+        if (isDoor) {
+          const hx = (p.door.left ? p.sx - 40 : -p.sx + 40) / 1000;
+          const hy = (m.y > 1000 ? 60 : p.sy - 60) / 1000 - p.sy / 2000;
+          hm.position.set(hx - mesh.position.x + mesh.position.x, hy, p.sz / 1000 / 2 + 0.011);
+          if (!isBtn) hm.rotation.z = Math.PI / 2;
+          hm.position.x = (p.door.left ? p.sx / 2 - 40 : -p.sx / 2 + 40) / 1000;
+          mesh.add(hm);
+        } else {
+          hm.position.set(0, p.sy / 2000 - 0.035, p.sz / 2000 + 0.011);
+          mesh.add(hm);
+        }
+      }
+    });
+    if (m.feet) {
+      const fmz = new THREE.MeshStandardMaterial({ color: "#2b2b2b", roughness: 0.6 });
+      const fx = [40, m.w - 40], fz = [60, m.d - 60];
+      fx.forEach(x => fz.forEach(z => { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, m.y / 1000, 14), fmz); f.position.set(x / 1000, -m.y / 2000, z / 1000); f.castShadow = true; inner.add(f); }));
+    }
+    modsGroup.add(g);
+    modGroups[m.id] = { g, inner, m };
+  });
+  applyHighlight();
+  applyExplode();
+  buildDims();
+  $("#empty3d").hidden = P.modules.length > 0;
+}
+function applyHighlight() {
+  pickables.forEach(mesh => {
+    const mm = mesh.material;
+    if (!mm.emissive) return;
+    const isMod = mesh.userData.modId === sel.mod;
+    const isPart = isMod && mesh.userData.partKey === sel.part;
+    mm.emissive.set(isPart ? 0xF2B705 : isMod ? 0x5a4500 : 0x000000);
+    mm.emissiveIntensity = isPart ? 0.55 : isMod ? 0.18 : 0;
+  });
+}
+function applyExplode() {
+  for (const id in modGroups) {
+    modGroups[id].inner.children.forEach(o => {
+      const u = o.userData; if (!u.base) return;
+      o.position.copy(u.base).addScaledVector(u.dir, explodeK * 1.4);
+      if (u.drawer) o.position.z += openAmt * u.drawer * 0.75;
+      if (u.door) o.rotation.y = (u.door.left ? -1 : 1) * openAmt * 1.75;
+    });
+  }
+}
+// cotas
+const dimLabels = [];
+function buildDims() {
+  dimGroup.clear();
+  $("#dims").innerHTML = ""; dimLabels.length = 0;
+  if (!showDims) return;
+  const list = sel.mod ? [modById(sel.mod)].filter(Boolean) : [];
+  const lm = new THREE.LineBasicMaterial({ color: 0xF2B705, depthTest: false, transparent: true });
+  list.forEach(m => {
+    const G = modGroups[m.id]; if (!G) return;
+    const o = 0.06, w = m.w / 1000, h = m.h / 1000, d = m.d / 1000;
+    const segs = [
+      { a: [0, h + o, d], b: [w, h + o, d], txt: m.w + " mm" },
+      { a: [w + o, 0, d], b: [w + o, h, d], txt: m.h + " mm" },
+      { a: [w + o, h + o, 0], b: [w + o, h + o, d], txt: m.d + " mm" }
+    ];
+    if (m.y > 0) segs.push({ a: [-o, -m.y / 1000, d], b: [-o, 0, d], txt: m.y + " mm do piso" });
+    segs.forEach(s => {
+      const pts = [new THREE.Vector3(...s.a), new THREE.Vector3(...s.b)];
+      const tick = (p, axis) => { const q = p.clone(); const r = p.clone(); const t = 0.025; if (axis === "x") { q.y -= t; r.y += t; } else { q.x -= t; r.x += t; } return [q, r]; };
+      const axis = s.a[0] !== s.b[0] ? "x" : "y";
+      const geo = new THREE.BufferGeometry().setFromPoints([...pts, ...tick(pts[0], axis), ...tick(pts[1], axis)]);
+      const line = new THREE.LineSegments(geo, lm); line.renderOrder = 10;
+      const holder = new THREE.Group(); holder.add(line);
+      G.inner.add(holder); holder.userData.dimLine = true;
+      dimGroup.userData.dummy = true;
+      const el = document.createElement("div"); el.className = "dim"; el.textContent = s.txt; $("#dims").append(el);
+      dimLabels.push({ el, obj: holder, mid: pts[0].clone().add(pts[1]).multiplyScalar(0.5) });
+    });
+  });
+}
+function clearDimLines() { for (const id in modGroups) modGroups[id].inner.children.filter(c => c.userData.dimLine).forEach(c => modGroups[id].inner.remove(c)); }
+function refreshDims() { clearDimLines(); buildDims(); }
+const tmpV = new THREE.Vector3();
+function updateDimLabels() {
+  const r = canvas.getBoundingClientRect();
+  dimLabels.forEach(d => {
+    tmpV.copy(d.mid); d.obj.localToWorld(tmpV); tmpV.project(camera);
+    const vis = tmpV.z < 1;
+    d.el.style.display = vis ? "" : "none";
+    d.el.style.left = ((tmpV.x + 1) / 2 * r.width) + "px";
+    d.el.style.top = ((1 - tmpV.y) / 2 * r.height) + "px";
+  });
+}
+function resize() {
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stageEl);
+function loop() {
+  requestAnimationFrame(loop);
+  const prev = openAmt;
+  openAmt += (openTarget - openAmt) * 0.12;
+  if (Math.abs(openAmt - prev) > 1e-4) applyExplode();
+  controls.update();
+  renderer.render(scene, camera);
+  updateDimLabels();
+}
+function setView(v) {
+  const W = P.room.w / 1000, D = P.room.d / 1000, H = P.room.h / 1000;
+  const cx = Math.min(W, 3.2) / 2 + 0.2;
+  $$("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === v));
+  controls.target.set(W / 2, 1.0, 0.4);
+  if (v === "front") camera.position.set(W / 2, 1.2, Math.max(W, H) * 1.25 + 1);
+  else if (v === "top") { controls.target.set(W / 2, 0, D / 2); camera.position.set(W / 2, Math.max(W, D) * 1.6 + 1, D / 2 + 0.01); }
+  else camera.position.set(W * 0.95 + 0.8, 2.3, Math.max(W, D) * 1.2 + 0.6);
+  controls.maxPolarAngle = v === "top" ? Math.PI * 0.5 : Math.PI * 0.495;
+  void cx;
+}
+
+/* ============ interação: seleção e arraste ============ */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let down = null, dragging = false;
+function setMouse(e) { const r = canvas.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); }
+function pick(e) { setMouse(e); ray.setFromCamera(mouse, camera); const hit = ray.intersectObjects(pickables, false)[0]; return hit || null; }
+canvas.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  const hit = pick(e);
+  down = { x: e.clientX, y: e.clientY, hit, id: e.pointerId };
+  if (hit && hit.object.userData.modId === sel.mod) {
+    const m = modById(sel.mod);
+    const pt = new THREE.Vector3(); ray.ray.intersectPlane(floorPlane, pt);
+    if (m && pt) { down.grab = { dx: pt.x * 1000 - m.x, dz: pt.z * 1000 - m.z }; controls.enabled = false; }
+  }
+});
+canvas.addEventListener("pointermove", e => {
+  if (!down || !down.grab) return;
+  if (!dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) return;
+  dragging = true;
+  setMouse(e); ray.setFromCamera(mouse, camera);
+  const pt = new THREE.Vector3(); if (!ray.ray.intersectPlane(floorPlane, pt)) return;
+  const m = modById(sel.mod); if (!m) return;
+  const rotated = m.rot % 180 !== 0;
+  const fw = rotated ? m.d : m.w, fd = rotated ? m.w : m.d;
+  let nx = Math.round((pt.x * 1000 - down.grab.dx) / 10) * 10;
+  let nz = Math.round((pt.z * 1000 - down.grab.dz) / 10) * 10;
+  // ímã: paredes e vizinhos
+  const offX = (m.w - fw) / 2, offZ = (m.d - fd) / 2; // footprint real quando girado
+  let fx = nx + offX, fz = nz + offZ;
+  if (Math.abs(fx) < 50) fx = 0;
+  if (Math.abs(fz) < 50) fz = 0;
+  if (Math.abs(fx + fw - P.room.w) < 50) fx = P.room.w - fw;
+  P.modules.forEach(o => {
+    if (o.id === m.id) return;
+    const orot = o.rot % 180 !== 0, ow = orot ? o.d : o.w, ox = o.x + (o.w - ow) / 2;
+    if (Math.abs(fx - (ox + ow)) < 50) fx = ox + ow;
+    if (Math.abs(fx + fw - ox) < 50) fx = ox - fw;
+  });
+  fx = clamp(fx, -200, P.room.w + 200 - fw); fz = clamp(fz, -50, P.room.d - fd + 200);
+  m.x = Math.round(fx - offX); m.z = Math.round(fz - offZ);
+  const G = modGroups[m.id];
+  if (G) G.g.position.set(m.x / 1000 + m.w / 2000, m.y / 1000, m.z / 1000 + m.d / 2000);
+  $("#stageInfo").textContent = `${m.nome}: X ${Math.round(m.x)} mm · Z ${Math.round(m.z)} mm`;
+});
+window.addEventListener("pointerup", e => {
+  if (!down) return;
+  const wasDrag = dragging;
+  controls.enabled = true; dragging = false;
+  const d = down; down = null;
+  if (wasDrag) { changed({ rebuild: false }); return; }
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return;
+  if (e.target !== canvas) return;
+  const hit = d.hit;
+  if (!hit) { select(null, null); return; }
+  const { modId, partKey } = hit.object.userData;
+  if (sel.mod === modId) select(modId, sel.part === partKey ? null : partKey);
+  else select(modId, null);
+});
+function select(mod, part) {
+  sel.mod = mod; sel.part = part;
+  applyHighlight(); refreshDims(); renderInspector(); renderModList();
+  const m = mod && modById(mod);
+  $("#stageInfo").textContent = m ? (part ? "Peça selecionada. Clique de novo para voltar ao módulo." : "Arraste para mover. Clique numa peça do módulo para editá-la.") : "Arraste para girar · role para aproximar · clique num módulo para editar";
+}
+
+/* ============ painel esquerdo ============ */
+function renderModGrid() {
+  $("#modGrid").innerHTML = Object.entries(TYPES).map(([k, T]) => `
+    <button class="modbtn" data-add="${k}"><svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${TYPE_ICONS[k]}</svg>
+    <b>${esc(T.nome)}</b><small>${T.w}×${T.h}×${T.d}</small></button>`).join("");
+}
+function nextX(type) {
+  const T = TYPES[type];
+  const same = P.modules.filter(m => (m.y > 1200) === (T.y > 1200) && !m.top);
+  return same.reduce((a, m) => Math.max(a, m.x + (m.rot % 180 ? m.d : m.w)), 0);
+}
+function addModule(type) {
+  const m = newModule(type);
+  m.x = Math.min(nextX(type), Math.max(0, P.room.w - m.w));
+  const count = P.modules.filter(o => o.type === type).length;
+  m.nome = TYPES[type].nome + " " + (count + 1);
+  P.modules.push(m);
+  changed();
+  select(m.id, null);
+  toast(`${m.nome} adicionado`);
+}
+function renderModList() {
+  const ul = $("#modList");
+  if (!P.modules.length) { ul.innerHTML = `<li style="cursor:default;color:var(--muted)">Nenhum módulo ainda.</li>`; return; }
+  ul.innerHTML = P.modules.map(m => `<li data-mod="${m.id}" aria-selected="${sel.mod === m.id}"><span class="pswatch" style="background:${esc((item(m.matF) || {}).cor || "#ccc")}"></span><span>${esc(m.nome)}</span><span class="d">${m.w}×${m.h}</span></li>`).join("");
+}
+
+/* ============ inspetor ============ */
+function numField(label, key, val, step = 10, unit = "mm") { return `<div><span class="lab">${label}</span><div class="num"><input type="number" data-m="${key}" value="${val}" step="${step}"><span>${unit}</span></div></div>`; }
+function matOptions(sel, tipos = ["chapa"]) {
+  return catalog().filter(i => tipos.includes(i.tipo)).map(i => `<option value="${esc(i.ref)}" ${i.ref === sel ? "selected" : ""}>${esc(i.nome)} · ${esc(i.fab)}</option>`).join("");
+}
+function stepper(label, key, val, min, max) { return `<div><span class="lab">${label}</span><div class="num"><input type="number" data-m="${key}" value="${val}" min="${min}" max="${max}" step="1"><span>un</span></div></div>`; }
+function renderInspector() {
+  const el = $("#insp");
+  const m = sel.mod && modById(sel.mod);
+  if (!m) {
+    const t = R;
+    el.innerHTML = `<div class="sec"><h3>Projeto</h3>
+      <div class="totline"><span>Módulos</span><b>${P.modules.length}</b></div>
+      <div class="totline"><span>Peças</span><b>${t.parts.length}</b></div>
+      <div class="totline"><span>Chapas</span><b>${t.lines.reduce((a, l) => a + l.sheets, 0)}</b></div>
+      <div class="totline"><span>Área de peças</span><b>${n1(t.areaPecas)} m²</b></div>
+      <div class="totline b"><span>Preço de venda</span><b>${brl(t.total)}</b></div></div>
+      <div class="insp-empty">Selecione um módulo no 3D ou na lista para editar medidas, materiais, ferragens e peças.</div>`;
+    return;
+  }
+  const parts = buildParts(m);
+  const p = sel.part && parts.find(x => x.key === sel.part);
+  const isBox = !m.panel && !m.top;
+  el.innerHTML = `
+  <div class="sec">
+    <div class="insp-head"><input data-m="nome" value="${esc(m.nome)}" aria-label="Nome do módulo"><span class="tag">${esc(TYPES[m.type].nome)}</span></div>
+  </div>
+  <div class="sec"><h3>Medidas</h3>
+    <div class="row3">${numField("Largura", "w", m.w)}${numField("Altura", "h", m.h)}${numField("Profund.", "d", m.d)}</div>
+    <div class="row3" style="margin-top:6px">${numField("Posição X", "x", m.x)}${numField("Do piso", "y", m.y)}${numField("Da parede", "z", m.z)}</div>
+    <div class="row2" style="margin-top:6px">
+      <div><span class="lab">Espessura</span><select data-m="t">${[15, 18, 25].map(v => `<option ${v === m.t ? "selected" : ""} value="${v}">${v} mm</option>`).join("")}</select></div>
+      <div><span class="lab">Rotação</span><select data-m="rot">${[0, 90, 180, 270].map(v => `<option ${v === m.rot ? "selected" : ""} value="${v}">${v}°</option>`).join("")}</select></div>
+    </div>
+  </div>
+  ${isBox ? `<div class="sec"><h3>Composição</h3>
+    <div class="row2">${stepper("Portas", "doors", m.doors, 0, 4)}${stepper("Gavetas", "drawers", m.drawers, 0, 8)}${stepper("Prateleiras", "shelves", m.shelves, 0, 10)}${stepper("Divisórias", "div", m.div, 0, 5)}</div>
+    ${m.drawers && m.doors ? `<div style="margin-top:6px"><span class="lab">Gavetas ficam</span><select data-m="drawerPos"><option value="topo" ${m.drawerPos !== "base" ? "selected" : ""}>Em cima</option><option value="base" ${m.drawerPos === "base" ? "selected" : ""}>Embaixo</option></select></div>` : ""}
+    <div class="field"><label for="ffeet">Pés reguláveis</label><input type="checkbox" id="ffeet" data-m="feet" ${m.feet ? "checked" : ""}></div>
+  </div>` : ""}
+  <div class="sec"><h3>Materiais</h3>
+    <div class="stack">
+      ${isBox ? `<div><span class="lab">Caixa (corpo)</span><select data-m="mat">${matOptions(m.mat)}</select></div>` : ""}
+      <div><span class="lab">${isBox ? "Frentes e portas" : "Chapa"}</span><select data-m="matF">${matOptions(m.matF)}</select></div>
+      ${isBox ? `<div><span class="lab">Fundo</span><select data-m="matB">${matOptions(m.matB, ["fundo", "chapa"])}</select></div>` : ""}
+    </div>
+  </div>
+  ${isBox && (m.doors || m.drawers) ? `<div class="sec"><h3>Ferragens</h3><div class="stack">
+    ${m.doors ? `<div><span class="lab">Dobradiça</span><select data-m="hinge">${matOptions(m.hinge, ["dobradica"])}</select></div>` : ""}
+    ${m.drawers ? `<div><span class="lab">Corrediça</span><select data-m="slide">${matOptions(m.slide, ["corredica"])}</select></div>` : ""}
+    ${m.doors || m.drawers ? `<div><span class="lab">Puxador</span><select data-m="handle">${matOptions(m.handle, ["puxador"])}</select></div>` : ""}
+  </div></div>` : ""}
+  ${p ? partEditor(m, p) : ""}
+  <div class="sec"><h3>Peças (${parts.length})</h3>
+    <ul class="parts">${parts.map(x => `<li data-part="${x.key}" aria-selected="${x.key === sel.part}"><span class="pswatch" style="background:${esc((item(x.mat) || {}).cor || "#ccc")}"></span><span>${esc(x.nome)}${(m.ov[x.key]) ? " ✎" : ""}</span><span class="d">${x.L}×${x.W}</span></li>`).join("")}</ul>
+  </div>
+  <div class="sec" style="display:flex;gap:6px;flex-wrap:wrap">
+    <button class="btn sm" data-act="dup">Duplicar</button>
+    <button class="btn sm" data-act="rot">Girar 90°</button>
+    <button class="btn sm" data-act="focus">Enquadrar</button>
+    <button class="btn sm danger" data-act="del">Excluir</button>
+  </div>`;
+}
+function edgeSvg(p, interactive) {
+  const L = 190, W = 110, x0 = 15, y0 = 15, e = p.edges;
+  const side = (i, x1, y1, x2, y2, lab, lx, ly) => `<g class="side" ${interactive ? `data-edge="${i}" role="button" tabindex="0" aria-label="Fita ${lab}: ${e[i] ? "com fita" : "sem fita"}"` : ""}><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="16"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${e[i] ? "var(--pencil)" : "var(--line)"}" stroke-width="${e[i] ? 6 : 2}" stroke-linecap="round"/>${interactive ? `<text x="${lx}" y="${ly}" font-size="10" fill="var(--muted)" text-anchor="middle">${lab}</text>` : ""}</g>`;
+  return `<svg viewBox="0 0 220 150" aria-hidden="${!interactive}"><rect x="${x0}" y="${y0}" width="${L}" height="${W}" fill="var(--surface2)" stroke="var(--muted)" stroke-width=".6"/>
+   <text x="${x0 + L / 2}" y="${y0 + W / 2}" font-size="12" fill="var(--ink)" text-anchor="middle">${p.L} × ${p.W}</text>
+   <text x="${x0 + L / 2}" y="${y0 + W / 2 + 15}" font-size="10" fill="var(--muted)" text-anchor="middle">veio ↔</text>
+   ${side(0, x0, y0 + W, x0 + L, y0 + W, "C1", x0 + L / 2, y0 + W + 14)}${side(1, x0, y0, x0 + L, y0, "C2", x0 + L / 2, y0 - 4)}
+   ${side(2, x0, y0, x0, y0 + W, "L1", x0 - 8, y0 + W / 2)}${side(3, x0 + L, y0, x0 + L, y0 + W, "L2", x0 + L + 8, y0 + W / 2)}</svg>`;
+}
+function partEditor(m, p) {
+  const ov = m.ov[p.key] || {};
+  return `<div class="sec" style="background:var(--surface2)"><h3>${esc(p.nome)}</h3>
+    <p class="hint">${p.L} × ${p.W} × ${p.t} mm · clique nas bordas para pôr ou tirar fita</p>
+    <div class="edge-ed">${edgeSvg(p, true)}</div>
+    <div><span class="lab">Material da peça</span><select data-pmat>${matOptions(p.mat, p.role === "fundo" ? ["fundo", "chapa"] : ["chapa"])}</select></div>
+    <h3 style="font-size:15px;margin-top:10px">Usinagens</h3>
+    <ul class="ops">${p.ops.length ? p.ops.map((o, i) => `<li><span>${o.k === "furo" ? `Furo Ø${o.d} em ${o.x}, ${o.y}` : `Rasgo ${o.len}×${o.wid} em ${o.x}, ${o.y}${o.dir === "W" ? " (transversal)" : ""}`}${o.auto ? " · dobradiça" : ""}</span>${o.auto ? "" : `<button class="btn sm ghost" data-delop="${i - p.ops.filter(z => z.auto).length}" aria-label="Remover usinagem">✕</button>`}</li>`).join("") : `<li><span style="color:var(--muted)">Nenhuma usinagem.</span></li>`}</ul>
+    <div class="row3">
+      <div><span class="lab">Tipo</span><select id="opK"><option value="furo">Furo</option><option value="rasgo">Rasgo</option></select></div>
+      <div><span class="lab">X (compr.)</span><div class="num"><input id="opX" type="number" value="${Math.round(p.L / 2)}"><span>mm</span></div></div>
+      <div><span class="lab">Y (larg.)</span><div class="num"><input id="opY" type="number" value="${Math.round(p.W / 2)}"><span>mm</span></div></div>
+    </div>
+    <div class="row3" style="margin-top:6px">
+      <div><span class="lab">Ø ou compr.</span><div class="num"><input id="opA" type="number" value="35"><span>mm</span></div></div>
+      <div><span class="lab">Larg. rasgo</span><div class="num"><input id="opB" type="number" value="8"><span>mm</span></div></div>
+      <div><span class="lab">Sentido</span><select id="opDir"><option value="L">Ao comprimento</option><option value="W">Transversal</option></select></div>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm pri" data-act="addop">Adicionar usinagem</button>${ov.mat || ov.edges || (ov.ops && ov.ops.length) ? `<button class="btn sm" data-act="resetpart">Restaurar peça</button>` : ""}</div>
+  </div>`;
+}
+const intKeys = ["w", "h", "d", "x", "y", "z", "t", "rot", "doors", "drawers", "shelves", "div"];
+$("#insp").addEventListener("change", e => {
+  const t = e.target, m = sel.mod && modById(sel.mod); if (!m) return;
+  if (t.dataset.m) {
+    const k = t.dataset.m;
+    if (k === "feet") m.feet = t.checked;
+    else if (intKeys.includes(k)) {
+      let v = Math.round(num(t.value, m[k]));
+      const lim = { w: [100, 6000], h: [18, 3000], d: [18, 1200], doors: [0, 4], drawers: [0, 8], shelves: [0, 10], div: [0, 5], y: [0, 3000] }[k];
+      if (lim) v = clamp(v, lim[0], lim[1]);
+      m[k] = v;
+      if (k === "doors" || k === "drawers") { Object.keys(m.ov).forEach(key => { if (/^(pt|fg|gl|gc|gt|gf)/.test(key)) delete m.ov[key]; }); }
+    } else m[k] = t.value;
+    changed();
+  } else if (t.hasAttribute("data-pmat")) {
+    (m.ov[sel.part] = m.ov[sel.part] || {}).mat = t.value; changed();
+  }
+});
+$("#insp").addEventListener("input", e => { const t = e.target, m = sel.mod && modById(sel.mod); if (m && t.dataset.m === "nome") { m.nome = t.value; renderModList(); saveSoon(); clearTimeout(docsT); docsT = setTimeout(renderDocs, 400); } });
+function toggleEdge(i) {
+  const m = modById(sel.mod); const p = buildParts(m).find(x => x.key === sel.part); if (!p) return;
+  const e = [...p.edges]; e[i] = e[i] ? 0 : 1;
+  (m.ov[p.key] = m.ov[p.key] || {}).edges = e; changed();
+}
+$("#insp").addEventListener("keydown", e => { const g = e.target.closest("[data-edge]"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleEdge(+g.dataset.edge); } });
+$("#insp").addEventListener("click", e => {
+  const m = sel.mod && modById(sel.mod); if (!m) return;
+  const g = e.target.closest("[data-edge]"); if (g) { toggleEdge(+g.dataset.edge); return; }
+  const li = e.target.closest("[data-part]"); if (li) { select(m.id, li.dataset.part === sel.part ? null : li.dataset.part); return; }
+  const del = e.target.closest("[data-delop]"); if (del) { const o = m.ov[sel.part]; o.ops.splice(+del.dataset.delop, 1); changed(); return; }
+  const a = e.target.closest("[data-act]"); if (!a) return;
+  const act = a.dataset.act;
+  if (act === "del") { P.modules = P.modules.filter(x => x.id !== m.id); sel.mod = sel.part = null; changed(); toast("Módulo excluído"); }
+  if (act === "dup") { const c = JSON.parse(JSON.stringify(m)); c.id = uid(); c.nome = m.nome + " (cópia)"; c.x = m.x + (m.rot % 180 ? m.d : m.w); P.modules.push(c); sel.mod = c.id; sel.part = null; changed(); }
+  if (act === "rot") { m.rot = (m.rot + 90) % 360; changed(); }
+  if (act === "focus") { controls.target.set((m.x + m.w / 2) / 1000, (m.y + m.h / 2) / 1000, (m.z + m.d / 2) / 1000); camera.position.set(controls.target.x + 0.9, controls.target.y + 0.5, controls.target.z + Math.max(m.w, m.h) / 1000 * 1.6 + 0.8); }
+  if (act === "resetpart") { delete m.ov[sel.part]; changed(); }
+  if (act === "addop") {
+    const p = buildParts(m).find(x => x.key === sel.part); if (!p) return;
+    const k = $("#opK").value, x = clamp(num($("#opX").value), 0, p.L), y = clamp(num($("#opY").value), 0, p.W), A = Math.max(1, num($("#opA").value, 35)), B = Math.max(1, num($("#opB").value, 8));
+    const op = k === "furo" ? { k, x, y, d: A } : { k, x, y, len: A, wid: B, dir: $("#opDir").value };
+    const o = (m.ov[p.key] = m.ov[p.key] || {}); (o.ops = o.ops || []).push(op); changed(); toast("Usinagem adicionada");
+  }
+});
+$("#modGrid").addEventListener("click", e => { const b = e.target.closest("[data-add]"); if (b) addModule(b.dataset.add); });
+$("#modList").addEventListener("click", e => { const li = e.target.closest("[data-mod]"); if (li) select(li.dataset.mod, null); });
+
+/* ============ catálogo e busca por referência ============ */
+let catFilter = "todos";
+const CAT_CHIPS = [["todos", "Todos"], ["chapa", "Chapas"], ["fundo", "Fundos"], ["dobradica", "Dobradiças"], ["corredica", "Corrediças"], ["puxador", "Puxadores"], ["acessorio", "Acessórios"]];
+function renderCatChips() { $("#catChips").innerHTML = CAT_CHIPS.map(([k, l]) => `<button class="chip" data-chip="${k}" aria-pressed="${catFilter === k}">${l}</button>`).join(""); }
+function swatchStyle(it) {
+  if (it.tex === "madeira") return `background:repeating-linear-gradient(95deg, ${it.cor}, ${it.cor} 4px, ${shade(it.cor, -12)} 5px, ${it.cor} 8px)`;
+  return `background:${it.cor || "#ccc"}`;
+}
+function shade(hex, pct) { const c = new THREE.Color(hex); c.offsetHSL(0, 0, pct / 100); return "#" + c.getHexString(); }
+function renderCatalog() {
+  const q = norm($("#catQ").value);
+  const m = sel.mod && modById(sel.mod);
+  $("#catTarget").textContent = m ? `Aplicando em: ${m.nome}` : "Sem módulo selecionado: aplica em todos os módulos.";
+  const terms = q.split(/\s+/).filter(Boolean);
+  const list = catalog().filter(i => (catFilter === "todos" || i.tipo === catFilter) && terms.every(t => norm(`${i.ref} ${i.fab} ${i.nome} ${TIPOS[i.tipo] || ""}`).includes(t)));
+  list.sort((a, b) => (norm(a.ref) === q ? -1 : 0) - (norm(b.ref) === q ? -1 : 0));
+  $("#catList").innerHTML = list.slice(0, 60).map(i => {
+    const price = i.precos ? Object.entries(i.precos).map(([t, v]) => `${t} mm ${brl(+v)}`).join(" · ") : brl(+i.preco || 0);
+    let acts = "";
+    if (i.tipo === "chapa") acts = `<button class="btn sm" data-apply="mat" data-ref="${esc(i.ref)}">Usar na caixa</button><button class="btn sm" data-apply="matF" data-ref="${esc(i.ref)}">Usar nas frentes</button>`;
+    else if (i.tipo === "fundo") acts = `<button class="btn sm" data-apply="matB" data-ref="${esc(i.ref)}">Usar no fundo</button>`;
+    else if (i.tipo === "dobradica") acts = `<button class="btn sm" data-apply="hinge" data-ref="${esc(i.ref)}">Usar</button>`;
+    else if (i.tipo === "corredica") acts = `<button class="btn sm" data-apply="slide" data-ref="${esc(i.ref)}">Usar</button>`;
+    else if (i.tipo === "puxador") acts = `<button class="btn sm" data-apply="handle" data-ref="${esc(i.ref)}">Usar</button>`;
+    if (i.custom) acts += `<button class="btn sm" data-editprice="${esc(i.ref)}">Preço</button><button class="btn sm ghost danger" data-delcat="${esc(i.ref)}" aria-label="Remover do catálogo">✕</button>`;
+    return `<li class="cat-item"><span class="sw" style="${swatchStyle(i)}"></span><div><div class="nm">${esc(i.nome)}</div>
+      <div class="meta">${esc(i.fab)} · ref. ${esc(i.ref)} ${i.source ? `<span class="tag ${i.source === "IA" ? "ai" : ""}">${esc(i.source)}</span>` : ""}</div>
+      <div class="meta">${esc(TIPOS[i.tipo] || i.tipo)} · ${price}${i.fita ? ` · fita ${brl(i.fita)}/m` : ""}</div><div class="acts">${acts}</div></div></li>`;
+  }).join("") || `<li class="cat-item" style="display:block;color:var(--muted)">Nada encontrado para “${esc($("#catQ").value)}”.</li>`;
+  $("#aiLookup").hidden = !(q.length >= 3 && list.length === 0);
+  $("#aiRefOut").innerHTML = "";
+}
+$("#catQ").addEventListener("input", renderCatalog);
+$("#catChips").addEventListener("click", e => { const c = e.target.closest("[data-chip]"); if (c) { catFilter = c.dataset.chip; renderCatChips(); renderCatalog(); } });
+$("#catList").addEventListener("click", e => {
+  const a = e.target.closest("[data-apply]");
+  if (a) {
+    const key = a.dataset.apply, ref = a.dataset.ref;
+    const targets = sel.mod ? [modById(sel.mod)] : P.modules;
+    targets.forEach(m => { m[key] = ref; if (key === "matF" && (m.panel || m.top)) m.matF = ref; });
+    changed(); toast(`${(item(ref) || {}).nome} aplicado em ${sel.mod ? "1 módulo" : targets.length + " módulos"}`);
+    return;
+  }
+  const d = e.target.closest("[data-delcat]");
+  if (d) { customCatalog = customCatalog.filter(i => i.ref !== d.dataset.delcat); store("esquadro:v1:catalogo", customCatalog); renderCatalog(); changed(); return; }
+  const ep = e.target.closest("[data-editprice]");
+  if (ep) editPrice(ep.dataset.editprice);
+});
+function editPrice(ref) {
+  const it = customCatalog.find(i => i.ref === ref); if (!it) return;
+  const isSheet = !!it.precos;
+  openDialog("Preço de " + it.nome, `<div class="stack">${isSheet ? Object.entries(it.precos).map(([t, v]) => `<div><span class="lab">Chapa ${t} mm</span><div class="num"><input type="number" step="0.01" data-pt="${t}" value="${v}"><span>R$</span></div></div>`).join("") + `<div><span class="lab">Fita de borda</span><div class="num"><input type="number" step="0.01" id="epFita" value="${it.fita || 0}"><span>R$/m</span></div></div>` : `<div><span class="lab">Preço unitário</span><div class="num"><input type="number" step="0.01" id="epP" value="${it.preco || 0}"><span>R$</span></div></div>`}</div>`,
+    [{ label: "Salvar preço", pri: true, fn: () => { if (isSheet) { $$("[data-pt]", $("#dlgBody")).forEach(i => it.precos[i.dataset.pt] = num(i.value)); it.fita = num($("#epFita").value); } else it.preco = num($("#epP").value); store("esquadro:v1:catalogo", customCatalog); renderCatalog(); changed(); toast("Preço salvo"); } }]);
+}
+function addCustomItem(it) {
+  const i = customCatalog.findIndex(x => x.ref === it.ref);
+  if (i >= 0) customCatalog[i] = it; else customCatalog.push({ ...it, custom: true });
+  customCatalog.forEach(x => x.custom = true);
+  store("esquadro:v1:catalogo", customCatalog);
+}
+
+/* ============ conectores de fabricantes ============ */
+let sampleFn = null, downloadsApi = null;
+let connectors = store("esquadro:v1:conectores") || [];
+function renderConnectors() {
+  const rows = [
+    { name: "Catálogo de exemplo", st: "on", info: `${CATALOG_BASE.length} itens` },
+    { name: "Tabelas importadas", st: customCatalog.filter(i => i.source !== "IA").length ? "on" : "wait", info: `${customCatalog.filter(i => i.source !== "IA").length} itens` },
+    { name: "Identificação por IA", st: sampleFn ? "on" : "wait", info: sampleFn ? "pronta" : "indisponível aqui" },
+    ...connectors.map((c, i) => ({ name: c.name, st: c.status === "ok" ? "on" : c.status === "erro" ? "off" : "wait", info: c.status === "erro" ? "bloqueada" : "não testada", i }))
+  ];
+  $("#connList").innerHTML = rows.map(r => `<div class="conn"><span class="dot ${r.st}"></span><span>${esc(r.name)}<br><small style="color:var(--muted)">${esc(r.info)}</small></span>${r.i != null ? `<button class="btn sm" data-conn="${r.i}">Editar</button>` : "<span></span>"}</div>`).join("");
+}
+$("#connList").addEventListener("click", e => { const b = e.target.closest("[data-conn]"); if (b) connectorDialog(+b.dataset.conn); });
+$("#btnConnNew").addEventListener("click", () => connectorDialog(-1));
+function connectorDialog(idx) {
+  const c = idx >= 0 ? connectors[idx] : { name: "Distribuidor", base: "https://api.seufornecedor.com.br", path: "/v1/produtos?ref={ref}", header: "Authorization", key: "", map: '{"ref":"codigo","nome":"descricao","fab":"marca","preco":"preco","tipo":"categoria"}' };
+  openDialog(idx >= 0 ? "Editar API" : "Configurar API de fabricante", `
+    <p class="hint" style="margin-top:0">Conecte o endpoint REST do fabricante ou distribuidor. A busca por referência chama <code>{base}{caminho}</code> trocando <code>{ref}</code> pelo código digitado e converte a resposta pelo mapeamento de campos.</p>
+    <div class="stack">
+      <div><span class="lab">Nome</span><input class="inp" id="cnName" value="${esc(c.name)}"></div>
+      <div><span class="lab">URL base</span><input class="inp" id="cnBase" value="${esc(c.base)}"></div>
+      <div><span class="lab">Caminho da busca</span><input class="inp" id="cnPath" value="${esc(c.path)}"></div>
+      <div class="row2"><div><span class="lab">Cabeçalho da chave</span><input class="inp" id="cnHeader" value="${esc(c.header)}"></div><div><span class="lab">Chave de acesso</span><input class="inp" id="cnKey" type="password" value="${esc(c.key)}" autocomplete="off"></div></div>
+      <div><span class="lab">Mapeamento de campos (JSON)</span><textarea class="inp" id="cnMap" rows="3">${esc(c.map)}</textarea></div>
+    </div>
+    <div class="note">Nesta página hospedada no claude.ai, chamadas para outros sites são bloqueadas por segurança, então o teste mostrará “bloqueada”. Exporte o projeto e rode o arquivo no seu servidor para a conexão funcionar; a chave fica só neste navegador.</div>
+    <div id="cnOut" class="hint"></div>`,
+    [
+      ...(idx >= 0 ? [{ label: "Remover", fn: () => { connectors.splice(idx, 1); store("esquadro:v1:conectores", connectors); renderConnectors(); } }] : []),
+      { label: "Testar conexão", keep: true, fn: async () => { const cc = readConn(); $("#cnOut").textContent = "Testando…"; const r = await fetchConnector(cc, "teste"); $("#cnOut").textContent = r.ok ? `Conexão respondeu (${r.items.length} itens).` : `Bloqueada: ${r.err}`; } },
+      { label: "Salvar API", pri: true, fn: () => { const cc = readConn(); if (idx >= 0) connectors[idx] = cc; else connectors.push(cc); store("esquadro:v1:conectores", connectors); renderConnectors(); toast("API salva"); } }
+    ]);
+}
+function readConn() { return { name: $("#cnName").value.trim() || "API", base: $("#cnBase").value.trim(), path: $("#cnPath").value.trim(), header: $("#cnHeader").value.trim(), key: $("#cnKey").value, map: $("#cnMap").value, status: "" }; }
+async function fetchConnector(c, ref) {
+  try {
+    const map = JSON.parse(c.map || "{}");
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 6000);
+    const headers = {}; if (c.header && c.key) headers[c.header] = c.key;
+    const res = await fetch(c.base.replace(/\/$/, "") + c.path.replace("{ref}", encodeURIComponent(ref)), { headers, signal: ctl.signal });
+    clearTimeout(tm);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    const arr = Array.isArray(data) ? data : data.items || data.produtos || data.data || [data];
+    c.status = "ok";
+    return { ok: true, items: arr.map(o => normalizeItem({ ref: o[map.ref], nome: o[map.nome], fab: o[map.fab] || c.name, preco: o[map.preco], tipo: o[map.tipo], cor: o[map.cor], source: c.name })) };
+  } catch (e) {
+    c.status = "erro";
+    return { ok: false, err: e.name === "AbortError" ? "sem resposta em 6 s" : "o navegador não permitiu a chamada externa nesta página" };
+  } finally { store("esquadro:v1:conectores", connectors); renderConnectors(); }
+}
+function normalizeItem(o) {
+  let tipo = norm(o.tipo || "");
+  tipo = /dobra/.test(tipo) ? "dobradica" : /corre|gaveta/.test(tipo) ? "corredica" : /pux/.test(tipo) ? "puxador" : /fundo|hdf|3mm|6mm/.test(tipo) ? "fundo" : /chapa|mdf|mdp|painel/.test(tipo) ? "chapa" : (TIPOS[tipo] ? tipo : "acessorio");
+  const esp = Math.round(num(o.esp || o.espessura, tipo === "fundo" ? 6 : 18));
+  const preco = num(o.preco, 0);
+  const it = { ref: String(o.ref || "").trim().toUpperCase() || "REF-" + uid().toUpperCase(), fab: String(o.fab || "Fornecedor"), nome: String(o.nome || o.ref || "Item"), tipo, cor: /^#[0-9a-f]{6}$/i.test(o.cor || "") ? o.cor : "#B9BDB8", tex: /madeira|amadeirad|wood/i.test(o.tex || o.nome || "") ? "madeira" : "liso", source: o.source || "Tabela" };
+  if (tipo === "chapa" || tipo === "fundo") { it.precos = { [esp]: preco }; it.fita = num(o.fita, tipo === "chapa" ? 2.2 : 0); } else it.preco = preco;
+  return it;
+}
+$("#importCsv").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const txt = await f.text(); e.target.value = "";
+  let rows = [];
+  try {
+    if (/\.json$/i.test(f.name) || /^\s*[\[{]/.test(txt)) { const j = JSON.parse(txt); rows = (Array.isArray(j) ? j : j.items || []).map(o => ({ ...o })); }
+    else {
+      const lines = txt.split(/\r?\n/).filter(l => l.trim());
+      const sep = (lines[0].match(/;/g) || []).length >= (lines[0].match(/,/g) || []).length ? ";" : ",";
+      const split = l => { const out = []; let cur = "", q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ""; } else cur += ch; } out.push(cur); return out.map(s => s.trim()); };
+      const head = split(lines[0]).map(norm);
+      const idx = k => head.findIndex(h => h === k || h.startsWith(k));
+      const col = { ref: idx("ref") >= 0 ? idx("ref") : idx("codigo"), fab: idx("fab") >= 0 ? idx("fab") : idx("marca"), nome: idx("nome") >= 0 ? idx("nome") : idx("desc"), tipo: idx("tipo"), esp: idx("esp"), preco: idx("prec") >= 0 ? idx("prec") : idx("valor"), cor: idx("cor"), fita: idx("fita") };
+      rows = lines.slice(1).map(l => { const c = split(l); const o = {}; for (const k in col) if (col[k] >= 0) o[k] = c[col[k]]; return o; });
+    }
+  } catch (err) { toast("Arquivo não reconhecido. Use CSV com cabeçalho ou JSON."); return; }
+  let n = 0;
+  rows.forEach(o => { if (!o.ref && !o.nome) return; const it = normalizeItem({ ...o, source: "Tabela" }); const ex = customCatalog.find(x => x.ref === it.ref && x.precos && it.precos); if (ex) Object.assign(ex.precos, it.precos); else addCustomItem(it); n++; });
+  store("esquadro:v1:catalogo", customCatalog);
+  renderCatalog(); renderConnectors(); changed();
+  toast(n ? `${n} itens importados de ${f.name}` : "Nenhum item válido no arquivo");
+});
+$("#btnAiRef").addEventListener("click", async () => {
+  const ref = $("#catQ").value.trim(); if (!ref) return;
+  const out = $("#aiRefOut");
+  // primeiro, APIs configuradas
+  for (const c of connectors) {
+    out.innerHTML = `<p class="hint">Consultando ${esc(c.name)}…</p>`;
+    const r = await fetchConnector(c, ref);
+    if (r.ok && r.items.length) { r.items.forEach(addCustomItem); renderCatalog(); toast(`${r.items.length} itens de ${c.name}`); return; }
+  }
+  if (!sampleFn) { out.innerHTML = `<p class="hint">A identificação por IA não está disponível nesta visualização. Importe a tabela do fornecedor em CSV.</p>`; return; }
+  out.innerHTML = `<p class="hint">Identificando “${esc(ref)}”…</p>`;
+  try {
+    const r = await sampleFn.json(`Você é especialista em materiais e ferragens para marcenaria no Brasil (MDF, MDP, fundos, dobradiças, corrediças, puxadores; fabricantes como Duratex/Dexco, Arauco, Guararapes, Berneck, Eucatex, Blum, Hettich, Häfele, FGVTN, Grass).
+Identifique o produto correspondente a esta referência, código ou nome comercial digitado por um marceneiro: "${ref.slice(0, 120)}".
+Responda somente com JSON neste formato:
+{"encontrado":true,"ref":"código normalizado","fab":"fabricante","nome":"nome comercial curto em português","tipo":"chapa|fundo|dobradica|corredica|puxador|acessorio","esp":18,"cor":"#RRGGBB aproximado do acabamento","tex":"liso|madeira","preco_estimado_brl":0,"descricao":"uma frase com o que é e onde se usa","confianca":"alta|media|baixa"}
+Se não reconhecer, responda {"encontrado":false,"descricao":"motivo curto"}. O preço é uma estimativa de varejo no Brasil; use 0 se não tiver ideia.`, { modelTier: "default" });
+    if (!r || !r.encontrado) { out.innerHTML = `<p class="hint">Não identificado. ${esc(r && r.descricao || "")} Tente o nome comercial ou importe a tabela do fornecedor.</p>`; return; }
+    const it = normalizeItem({ ref: r.ref || ref, fab: r.fab, nome: r.nome, tipo: r.tipo, esp: r.esp, cor: r.cor, tex: r.tex, preco: r.preco_estimado_brl, source: "IA" });
+    it.source = "IA";
+    out.innerHTML = `<div class="cat-item" style="padding:8px 0;border:0"><span class="sw" style="${swatchStyle(it)}"></span><div><div class="nm">${esc(it.nome)}</div><div class="meta">${esc(it.fab)} · ref. ${esc(it.ref)} · ${esc(TIPOS[it.tipo])} · confiança ${esc(r.confianca || "baixa")}</div><div class="meta">${esc(r.descricao || "")}</div>
+      <div style="margin-top:6px"><span class="lab">Preço para o orçamento</span><div class="num" style="max-width:160px"><input type="number" step="0.01" id="aiPrice" value="${num(r.preco_estimado_brl, 0)}"><span>R$</span></div></div>
+      <div class="acts" style="margin-top:6px"><button class="btn sm pri" id="aiAdd">Adicionar ao catálogo</button></div></div></div>`;
+    $("#aiAdd").onclick = () => { const p = num($("#aiPrice").value); if (it.precos) for (const k in it.precos) it.precos[k] = p; else it.preco = p; addCustomItem(it); $("#catQ").value = it.ref; renderCatalog(); renderConnectors(); toast("Item adicionado ao catálogo"); };
+  } catch (e) {
+    out.innerHTML = `<p class="hint">${e && e.code === "not_granted" ? "Permissão para usar o Claude não concedida." : e && e.code === "rate_limited" ? "Muitas consultas seguidas. Aguarde um pouco e tente de novo." : "Não foi possível identificar agora. Tente de novo em instantes."}</p>`;
+  }
+});
+
+/* ============ documentos ============ */
+let curDoc = "orc";
+function renderDocs() {
+  R = computeAll(P);
+  if (curDoc === "orc") renderOrc();
+  if (curDoc === "mat") renderMat();
+  if (curDoc === "corte") renderCorte();
+  if (curDoc === "etq") renderEtq();
+  if (curDoc === "ia") renderIa();
+  if (!sel.mod) renderInspector();
+}
+function setting(label, key, unit, step = 1) { return `<div><span class="lab">${label}</span><div class="num"><input type="number" step="${step}" data-s="${key}" value="${P.settings[key]}"><span>${unit}</span></div></div>`; }
+function renderOrc() {
+  const S = P.settings;
+  $("#paneOrc").innerHTML = `
+  <div class="dhead"><h2>Orçamento</h2><span class="sp"></span>
+    <button class="btn" data-x="whats">Copiar resumo para WhatsApp</button>
+    <button class="btn pri" data-x="proposta">Baixar proposta e contrato</button></div>
+  <div class="quote">
+    <div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Item</th><th class="n">Qtde</th><th class="n">Unitário</th><th class="n">Total</th></tr></thead>
+        <tbody>
+        ${R.lines.map(l => `<tr><td><span class="pswatch" style="display:inline-block;vertical-align:-1px;margin-right:6px;${l.it ? swatchStyle(l.it) : ""}"></span>${esc(l.it ? l.it.nome : l.ref)} ${l.t} mm <span class="tag">${esc(l.it ? l.it.fab : "")}</span></td><td class="n">${S.chargeMode === "inteira" ? l.qty + " ch." : n1(l.qty) + " ch."}</td><td class="n">${brl(l.unit)}</td><td class="n">${brl(l.cost)}</td></tr>`).join("")}
+        ${R.lines.filter(l => l.fitaM > 0).map(l => `<tr><td>Fita de borda · ${esc(l.it ? l.it.nome.replace(/^MDF /, "") : l.ref)}</td><td class="n">${n1(l.fitaM)} m</td><td class="n">${brl(l.it ? l.it.fita : 0)}</td><td class="n">${brl(l.fitaCost)}</td></tr>`).join("")}
+        <tr class="sub"><td colspan="3">Chapas e fitas</td><td class="n">${brl(R.matCost + R.fitaCost)}</td></tr>
+        ${R.hwLines.map(h => `<tr><td>${esc(h.it ? h.it.nome : h.ref)} <span class="tag">${esc(h.it ? h.it.fab : "")}</span></td><td class="n">${h.q}</td><td class="n">${brl(h.unit)}</td><td class="n">${brl(h.cost)}</td></tr>`).join("")}
+        <tr class="sub"><td colspan="3">Ferragens e acessórios</td><td class="n">${brl(R.hwCost)}</td></tr>
+        <tr><td>Mão de obra · ${n1(R.frontArea)} m² de peças</td><td class="n"></td><td class="n">${brl(S.moM2)}/m²</td><td class="n">${brl(R.mo)}</td></tr>
+        <tr><td>Instalação</td><td></td><td></td><td class="n">${brl(+S.instalacao)}</td></tr>
+        <tr><td>Frete</td><td></td><td></td><td class="n">${brl(+S.frete)}</td></tr>
+        <tr class="sub"><td colspan="3">Custo total</td><td class="n">${brl(R.custo)}</td></tr>
+        </tbody></table></div>
+      <h3 style="margin-top:18px;font-size:18px">Preço por módulo</h3>
+      <div class="tbl-wrap" style="margin-top:6px"><table><thead><tr><th>Módulo</th><th>Medidas</th><th>Acabamento</th><th class="n">Valor</th></tr></thead><tbody>
+        ${R.perMod.map(({ m, value }) => `<tr><td>${esc(m.nome)}</td><td>${m.w} × ${m.h} × ${m.d}</td><td>${esc((item(m.matF) || {}).nome || "")}</td><td class="n">${brl(value)}</td></tr>`).join("") || `<tr><td colspan="4" style="color:var(--muted)">Adicione módulos para orçar.</td></tr>`}
+      </tbody></table></div>
+      <h3 style="margin-top:18px;font-size:18px">Parâmetros de preço</h3>
+      <div class="settings">
+        ${setting("Mão de obra", "moM2", "R$/m²")}${setting("Margem de lucro", "margem", "%")}${setting("Impostos", "impostos", "%", 0.5)}
+        ${setting("Instalação", "instalacao", "R$")}${setting("Frete", "frete", "R$")}${setting("Desconto à vista", "descontoVista", "%", 0.5)}
+        ${setting("Parcelas", "parcelas", "x")}${setting("Perda de fita", "perdaFita", "%")}${setting("Prazo de entrega", "prazo", "dias")}
+        ${setting("Validade da proposta", "validade", "dias")}${setting("Garantia", "garantia", "meses")}
+        <div><span class="lab">Cobrar chapas</span><select data-s="chargeMode"><option value="inteira" ${S.chargeMode === "inteira" ? "selected" : ""}>Por chapa inteira</option><option value="area" ${S.chargeMode === "area" ? "selected" : ""}>Por área + 15%</option></select></div>
+      </div>
+    </div>
+    <aside class="totbox">
+      <span class="lab">Preço de venda</span>
+      <div class="big">${brl(R.total)}</div>
+      <div class="hint" style="margin:0 0 10px">ou ${S.parcelas}× de ${brl(R.total / Math.max(1, S.parcelas))} · à vista ${brl(R.vista)}</div>
+      <div class="totline"><span>Materiais</span><span>${brl(R.matCost + R.fitaCost + R.hwCost)}</span></div>
+      <div class="totline"><span>Mão de obra</span><span>${brl(R.mo)}</span></div>
+      <div class="totline"><span>Instalação e frete</span><span>${brl(+S.instalacao + +S.frete)}</span></div>
+      <div class="totline b"><span>Custo</span><span>${brl(R.custo)}</span></div>
+      <div class="totline"><span>Lucro (${S.margem}%)</span><span>${brl(R.comMargem - R.custo)}</span></div>
+      <div class="totline"><span>Impostos (${S.impostos}%)</span><span>${brl(R.total - R.comMargem)}</span></div>
+      <div class="totline b"><span>Total</span><span>${brl(R.total)}</span></div>
+    </aside>
+  </div>`;
+}
+function groupedParts() {
+  const map = {};
+  R.parts.forEach(p => {
+    const k = [p.mat, p.t, p.L, p.W, p.edges.join(""), p.nome.replace(/\s\d+(\.\d+)?/g, "").replace(/ (esq|dir)\.?$/, ""), p.modName, p.ops.length].join("|");
+    (map[k] = map[k] || { ...p, qty: 0, codes: [] }).qty++; map[k].codes.push(p.code);
+  });
+  return Object.values(map).sort((a, b) => a.mat.localeCompare(b.mat) || b.t - a.t || b.L - a.L);
+}
+function renderMat() {
+  const g = groupedParts();
+  let lastMat = null;
+  $("#paneMat").innerHTML = `
+  <div class="dhead"><h2>Lista de material</h2><span class="sp"></span><button class="btn" data-x="csv">Baixar lista de corte (CSV)</button></div>
+  <p class="hint" style="margin:-6px 0 12px">Fita: C1/C2 nos comprimentos, L1/L2 nas larguras. Peças iguais do mesmo módulo aparecem agrupadas.</p>
+  <div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Módulo</th><th>Peça</th><th class="n">Qtde</th><th class="n">Compr.</th><th class="n">Larg.</th><th class="n">Esp.</th><th>Fita</th><th>Usinagem</th></tr></thead><tbody>
+  ${g.map(p => { const it = item(p.mat); const head = p.mat + p.t !== lastMat ? `<tr class="sub"><td colspan="9"><span class="pswatch" style="display:inline-block;vertical-align:-1px;margin-right:6px;${it ? swatchStyle(it) : ""}"></span>${esc(it ? it.nome : p.mat)} ${p.t} mm · ${esc(it ? it.fab : "")}</td></tr>` : ""; lastMat = p.mat + p.t; return head + `<tr><td>${p.codes.length > 2 ? p.codes[0] + "…" + p.codes[p.codes.length - 1] : p.codes.join(", ")}</td><td>${esc(p.modName)}</td><td>${esc(p.nome)}</td><td class="n">${p.qty}</td><td class="n">${p.L}</td><td class="n">${p.W}</td><td class="n">${p.t}</td><td>${["C1", "C2", "L1", "L2"].filter((_, i) => p.edges[i]).join(" ") || "—"}</td><td>${p.ops.length ? p.ops.length + (p.ops.some(o => o.auto) ? " (dobradiças)" : "") : "—"}</td></tr>`; }).join("") || `<tr><td colspan="9" style="color:var(--muted)">Sem peças.</td></tr>`}
+  </tbody></table></div>
+  <h3 style="margin-top:18px;font-size:18px">Ferragens</h3>
+  <div class="tbl-wrap" style="margin-top:6px"><table><thead><tr><th>Referência</th><th>Item</th><th>Fabricante</th><th class="n">Qtde</th></tr></thead><tbody>
+  ${R.hwLines.map(h => `<tr><td>${esc(h.ref)}</td><td>${esc(h.it ? h.it.nome : "—")}</td><td>${esc(h.it ? h.it.fab : "")}</td><td class="n">${h.q}</td></tr>`).join("")}
+  </tbody></table></div>`;
+}
+function sheetSvg(c, s) {
+  const S = P.settings, SL = S.sheetL, SWd = S.sheetW, tr = S.trim;
+  const it = c.it || { cor: "#ddd" };
+  const fill = shade(it.cor || "#ddd", it.cor && new THREE.Color(it.cor).getHSL({}).l < 0.4 ? 12 : -4);
+  const fs = 120;
+  return `<svg viewBox="-10 -10 ${SL + 20} ${SWd + 20}" role="img" aria-label="Chapa com ${s.used.length} peças">
+    <rect x="0" y="0" width="${SL}" height="${SWd}" fill="var(--surface)" stroke="var(--muted)" stroke-width="4"/>
+    <rect x="${tr}" y="${tr}" width="${SL - 2 * tr}" height="${SWd - 2 * tr}" fill="none" stroke="var(--line)" stroke-width="3" stroke-dasharray="20 14"/>
+    ${s.used.map(u => { const x = u.x + tr, y = u.y + tr, p = u.p.part; const small = Math.min(u.w, u.h) < 300; return `<g><rect x="${x}" y="${y}" width="${u.w}" height="${u.h}" fill="${fill}" stroke="#1C2628" stroke-width="3"/>
+      ${u.w > 230 && u.h > 120 ? `<text x="${x + u.w / 2}" y="${y + u.h / 2 - (small ? 0 : fs * 0.35)}" font-size="${small ? Math.min(fs * 0.8, Math.min(u.w, u.h) * 0.7) : fs}" text-anchor="middle" dominant-baseline="middle" fill="#1C2628" font-family="Barlow Condensed, sans-serif" font-weight="600">${p.code}</text>
+      ${small ? "" : `<text x="${x + u.w / 2}" y="${y + u.h / 2 + fs * 0.7}" font-size="${fs * 0.7}" text-anchor="middle" dominant-baseline="middle" fill="#1C2628" font-family="Barlow, sans-serif">${u.p.L}×${u.p.W}${u.rot ? " ↻" : ""}</text>`}` : ""}</g>`; }).join("")}
+  </svg>`;
+}
+function renderCorte() {
+  const S = P.settings;
+  const total = R.cut.reduce((a, c) => a + c.res.sheets.length, 0);
+  $("#paneCorte").innerHTML = `
+  <div class="dhead"><h2>Plano de corte</h2><span class="sp"></span><button class="btn" data-x="dxf">Baixar DXF para CNC</button></div>
+  <div class="settings" style="margin:0 0 16px">
+    ${setting("Chapa · comprimento", "sheetL", "mm", 10)}${setting("Chapa · largura", "sheetW", "mm", 10)}${setting("Espessura da serra", "kerf", "mm", 0.5)}${setting("Refilo por lado", "trim", "mm")}
+  </div>
+  <p class="hint" style="margin:-6px 0 14px">${total} chapas no total. Chapas amadeiradas mantêm o veio no sentido do comprimento; lisas podem girar (↻).</p>
+  ${R.cut.map(c => `<h3 style="font-size:19px;margin:14px 0 8px">${esc(c.it ? c.it.nome : c.g.mat)} ${c.g.t} mm · ${c.res.sheets.length} chapa${c.res.sheets.length === 1 ? "" : "s"}${c.res.over.length ? ` <span class="tag" style="color:var(--danger);border-color:var(--danger)">${c.res.over.length} peça(s) maior(es) que a chapa</span>` : ""}</h3>
+    <div class="sheets">${c.res.sheets.map((s, i) => `<div class="sheet"><h3><span>Chapa ${i + 1}</span><span style="color:var(--muted);font-weight:500">${Math.round(s.area / ((S.sheetL - 2 * S.trim) * (S.sheetW - 2 * S.trim)) * 100)}% aproveitada · ${s.used.length} peças</span></h3>${sheetSvg(c, s)}</div>`).join("")}</div>`).join("") || `<p class="hint">Sem peças para cortar.</p>`}`;
+}
+function renderEtq() {
+  $("#paneEtq").innerHTML = `
+  <div class="dhead"><h2>Etiquetas</h2><span class="sp"></span><button class="btn" data-x="etq">Baixar etiquetas para imprimir</button></div>
+  <p class="hint" style="margin:-6px 0 12px">Clique numa etiqueta para ver a peça destacada na explosão 3D. O QR code leva o código, a peça, o módulo e as medidas.</p>
+  <div class="labels" id="labelGrid">${R.parts.map(p => { const it = item(p.mat); return `<button class="label" data-lbl="${p.mod}|${p.key}"><div class="qr" data-qr="${esc(qrText(p))}"></div><div><b>${p.code}</b> <span class="l1">${esc(p.nome)}</span><div class="l2">${esc(p.modName)}<br>${p.L} × ${p.W} × ${p.t} mm<br>${esc(it ? it.nome : p.mat)}<br>Fita: ${["C1", "C2", "L1", "L2"].filter((_, i) => p.edges[i]).join(" ") || "sem fita"}${p.ops.length ? ` · ${p.ops.length} usinagens` : ""}</div></div></button>`; }).join("")}</div>`;
+  requestAnimationFrame(drawQrs);
+}
+function qrText(p) { return `${P.name}|${p.code}|${p.nome}|${p.modName}|${p.L}x${p.W}x${p.t}|${(item(p.mat) || {}).ref || p.mat}|fita ${p.edges.join("")}`; }
+function drawQrs() {
+  if (typeof QRCode === "undefined") { $$(".qr[data-qr]").forEach(el => { el.textContent = "QR"; }); return; }
+  $$(".qr[data-qr]").forEach(el => { if (el.dataset.done) return; el.dataset.done = 1; try { new QRCode(el, { text: el.dataset.qr, width: 152, height: 152, correctLevel: QRCode.CorrectLevel.L }); el.removeAttribute("title"); } catch (e) { el.textContent = "QR"; } });
+}
+$("#paneEtq").addEventListener("click", e => {
+  const b = e.target.closest("[data-lbl]"); if (!b) return;
+  const [mod, key] = b.dataset.lbl.split("|");
+  explodeK = 0.55; $("#explode").value = 55; applyExplode();
+  select(mod, key);
+  const m = modById(mod); if (m) { controls.target.set((m.x + m.w / 2) / 1000, (m.y + m.h / 2) / 1000, (m.z + m.d / 2) / 1000); }
+  stageEl.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+});
+
+/* ============ assistente IA ============ */
+function renderIa() {
+  if ($("#paneIa").dataset.built) { $("#iaAvail").hidden = !!sampleFn; return; }
+  $("#paneIa").dataset.built = 1;
+  $("#paneIa").innerHTML = `
+  <div class="dhead"><h2>Assistente IA</h2></div>
+  <p class="note" id="iaAvail" ${sampleFn ? "hidden" : ""}>O assistente usa o Claude da sua conta e só funciona quando esta página está aberta no claude.ai.</p>
+  <div class="cols2">
+    <div>
+      <h3 style="font-size:18px">Montar ambiente a partir de uma descrição</h3>
+      <p class="hint">Descreva o móvel ou o ambiente com medidas. O assistente monta os módulos e você ajusta depois.</p>
+      <textarea class="inp" id="iaPrompt" rows="5" style="margin-top:8px" placeholder="Ex.: cozinha em linha de 3 m, pia no meio, gaveteiro à esquerda, aéreos de 70 cm e uma torre para forno no canto direito">${""}</textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn pri" id="iaGen">Gerar módulos</button><label class="field" style="margin:0;display:flex;gap:6px"><input type="checkbox" id="iaReplace" checked> substituir os módulos atuais</label></div>
+      <div class="ai-out" id="iaGenOut" style="margin-top:10px">O resultado aparece aqui.</div>
+    </div>
+    <div>
+      <h3 style="font-size:18px">Revisar o projeto</h3>
+      <p class="hint">Confere ergonomia, medidas, ferragens e aproveitamento de chapa e sugere melhorias.</p>
+      <button class="btn" id="iaRev" style="margin-top:8px">Revisar agora</button>
+      <div class="ai-out" id="iaRevOut" style="margin-top:10px">A revisão aparece aqui.</div>
+    </div>
+  </div>`;
+  $("#iaGen").onclick = aiGenerate;
+  $("#iaRev").onclick = aiReview;
+}
+function aiErr(e) { return e && e.code === "not_granted" ? "Permissão para usar o Claude não concedida." : e && e.code === "rate_limited" ? "Muitas consultas seguidas. Aguarde um pouco." : e && e.code === "invalid_json" ? "A resposta veio fora do formato. Tente descrever de outro jeito." : "Não foi possível concluir agora. Tente de novo."; }
+async function aiGenerate() {
+  const out = $("#iaGenOut"), txt = $("#iaPrompt").value.trim();
+  if (!txt) { out.textContent = "Escreva uma descrição primeiro."; return; }
+  if (!sampleFn) { out.textContent = "Assistente indisponível nesta visualização."; return; }
+  out.textContent = "Pensando…"; $("#iaGen").disabled = true;
+  try {
+    const r = await sampleFn.json(`Você é projetista de móveis planejados. Converta a descrição em módulos para um configurador 3D.
+Tipos: balcao (base, y=100 por causa dos pés), aereo (superior, y~1500), gaveteiro, torre, estante, nicho, painel, tampo (bancada sobre balcões, h=36, y=820).
+Coordenadas em mm: x = distância da parede esquerda até o lado esquerdo do módulo; z = distância da parede do fundo (0 encostado); y = altura do piso até a base do módulo; rot em graus (0, 90, 180, 270; 90 = encostado na parede esquerda).
+Medidas usuais: balcão h 720 d 560; aéreo h 700 d 350; torre h 2200-2400 d 600; tampo d 600.
+Ambiente atual: largura ${P.room.w}, profundidade ${P.room.d}, pé-direito ${P.room.h}.
+Descrição do cliente: """${txt.slice(0, 2000)}"""
+Responda somente com JSON: {"room":{"w":3000,"d":2500,"h":2650},"modules":[{"type":"balcao","nome":"Balcão pia","x":0,"y":100,"z":0,"rot":0,"w":800,"h":720,"d":560,"doors":2,"drawers":1,"shelves":1,"div":0}],"observacoes":"uma ou duas frases"}`, { modelTier: "default" });
+    const mods = (r && Array.isArray(r.modules) ? r.modules : []).filter(o => TYPES[o.type]).slice(0, 40);
+    if (!mods.length) { out.textContent = "Não consegui montar módulos com essa descrição. Inclua medidas e tipos de móvel."; return; }
+    if (r.room) { P.room.w = clamp(Math.round(num(r.room.w, P.room.w)), 800, 20000); P.room.d = clamp(Math.round(num(r.room.d, P.room.d)), 800, 20000); P.room.h = clamp(Math.round(num(r.room.h, P.room.h)), 2000, 6000); }
+    if ($("#iaReplace").checked) P.modules = [];
+    mods.forEach(o => {
+      const T = TYPES[o.type], m = newModule(o.type);
+      ["x", "y", "z", "w", "h", "d", "doors", "drawers", "shelves", "div"].forEach(k => { if (o[k] != null) m[k] = Math.round(num(o[k], m[k])); });
+      m.rot = [0, 90, 180, 270].includes(+o.rot) ? +o.rot : 0;
+      m.w = clamp(m.w, 100, 6000); m.h = clamp(m.h, 18, 3000); m.d = clamp(m.d, 18, 1200);
+      m.doors = clamp(m.doors, 0, 4); m.drawers = clamp(m.drawers, 0, 8); m.shelves = clamp(m.shelves, 0, 10); m.div = clamp(m.div, 0, 5);
+      m.nome = String(o.nome || T.nome).slice(0, 60);
+      P.modules.push(m);
+    });
+    sel.mod = sel.part = null; syncRoomInputs(); changed(); setView("persp");
+    out.textContent = `${mods.length} módulos criados. ${r.observacoes || ""}`;
+  } catch (e) { out.textContent = aiErr(e); }
+  finally { $("#iaGen").disabled = false; }
+}
+async function aiReview() {
+  const out = $("#iaRevOut");
+  if (!sampleFn) { out.textContent = "Assistente indisponível nesta visualização."; return; }
+  out.textContent = "Pensando…"; $("#iaRev").disabled = true;
+  const data = { ambiente: P.room, modulos: P.modules.map(m => ({ nome: m.nome, tipo: m.type, x: m.x, y: m.y, z: m.z, rot: m.rot, w: m.w, h: m.h, d: m.d, esp: m.t, portas: m.doors, gavetas: m.drawers, prateleiras: m.shelves, caixa: (item(m.mat) || {}).nome, frentes: (item(m.matF) || {}).nome, dobradica: (item(m.hinge) || {}).nome, corredica: (item(m.slide) || {}).nome })), chapas: R.cut.map(c => ({ material: c.it && c.it.nome, esp: c.g.t, chapas: c.res.sheets.length, aproveitamento: c.res.sheets.map(s => Math.round(s.area / ((P.settings.sheetL - 2 * P.settings.trim) * (P.settings.sheetW - 2 * P.settings.trim)) * 100)) })), precoVenda: Math.round(R.total) };
+  try {
+    await sampleFn(`Você é marceneiro sênior revisando um projeto de móveis planejados antes da produção. Analise os dados e escreva em português, texto simples sem markdown, no máximo 8 tópicos curtos iniciados por "- ": problemas de ergonomia ou medidas (alturas, profundidades, vãos de prateleira acima de 900 mm sem divisória, portas largas demais acima de 600 mm), sobreposições ou módulos fora do ambiente, ferragens inadequadas, e oportunidades de reduzir chapas (aproveitamento baixo). Termine com uma linha de veredito.
+Dados: ${JSON.stringify(data).slice(0, 12000)}`, { modelTier: "default", onText: ({ text }) => { out.textContent = text; } });
+  } catch (e) { out.textContent = (e && e.text) || aiErr(e); }
+  finally { $("#iaRev").disabled = false; }
+}
+
+/* ============ exportações ============ */
+async function saveFile(filename, data, mime) {
+  if (downloadsApi) {
+    try { await downloadsApi.save({ filename, data }); return; }
+    catch (e) { if (e && (e.code === "cancelled" || e.code === "declined")) return; }
+  }
+  try {
+    const blob = new Blob([data], { type: mime || "text/plain" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { toast("Não foi possível baixar o arquivo nesta visualização."); }
+}
+function slug(s) { return norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "projeto"; }
+function exportCsv() {
+  const rows = [["Codigo", "Modulo", "Peca", "Material", "Ref", "Espessura", "Comprimento", "Largura", "Qtde", "Fita C1", "Fita C2", "Fita L1", "Fita L2", "Veio", "Usinagens"]];
+  R.parts.forEach(p => { const it = item(p.mat); rows.push([p.code, p.modName, p.nome, it ? it.nome : "", p.mat, p.t, p.L, p.W, 1, ...p.edges, it && it.tex === "madeira" && p.grain ? "comprimento" : "livre", p.ops.map(o => o.k === "furo" ? `F${o.d}@${o.x},${o.y}` : `R${o.len}x${o.wid}@${o.x},${o.y}`).join(" ")]); });
+  const csv = "\ufeff" + rows.map(r => r.map(v => { const s = String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(";")).join("\r\n");
+  saveFile(`${slug(P.name)}-lista-de-corte.csv`, csv, "text/csv");
+}
+function exportDxf() {
+  const S = P.settings, out = [];
+  const L = (layer, x1, y1, x2, y2) => out.push("0", "LINE", "8", layer, "10", x1.toFixed(2), "20", y1.toFixed(2), "30", "0", "11", x2.toFixed(2), "21", y2.toFixed(2), "31", "0");
+  const rect = (layer, x, y, w, h) => { L(layer, x, y, x + w, y); L(layer, x + w, y, x + w, y + h); L(layer, x + w, y + h, x, y + h); L(layer, x, y + h, x, y); };
+  const C = (layer, x, y, r) => out.push("0", "CIRCLE", "8", layer, "10", x.toFixed(2), "20", y.toFixed(2), "30", "0", "40", r.toFixed(2));
+  const T = (layer, x, y, h, s) => out.push("0", "TEXT", "8", layer, "10", x.toFixed(2), "20", y.toFixed(2), "30", "0", "40", h.toFixed(1), "1", s.replace(/[^\x20-\x7E]/g, c => ({ "ç": "c", "ã": "a", "á": "a", "é": "e", "ê": "e", "í": "i", "ó": "o", "õ": "o", "ú": "u", "à": "a", "â": "a", "ô": "o" }[c] || "")));
+  let ox = 0, oy = 0;
+  R.cut.forEach(c => {
+    c.res.sheets.forEach((s, si) => {
+      rect("CHAPA", ox, oy, S.sheetL, S.sheetW);
+      T("TEXTO", ox, oy + S.sheetW + 40, 50, `${c.it ? c.it.nome : c.g.mat} ${c.g.t}mm - chapa ${si + 1}`);
+      s.used.forEach(u => {
+        const x = ox + S.trim + u.x, y = oy + S.trim + u.y, p = u.p.part;
+        rect("CORTE", x, y, u.w, u.h);
+        T("TEXTO", x + 10, y + 10, 30, `${p.code} ${p.L}x${p.W}`);
+        p.ops.forEach(o => {
+          const px = u.rot ? x + o.y : x + o.x, py = u.rot ? y + o.x : y + o.y;
+          if (o.k === "furo") C("FURO", px, py, o.d / 2);
+          else { const along = (o.dir !== "W") !== !!u.rot; const w = along ? o.len : o.wid, h = along ? o.wid : o.len; rect("RASGO", px - w / 2, py - h / 2, w, h); }
+        });
+      });
+      ox += S.sheetL + 300;
+    });
+  });
+  const dxf = ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "4", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES", ...out, "0", "ENDSEC", "0", "EOF"].join("\r\n");
+  saveFile(`${slug(P.name)}-plano-de-corte.dxf`, dxf, "application/dxf");
+}
+function proposalHtml() {
+  const S = P.settings, c = P.client, today = new Date();
+  const fmtD = d => d.toLocaleDateString("pt-BR");
+  const val = new Date(today.getTime() + S.validade * 864e5);
+  let shot = "";
+  try { renderer.render(scene, camera); shot = renderer.domElement.toDataURL("image/jpeg", 0.82); } catch (e) { }
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposta — ${esc(P.name)}</title>
+<style>body{font:14px/1.5 Barlow,Arial,sans-serif;color:#1C2628;max-width:820px;margin:24px auto;padding:0 20px}h1{font:600 30px "Barlow Condensed",Arial Narrow,sans-serif;margin:0}h2{font:600 19px "Barlow Condensed",Arial Narrow,sans-serif;margin:24px 0 6px;border-bottom:2px solid #F2B705;padding-bottom:3px}table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid #D2D8D5;text-align:left}td.n,th.n{text-align:right}.tot{font:700 30px "Barlow Condensed",Arial Narrow,sans-serif}.muted{color:#5D6A6D}img{width:100%;border:1px solid #D2D8D5;border-radius:4px}.sig{display:flex;gap:40px;margin-top:60px}.sig div{flex:1;border-top:1px solid #1C2628;padding-top:4px;text-align:center}@media print{body{margin:0}}</style></head><body>
+<h1>Proposta comercial · ${esc(P.name)}</h1>
+<p class="muted">Emitida em ${fmtD(today)} · válida até ${fmtD(val)}</p>
+<p><b>Cliente:</b> ${esc(c.name || "—")} &nbsp; <b>Telefone:</b> ${esc(c.phone || "—")}<br><b>Endereço da obra:</b> ${esc(c.addr || "—")}</p>
+${shot ? `<img src="${shot}" alt="Projeto 3D">` : ""}
+<h2>Itens</h2><table><tr><th>Módulo</th><th>Medidas (mm)</th><th>Acabamento</th><th class="n">Valor</th></tr>
+${R.perMod.map(({ m, value }) => `<tr><td>${esc(m.nome)}</td><td>${m.w} × ${m.h} × ${m.d}</td><td>Caixa ${esc((item(m.mat) || {}).nome || "")}; frentes ${esc((item(m.matF) || {}).nome || "")}</td><td class="n">${brl(value)}</td></tr>`).join("")}
+</table>
+<h2>Ferragens inclusas</h2><p>${R.hwLines.filter(h => h.it && h.it.tipo !== "acessorio").map(h => `${h.q}× ${esc(h.it.nome)} (${esc(h.it.fab)})`).join("; ") || "—"}</p>
+<h2>Valor</h2><p class="tot">${brl(R.total)}</p><p>Em até ${S.parcelas}× de ${brl(R.total / Math.max(1, S.parcelas))} ou ${brl(R.vista)} à vista (${S.descontoVista}% de desconto). Inclui material, fabricação, frete e instalação.</p>
+<h2>Condições do contrato</h2><ol>
+<li>Prazo de entrega e instalação: ${S.prazo} dias corridos após a aprovação do projeto final e a medição no local.</li>
+<li>Pagamento conforme a opção escolhida acima; a produção começa após o primeiro pagamento.</li>
+<li>Garantia de ${S.garantia} meses contra defeitos de fabricação e montagem, sem cobrir mau uso, umidade excessiva ou alterações feitas por terceiros.</li>
+<li>Alterações de medidas, materiais ou módulos após a aprovação geram nova proposta.</li>
+<li>O cliente libera o local limpo e com pontos elétricos e hidráulicos prontos na data combinada.</li>
+<li>Cores e padrões podem ter pequenas variações entre lotes do fabricante das chapas.</li></ol>
+<div class="sig"><div>Marcenaria</div><div>${esc(c.name || "Cliente")}</div></div>
+</body></html>`;
+}
+function labelsHtml() {
+  const qrs = {};
+  $$(".qr[data-qr]").forEach(el => { const img = el.querySelector("img"), cv = el.querySelector("canvas"); const src = (cv && cv.toDataURL && (() => { try { return cv.toDataURL(); } catch (e) { return ""; } })()) || (img && img.src) || ""; qrs[el.dataset.qr] = src; });
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Etiquetas — ${esc(P.name)}</title><style>body{font:12px/1.3 Arial,sans-serif;margin:8mm;color:#000}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm}.l{border:1px dashed #555;padding:2mm;display:grid;grid-template-columns:22mm 1fr;gap:2mm;break-inside:avoid;height:30mm}.l img{width:22mm;height:22mm}b{font-size:15px}</style></head><body><div class="g">
+${R.parts.map(p => { const it = item(p.mat); return `<div class="l">${qrs[qrText(p)] ? `<img src="${qrs[qrText(p)]}" alt="">` : "<div></div>"}<div><b>${p.code}</b> ${esc(p.nome)}<br>${esc(p.modName)}<br>${p.L} × ${p.W} × ${p.t} mm<br>${esc(it ? it.nome : p.mat)}<br>Fita: ${["C1", "C2", "L1", "L2"].filter((_, i) => p.edges[i]).join(" ") || "sem fita"}</div></div>`; }).join("")}
+</div></body></html>`;
+}
+function whatsText() {
+  const S = P.settings;
+  return `*${P.name}*${P.client.name ? `\nCliente: ${P.client.name}` : ""}\n\n${R.perMod.map(({ m, value }) => `• ${m.nome} (${m.w}×${m.h}×${m.d} mm): ${brl(value)}`).join("\n")}\n\n*Total: ${brl(R.total)}*\nEm até ${S.parcelas}× de ${brl(R.total / Math.max(1, S.parcelas))} ou ${brl(R.vista)} à vista.\nPrazo: ${S.prazo} dias · Garantia: ${S.garantia} meses.`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-x]"); if (!b) return;
+  const x = b.dataset.x;
+  if (x === "csv") exportCsv();
+  if (x === "dxf") exportDxf();
+  if (x === "proposta") saveFile(`${slug(P.name)}-proposta.html`, proposalHtml(), "text/html");
+  if (x === "etq") { drawQrs(); setTimeout(() => saveFile(`${slug(P.name)}-etiquetas.html`, labelsHtml(), "text/html"), 60); }
+  if (x === "whats") { try { await navigator.clipboard.writeText(whatsText()); toast("Resumo copiado. Cole no WhatsApp."); } catch (err) { openDialog("Resumo para WhatsApp", `<textarea class="inp" rows="12" readonly>${esc(whatsText())}</textarea>`, []); } }
+});
+document.addEventListener("change", e => {
+  const t = e.target; if (!t.dataset.s) return;
+  const k = t.dataset.s;
+  P.settings[k] = k === "chargeMode" ? t.value : Math.max(0, num(t.value, P.settings[k]));
+  if (k === "sheetL") P.settings[k] = clamp(P.settings[k], 600, 6000);
+  if (k === "sheetW") P.settings[k] = clamp(P.settings[k], 400, 3000);
+  changed({ rebuild: false, insp: !sel.mod });
+});
+
+/* ============ diálogos, projetos, abas, tema ============ */
+function openDialog(title, body, actions) {
+  const d = $("#dlg");
+  $("#dlgTitle").textContent = title; $("#dlgBody").innerHTML = body;
+  const f = $("#dlgFoot"); f.innerHTML = "";
+  actions.forEach(a => { const b = document.createElement("button"); b.className = "btn" + (a.pri ? " pri" : ""); b.textContent = a.label; b.onclick = async () => { await a.fn(); if (!a.keep) d.close(); }; f.append(b); });
+  const c = document.createElement("button"); c.className = "btn ghost"; c.textContent = "Fechar"; c.onclick = () => d.close(); f.append(c);
+  d.showModal();
+}
+$("#dlg").addEventListener("click", e => { if (e.target.closest("[data-close]") || e.target === $("#dlg")) $("#dlg").close(); });
+function loadProject(p) { P = fixProject(p); sel.mod = sel.part = null; $("#projName").value = P.name; syncRoomInputs(); changed(); setView("persp"); }
+$("#btnNew").addEventListener("click", () => {
+  openDialog("Novo projeto", `<div class="stack"><div><span class="lab">Nome</span><input class="inp" id="npName" value="Projeto ${Object.keys(projects).length + 1}"></div><div><span class="lab">Começar com</span><select id="npBase"><option value="vazio">Ambiente vazio</option><option value="demo">Cozinha de exemplo</option></select></div></div>`,
+    [{ label: "Criar projeto", pri: true, fn: () => { const base = $("#npBase").value === "demo" ? demoProject() : { id: uid(), modules: [] }; base.id = uid(); base.name = $("#npName").value.trim() || "Projeto"; projects[base.id] = fixProject(base); loadProject(projects[base.id]); toast("Projeto criado"); } }]);
+});
+$("#btnProjects").addEventListener("click", () => {
+  const list = Object.values(projects).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  openDialog("Projetos salvos neste navegador", `<ul class="plist">${list.map(p => `<li><span class="grow"><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${(p.modules || []).length} módulos${p.updated ? " · " + new Date(p.updated).toLocaleString("pt-BR") : ""}</small></span><button class="btn sm" data-open="${p.id}">Abrir</button>${p.id !== P.id ? `<button class="btn sm ghost danger" data-delp="${p.id}" aria-label="Excluir projeto">✕</button>` : ""}</li>`).join("")}</ul>`, []);
+  $("#dlgBody").onclick = e => {
+    const o = e.target.closest("[data-open]"); if (o) { loadProject(projects[o.dataset.open]); $("#dlg").close(); }
+    const d = e.target.closest("[data-delp]"); if (d) { delete projects[d.dataset.delp]; store(KEY_P, projects); d.closest("li").remove(); toast("Projeto excluído"); }
+  };
+});
+$("#btnExportJson").addEventListener("click", () => saveFile(`${slug(P.name)}.esquadro.json`, JSON.stringify({ app: "esquadro", v: 1, project: P, catalogo: customCatalog }, null, 1), "application/json"));
+$("#importJson").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = "";
+  try { const j = JSON.parse(await f.text()); const p = j.project || j; if (!Array.isArray(p.modules)) throw 0; p.id = uid(); (j.catalogo || []).forEach(addCustomItem); projects[p.id] = fixProject(p); loadProject(projects[p.id]); toast("Projeto importado"); }
+  catch (err) { toast("Arquivo de projeto inválido."); }
+});
+$("#projName").addEventListener("input", e => { P.name = e.target.value; saveSoon(); });
+$$("[data-ptab]").forEach(b => b.addEventListener("click", () => {
+  $$("[data-ptab]").forEach(x => x.setAttribute("aria-selected", x === b));
+  $$("[data-ppane]").forEach(p => p.hidden = p.dataset.ppane !== b.dataset.ptab);
+  if (b.dataset.ptab === "cat") { renderCatalog(); renderConnectors(); }
+}));
+$$("[data-dtab]").forEach(b => b.addEventListener("click", () => {
+  curDoc = b.dataset.dtab;
+  $$("[data-dtab]").forEach(x => x.setAttribute("aria-selected", x === b));
+  $$("[data-dpane]").forEach(p => p.hidden = p.dataset.dpane !== curDoc);
+  renderDocs();
+}));
+$$("[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+$("#tOpen").addEventListener("click", e => { openTarget = openTarget ? 0 : 1; e.currentTarget.setAttribute("aria-pressed", !!openTarget); e.currentTarget.textContent = openTarget ? "Fechar portas" : "Abrir portas"; });
+$("#tDims").addEventListener("click", e => { showDims = !showDims; e.currentTarget.setAttribute("aria-pressed", showDims); refreshDims(); });
+$("#tRoom").addEventListener("click", e => { showWalls = !showWalls; e.currentTarget.setAttribute("aria-pressed", showWalls); buildRoom(); });
+$("#explode").addEventListener("input", e => { explodeK = e.target.value / 100; applyExplode(); });
+function syncRoomInputs() {
+  $("#roomW").value = P.room.w; $("#roomD").value = P.room.d; $("#roomH").value = P.room.h; $("#roomWallR").checked = !!P.room.wallR; $("#roomFloor").value = P.room.floor;
+  $("#cliName").value = P.client.name; $("#cliPhone").value = P.client.phone; $("#cliAddr").value = P.client.addr;
+}
+["roomW", "roomD", "roomH"].forEach(id => $("#" + id).addEventListener("change", e => { const k = id.slice(4).toLowerCase(); P.room[k] = clamp(Math.round(num(e.target.value, P.room[k])), 800, 20000); e.target.value = P.room[k]; buildRoom(); saveSoon(); }));
+$("#roomWallR").addEventListener("change", e => { P.room.wallR = e.target.checked; buildRoom(); saveSoon(); });
+$("#roomFloor").addEventListener("change", e => { P.room.floor = e.target.value; buildRoom(); saveSoon(); });
+[["cliName", "name"], ["cliPhone", "phone"], ["cliAddr", "addr"]].forEach(([id, k]) => $("#" + id).addEventListener("input", e => { P.client[k] = e.target.value; saveSoon(); }));
+let theme = store("esquadro:v1:tema");
+function applyTheme() { if (theme) document.documentElement.setAttribute("data-theme", theme); else document.documentElement.removeAttribute("data-theme"); applyStageColor(); }
+$("#btnTheme").addEventListener("click", () => { const dark = theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; theme = dark ? "light" : "dark"; store("esquadro:v1:tema", theme); applyTheme(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyStageColor);
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input,textarea,select") || $("#dlg").open) return;
+  const m = sel.mod && modById(sel.mod); if (!m) return;
+  if (e.key === "Delete" || e.key === "Backspace") { P.modules = P.modules.filter(x => x.id !== m.id); sel.mod = sel.part = null; changed(); toast("Módulo excluído"); }
+  if (e.key === "Escape") select(null, null);
+  const stepMm = e.shiftKey ? 100 : 10;
+  const mv = { ArrowLeft: [-stepMm, 0], ArrowRight: [stepMm, 0], ArrowUp: [0, -stepMm], ArrowDown: [0, stepMm] }[e.key];
+  if (mv) { e.preventDefault(); m.x += mv[0]; m.z = Math.max(0, m.z + mv[1]); changed(); }
+});
+
+/* ============ início ============ */
+applyTheme();
+$("#projName").value = P.name;
+renderModGrid(); renderCatChips(); syncRoomInputs();
+resize(); rebuildScene(); setView("persp");
+R = computeAll(P); renderModList(); renderInspector(); renderDocs();
+saveSoon();
+loop();
+(async () => {
+  if (!window.claude || typeof window.claude.use !== "function") { renderConnectors(); return; }
+  try { sampleFn = await window.claude.use("sample"); } catch (e) { sampleFn = null; }
+  try { downloadsApi = await window.claude.use("downloads"); } catch (e) { downloadsApi = null; }
+  renderConnectors();
+  if (curDoc === "ia") renderIa();
+  const ia = $("#iaAvail"); if (ia) ia.hidden = !!sampleFn;
+})();
+</script>
+</body>
+</html>

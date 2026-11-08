@@ -1,0 +1,56 @@
+# Regras próprias do Esquadro (docs/09-qualidade/sast-sbom.md §2).
+rules:
+  - id: esquadro-core-impuro
+    message: "@esquadro/core é puro (ADR-0005): sem relógio, aleatoriedade, rede, DOM ou process."
+    severity: ERROR
+    languages: [typescript]
+    paths:
+      include: ["packages/core/src/**"]
+    pattern-either:
+      - pattern: Math.random()
+      - pattern: Date.now()
+      - pattern: new Date(...)
+      - pattern: fetch(...)
+      - pattern: process.$X
+      - pattern: window.$X
+      - pattern: document.$X
+      - pattern: localStorage.$X
+
+  - id: esquadro-fetch-fora-do-adaptador
+    message: "Chamada HTTP para URL dinâmica fora de catalogo-svc/adapters/out (risco de SSRF — SPEC-004 R6)."
+    severity: ERROR
+    languages: [typescript]
+    paths:
+      include: ["services/**/src/**"]
+      exclude: ["services/catalogo-svc/src/adapters/out/**"]
+    patterns:
+      - pattern-either:
+          - pattern: fetch($URL, ...)
+          - pattern: undici.request($URL, ...)
+      - pattern-not: fetch("...", ...)
+
+  - id: esquadro-log-dado-sensivel
+    message: "Não registrar dados pessoais ou segredos em log (RNF-061, SPEC-007 R15)."
+    severity: ERROR
+    languages: [typescript]
+    pattern-either:
+      - pattern: "$LOG.$LEVEL({..., cliente: $V, ...}, ...)"
+      - pattern: "$LOG.$LEVEL({..., credencial: $V, ...}, ...)"
+      - pattern: "$LOG.$LEVEL({..., authorization: $V, ...}, ...)"
+      - pattern: "console.log(..., $X.cliente, ...)"
+
+  - id: esquadro-html-sem-sanitizar
+    message: "innerHTML sem DOMPurify (XSS — frontend.md §6)."
+    severity: ERROR
+    languages: [typescript]
+    patterns:
+      - pattern: $EL.innerHTML = $V
+      - pattern-not: $EL.innerHTML = DOMPurify.sanitize(...)
+
+  - id: esquadro-llm-fora-do-ia-svc
+    message: "Somente o ia-svc fala com o provedor de LLM (ADR-0011)."
+    severity: ERROR
+    languages: [typescript]
+    pattern-either:
+      - pattern: import "@anthropic-ai/sdk"
+      - pattern: import $X from "@anthropic-ai/sdk"
