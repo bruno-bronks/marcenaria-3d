@@ -1,3 +1,10 @@
 packages:
   - "packages/*"
   - "services/*"
+
+# Cadeia de suprimentos (docs/09-qualidade/sast-sbom.md §3) — exige pnpm ≥ 10.26
+minimumReleaseAge: 10080          # 7 dias: não instala versões recém-publicadas
+trustPolicy: no-downgrade         # bloqueia atualização que rebaixe garantias de publicação
+blockExoticSubdeps: true          # dependências transitivas só do registro
+onlyBuiltDependencies:            # scripts de instalação só para pacotes aprovados
+  - esbuild

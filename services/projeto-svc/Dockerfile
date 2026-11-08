@@ -4,12 +4,12 @@
 
 FROM node:22.12.0-bookworm-slim AS build
 # corepack do Node 22.12 tem chaves de assinatura do npm desatualizadas → pnpm fixado via npm
-RUN npm install -g pnpm@9.15.4 --no-fund --no-audit
+RUN npm install -g pnpm@10.34.8 --no-fund --no-audit
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/core/package.json packages/core/
 COPY services/projeto-svc/package.json services/projeto-svc/
-RUN pnpm install --frozen-lockfile --filter projeto-svc... --ignore-scripts=false
+RUN pnpm install --frozen-lockfile --filter projeto-svc...
 COPY packages/core/src packages/core/src
 COPY services/projeto-svc/src services/projeto-svc/src
 COPY services/projeto-svc/tsup.config.ts services/projeto-svc/

@@ -3,12 +3,12 @@
   "extends": ["config:recommended", ":semanticCommits", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
   "timezone": "America/Sao_Paulo",
   "schedule": ["before 6am on monday"],
-  "minimumReleaseAge": "7 days",
   "rangeStrategy": "pin",
   "packageRules": [
-    { "matchUpdateTypes": ["patch"], "automerge": true },
-    { "groupName": "vitest e cobertura", "matchPackageNames": ["vitest", "@vitest/**"] },
-    { "groupName": "stryker", "matchPackageNames": ["@stryker-mutator/**"] }
+    { "description": "Idade mínima de 7 dias para toda atualização (defesa contra pacote comprometido recém-publicado)", "matchPackageNames": ["*"], "minimumReleaseAge": "7 days" },
+    { "matchUpdateTypes": ["patch"], "automerge": true, "minimumReleaseAge": "7 days" },
+    { "groupName": "vitest e cobertura", "matchPackageNames": ["vitest", "@vitest/**"], "minimumReleaseAge": "7 days" },
+    { "groupName": "stryker", "matchPackageNames": ["@stryker-mutator/**"], "minimumReleaseAge": "7 days" }
   ],
-  "vulnerabilityAlerts": { "labels": ["seguranca"], "minimumReleaseAge": null }
+  "vulnerabilityAlerts": { "labels": ["seguranca"] }
 }

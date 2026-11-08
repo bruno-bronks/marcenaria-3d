@@ -2,7 +2,7 @@
   "name": "esquadro",
   "private": true,
   "description": "Esquadro 3D — monorepo (ver docs/README.md)",
-  "packageManager": "pnpm@9.15.4",
+  "packageManager": "pnpm@10.34.8",
   "engines": {
     "node": ">=22"
   },

@@ -17,11 +17,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
-          version: 9.15.4
-      - uses: actions/setup-node@v4
+          version: 10.34.8
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -45,11 +45,11 @@ jobs:
     timeout-minutes: 45
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
-          version: 9.15.4
-      - uses: actions/setup-node@v4
+          version: 10.34.8
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -65,18 +65,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
       - run: npx -y @redocly/cli@1.25.11 lint docs/contracts/openapi/esquadro-api.yaml
       - run: npx -y @asyncapi/cli@2.7.1 validate docs/contracts/asyncapi/esquadro-events.yaml
       - name: Quebra de contrato (oasdiff)
         if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}   # via env: evita injeção de shell (Semgrep run-shell-injection)
         run: |
-          git show origin/${{ github.base_ref }}:docs/contracts/openapi/esquadro-api.yaml > /tmp/base.yaml 2>/dev/null || exit 0
+          git show "origin/${BASE_REF}:docs/contracts/openapi/esquadro-api.yaml" > /tmp/base.yaml 2>/dev/null || exit 0
           docker run --rm -v /tmp:/base -v "$PWD/docs/contracts/openapi:/novo" tufin/oasdiff:v1.10.25 breaking /base/base.yaml /novo/esquadro-api.yaml --fail-on ERR
 
   seguranca:
@@ -87,23 +89,25 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Gitleaks (segredos)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Semgrep (OWASP + regras do Esquadro)
         run: |
           pip install semgrep==1.99.0
           semgrep scan --config p/owasp-top-ten --config p/typescript --config .semgrep/esquadro.yml --error --sarif --output semgrep.sarif
-      - uses: github/codeql-action/upload-sarif@v3
-        if: always()
+      # Code scanning não está disponível em repositório privado de conta pessoal; o gate é o
+      # "--error" do Semgrep acima. Publica o SARIF quando o repositório for público ou tiver GHAS.
+      - uses: github/codeql-action/upload-sarif@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
+        if: ${{ always() && !github.event.repository.private }}
         with:
           sarif_file: semgrep.sarif
       - name: Trivy (dependências e IaC)
-        uses: aquasecurity/trivy-action@v0.35.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           scan-type: fs
           scanners: vuln,secret,misconfig
