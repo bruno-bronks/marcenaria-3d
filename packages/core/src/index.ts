@@ -22,3 +22,7 @@ export { validarPlano } from "./corte/validador";
 export { precoVenda, metrosDeFita, paraCentavos, ratearCentavos, IMPOSTO_MAXIMO, type ConfigPreco, type PrecoVenda } from "./orcamento/preco";
 export { consolidar, type ResultadoProjeto, type LinhaChapa, type LinhaFerragem, type GrupoCorte, type OpcoesConsolidar } from "./projeto/consolidar";
 export { sha256Hex, jsonCanonico, hashCanonico } from "./util/hash";
+export {
+  congelarOrcamento, verificarOrcamento, hashOrcamento, FORMATO_ORCAMENTO,
+  type SnapshotOrcamento, type ResultadoCongelamento, type LinhaChapaOrcamento, type LinhaFerragemOrcamento,
+} from "./orcamento/congelar";
