@@ -3,10 +3,13 @@
   import type { ResumoProjeto } from "../lib/persistencia";
   import { slug } from "../lib/formato";
   import Conta from "./Conta.svelte";
+  import AvisoDemonstracao from "./AvisoDemonstracao.svelte";
+  import type { Conta as EstadoConta } from "../lib/conta.svelte";
 
-  let { editor, tema, aoTrocarTema, avisar }: {
-    editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void;
+  let { editor, tema, aoTrocarTema, avisar, conta }: {
+    editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void; conta: EstadoConta;
   } = $props();
+  let dlgEntrar: HTMLDialogElement;
 
   let dlgNovo: HTMLDialogElement;
   let dlgProjetos: HTMLDialogElement;
@@ -19,6 +22,7 @@
   function criar() { editor.novoProjeto({ nome: novoNome.trim() || "Projeto", base: novoBase }); dlgNovo.close(); avisar("Projeto criado"); }
 
   function exportar() {
+    if (conta.demonstracao) { dlgEntrar.showModal(); return; }   // meio-termo: exportar pede login (offline segue liberado)
     const blob = new Blob([editor.exportar()], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = `${slug(editor.projeto.name)}.esquadro.json`;
@@ -49,8 +53,18 @@
   <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>
   <label class="btn" for="importarArquivo">Importar projeto<input id="importarArquivo" class="sr" type="file" accept=".json,application/json" onchange={importar} /></label>
   <button class="btn ghost" type="button" onclick={aoTrocarTema} aria-label="Alternar tema claro ou escuro" aria-pressed={tema === "dark"}>◐</button>
-  <Conta {avisar} />
+  <Conta {conta} {avisar} />
+  <AvisoDemonstracao {conta} />
 </header>
+
+<dialog bind:this={dlgEntrar} aria-labelledby="tituloEntrar">
+  <div class="dh"><h2 id="tituloEntrar">Entre para exportar</h2><button class="btn ghost" type="button" aria-label="Fechar" onclick={() => dlgEntrar.close()}>✕</button></div>
+  <div class="db"><p>Exportar o projeto é para quem tem conta no Esquadro. Entre para exportar e guardar seus projetos na nuvem. O que você fez até agora continua salvo neste navegador.</p></div>
+  <div class="df">
+    <button class="btn" type="button" onclick={() => dlgEntrar.close()}>Agora não</button>
+    <button class="btn pri" type="button" onclick={() => conta.entrar()}>Entrar</button>
+  </div>
+</dialog>
 
 <dialog bind:this={dlgNovo} aria-labelledby="tituloNovo">
   <div class="dh"><h2 id="tituloNovo">Novo projeto</h2><button class="btn ghost" type="button" aria-label="Fechar" onclick={() => dlgNovo.close()}>✕</button></div>

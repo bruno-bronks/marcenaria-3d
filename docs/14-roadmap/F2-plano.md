@@ -116,4 +116,7 @@ Projeto criado num navegador abre em outro; conflito de revisão tratado; RLS co
 | Editor: Entrar / conta / Sair; service worker fora de `/auth/` | ✅ 9 testes de componente; E2E 7/7 |
 | Contrato 1.2.0: cookie `__Host-esq-sessao`, 403 nas operações de projeto | ✅ Redocly sem erros |
 | Achado | O template de NetworkPolicy gerava `from: []` com `ingressoDe` vazio, o que **libera qualquer origem** no Kubernetes → corrigido |
-| Deploy: imagem do BFF, Secrets, vhost `/auth` e `/v1` → BFF | ⏳ |
+| Deploy: imagem do BFF, Secrets, vhost `/auth` e `/v1` → BFF | ✅ projeto-svc sem NodePort (só o BFF o alcança) |
+| **Decisão de produto (2026-11-09): meio-termo.** Editor aberto como demonstração local (RNF-053); faixa "Demonstração" com Entrar; **exportar pede login**; offline segue completo | ✅ 61 testes de unidade/componente, E2E 7/7 |
+
+Observação: o bloqueio de exportação é uma **regra de produto**, não um controle de segurança. Os dados de demonstração já estão no navegador do próprio visitante. O que é protegido de fato (projetos no servidor, dados de clientes) exige token na API.

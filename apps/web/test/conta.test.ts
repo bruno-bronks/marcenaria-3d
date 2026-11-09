@@ -1,8 +1,14 @@
 // F2.3 — login no editor pelo BFF: o front só pergunta "quem sou eu", navega para entrar/sair e nunca vê tokens.
-import { fireEvent, render, screen } from "@testing-library/svelte";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import Conta from "../src/ui/Conta.svelte";
+import AvisoDemonstracao from "../src/ui/AvisoDemonstracao.svelte";
+import BarraTopo from "../src/ui/BarraTopo.svelte";
 import { criarServicoSessao, type ServicoSessao } from "../src/lib/sessao";
+import { criarConta } from "../src/lib/conta.svelte";
+import { criarEditor } from "../src/lib/editor.svelte";
+import { abrirArmazem } from "../src/lib/persistencia";
+import { calcularResumo } from "../src/lib/calculo";
 
 const tick = () => new Promise((r) => setTimeout(r, 10));
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
@@ -46,29 +52,33 @@ describe("serviço de sessão", () => {
 function servicoFalso(estado: Awaited<ReturnType<ServicoSessao["obter"]>>) {
   return { obter: vi.fn(async () => estado), entrar: vi.fn(), sair: vi.fn(async () => {}) } satisfies ServicoSessao;
 }
+function contaCom(estado: Awaited<ReturnType<ServicoSessao["obter"]>>) {
+  const servico = servicoFalso(estado);
+  return { servico, conta: criarConta(servico) };
+}
 
 describe("Conta (barra do topo)", () => {
   it("sem sessão: botão Entrar leva ao login", async () => {
-    const s = servicoFalso({ autenticado: false });
-    render(Conta, { avisar: () => {}, servico: s });
+    const { servico, conta } = contaCom({ autenticado: false });
+    render(Conta, { conta, avisar: () => {} });
     await tick();
     await fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
-    expect(s.entrar).toHaveBeenCalled();
+    expect(servico.entrar).toHaveBeenCalled();
   });
 
   it("com sessão: nome, papéis e Sair", async () => {
-    const s = servicoFalso({ autenticado: true, usuario: { nome: "Bruno Bronks", email: "b@exemplo.com" }, papeis: ["dono", "producao"] });
-    render(Conta, { avisar: () => {}, servico: s });
+    const { servico, conta } = contaCom({ autenticado: true, usuario: { nome: "Bruno Bronks", email: "b@exemplo.com" }, papeis: ["dono", "producao"] });
+    render(Conta, { conta, avisar: () => {} });
     await tick();
     expect(screen.getByLabelText("Conta de Bruno Bronks")).toBeTruthy();
     expect(screen.getByText("BB")).toBeTruthy();
     expect(screen.getByText("Dono · Produção")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Sair" }));
-    expect(s.sair).toHaveBeenCalled();
+    expect(servico.sair).toHaveBeenCalled();
   });
 
   it("servidor inacessível: indica Offline, sem botão de login", async () => {
-    render(Conta, { avisar: () => {}, servico: servicoFalso(null) });
+    render(Conta, { conta: contaCom(null).conta, avisar: () => {} });
     await tick();
     expect(screen.getByText("Offline")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Entrar" })).toBeNull();
@@ -77,10 +87,64 @@ describe("Conta (barra do topo)", () => {
   it("?login=recusado: avisa e limpa a URL", async () => {
     history.replaceState(null, "", "/?login=recusado&x=1");
     const avisar = vi.fn();
-    render(Conta, { avisar, servico: servicoFalso({ autenticado: false }) });
+    render(Conta, { conta: contaCom({ autenticado: false }).conta, avisar });
     await tick();
     expect(avisar).toHaveBeenCalledWith(expect.stringContaining("não tem acesso"));
     expect(location.search).toBe("?x=1");
     history.replaceState(null, "", "/");
+  });
+});
+
+describe("modo demonstração (meio-termo)", () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it("faixa aparece só quando o servidor confirma que não há sessão", async () => {
+    for (const [estado, aparece] of [[{ autenticado: false }, true], [{ autenticado: true }, false], [null, false]] as const) {
+      const { conta } = contaCom(estado);
+      await conta.carregar();
+      const { unmount } = render(AvisoDemonstracao, { conta });
+      expect(!!screen.queryByRole("region", { name: "Modo demonstração" })).toBe(aparece);
+      unmount();
+    }
+  });
+
+  it("faixa: Entrar leva ao login; ✕ fecha e não volta nesta aba", async () => {
+    const { servico, conta } = contaCom({ autenticado: false });
+    await conta.carregar();
+    const r = render(AvisoDemonstracao, { conta });
+    await fireEvent.click(within(screen.getByRole("region", { name: "Modo demonstração" })).getByRole("button", { name: "Entrar" }));
+    expect(servico.entrar).toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Fechar aviso de demonstração" }));
+    expect(screen.queryByRole("region", { name: "Modo demonstração" })).toBeNull();
+    r.unmount();
+    render(AvisoDemonstracao, { conta });
+    expect(screen.queryByRole("region", { name: "Modo demonstração" })).toBeNull();
+  });
+
+  async function barra(estado: Awaited<ReturnType<ServicoSessao["obter"]>>) {
+    const { conta } = contaCom(estado);
+    const ed = criarEditor({ armazem: await abrirArmazem(`conta-${Math.random()}`), calcular: async (p) => calcularResumo(p), gerarId: () => `c${Math.random()}`, agora: () => Date.now(), atrasoCalculo: 0, atrasoSalvar: 0 });
+    await ed.iniciar();
+    const criarUrl = vi.fn(() => "blob:x");
+    URL.createObjectURL = criarUrl;
+    URL.revokeObjectURL = () => {};
+    render(BarraTopo, { editor: ed, tema: "light", aoTrocarTema: () => {}, avisar: () => {}, conta });
+    await tick();
+    await fireEvent.click(screen.getByRole("button", { name: "Exportar projeto" }));
+    return { criarUrl };
+  }
+
+  it("exportar em demonstração: pede login e não gera o arquivo", async () => {
+    const { criarUrl } = await barra({ autenticado: false });
+    expect(screen.getByRole("heading", { name: "Entre para exportar" })).toBeTruthy();
+    expect(criarUrl).not.toHaveBeenCalled();
+  });
+
+  it("exportar logado ou offline (local-first): gera o arquivo", async () => {
+    for (const estado of [{ autenticado: true, usuario: { nome: "B" } }, null]) {
+      const { criarUrl } = await barra(estado);
+      expect(criarUrl).toHaveBeenCalledTimes(1);
+      cleanup();
+    }
   });
 });

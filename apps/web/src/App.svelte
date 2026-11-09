@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import type { Editor } from "./lib/editor.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
+  import { criarConta } from "./lib/conta.svelte";
   import Documentos from "./ui/Documentos.svelte";
   import Inspetor from "./ui/Inspetor.svelte";
   import Palco from "./ui/Palco.svelte";
@@ -12,6 +13,7 @@
   let { editor, temaInicial, aoTrocarTema }: { editor: Editor; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void } = $props();
   let tema = $state(untrack(() => temaInicial));   // só o valor inicial: depois o tema é do App
   let aba = $state<"mod" | "cat" | "amb">("mod");
+  const conta = criarConta();
   let aviso = $state<string | null>(null);
   let timerAviso: ReturnType<typeof setTimeout> | undefined;
 
@@ -32,7 +34,7 @@
 
 <svelte:window onkeydown={atalhos} />
 
-<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} />
+<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} />
 <main class="ws">
   <aside class="panel left" aria-label="Montagem do projeto">
     <div class="ptabs" role="tablist" aria-label="Painéis">
