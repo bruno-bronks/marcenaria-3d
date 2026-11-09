@@ -1,5 +1,13 @@
 import { mount } from "svelte";
 import App from "./App.svelte";
+// Fontes empacotadas pelo Vite na mesma origem (a CSP exige font-src 'self'): só os pesos que o CSS usa,
+// subconjunto latin, com font-display: swap (o texto aparece na fonte de fallback até a carga terminar).
+import "@fontsource/barlow/latin-400.css";
+import "@fontsource/barlow/latin-500.css";
+import "@fontsource/barlow/latin-600.css";
+import "@fontsource/barlow/latin-700.css";
+import "@fontsource/barlow-condensed/latin-600.css";
+import "@fontsource/barlow-condensed/latin-700.css";
 import "./app.css";
 import { criarCalculadoraWorker } from "./lib/calculo";
 import { criarEditor } from "./lib/editor.svelte";

@@ -16,6 +16,8 @@
   "dependencies": {
     "@esquadro/core": "workspace:*",
     "@esquadro/editor-estado": "workspace:*",
+    "@fontsource/barlow": "5.3.0",
+    "@fontsource/barlow-condensed": "5.3.0",
     "comlink": "4.4.2",
     "idb": "8.0.4",
     "three": "0.187.0"
