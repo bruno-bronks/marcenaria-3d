@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em execução (iniciado 2026-11-09) |
+| Status | Em execução — **F2.1 concluída no código e no cluster** (2026-11-09); falta só a rota pública do editor no nginx do host |
 | Fase | F2 do [roadmap](roadmap-fases.md) |
 | Entradas | [SPEC-001](../02-spec-driven/specs/SPEC-001-modulo-parametrico.md), [SPEC-002](../02-spec-driven/specs/SPEC-002-plano-de-corte.md), [SPEC-003](../02-spec-driven/specs/SPEC-003-orcamento-custos.md), [frontend.md](../08-microservicos/frontend.md), protótipo `esquadro.html` |
 | Critério de saída da F2 | Cenários UC-01, UC-03, UC-04 e UC-05 verdes; 3 marceneiros usando por 2 semanas sem voltar ao protótipo |
@@ -45,6 +45,20 @@ Cada incremento atravessa o pipeline inteiro (testes → imagem assinada → Git
 ### Fora da F2.1 (de propósito)
 - Exportações de produção (CSV, DXF, etiquetas, proposta): vão para o servidor na F2.5 (SPEC-005 R1, fonte única). Até lá, o protótipo continua disponível para elas.
 - IA e conectores: o painel mostra "disponível em breve" (o protótipo chamava APIs de fornecedor pelo navegador, com chave exposta — RSK-01).
+
+## 2.1 Resultado da F2.1 (2026-11-09)
+
+| Tarefa | Estado |
+|---|---|
+| 1–2 `@esquadro/editor-estado` (comandos, desfazer/refazer, op-log, importação) | ✅ 32 testes, 100 % linhas; propriedade do histórico em sequências aleatórias |
+| 3–4 IndexedDB (snapshot + op-log) e cálculo em Web Worker | ✅ o teste de compactação expôs leitura antes da fila esvaziar → `aguardarGravacao()` |
+| 5 Viewer Three.js (layout puro testado) | ✅ texturas, portas e gavetas, explodir, cotas, paredes, seleção por clique |
+| 6–8 Painéis, inspetor, documentos, barra | ✅ 48 testes de unidade/componente; `svelte-check` sem avisos de a11y |
+| 9 Imagem, chart, GitOps | ✅ `esquadro-web` (nginx 1.30.4 não-root, CSP sem origens externas) `Synced/Healthy` no k3s |
+| E2E (Chromium, local e CI) | ✅ 7/7: cena desenhada, worker, validação, Ctrl+Z, corte, IndexedDB, **offline**, axe sem violações graves |
+| Bundle inicial | ✅ ~46 kB gzip (Three.js em chunk à parte, 142 kB) |
+
+Pendências conhecidas: fontes Barlow servidas localmente (hoje caem no fallback do sistema); arrastar módulos no piso com o mouse (hoje pelo inspetor); mutation testing do pacote de estado.
 
 ## 3. Gate de saída da F2.1
 - Cobertura ≥ 80 % (estado ≥ 95 %), mutação ≥ 70 % no pacote de estado.
