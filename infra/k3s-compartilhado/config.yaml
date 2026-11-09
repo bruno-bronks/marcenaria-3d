@@ -1,0 +1,21 @@
+# /etc/rancher/k3s/config.yaml — k3s mínimo na VPS compartilhada (ADR-0013)
+node-name: esquadro-1
+write-kubeconfig-mode: "0600"
+secrets-encryption: true
+disable:
+  - traefik          # a borda é o nginx que já existe no host
+  - servicelb        # sem LoadBalancer: o nginx fala com NodePort em localhost
+  - metrics-server   # economia de memória; HPA desligado nesta fase
+kube-proxy-arg:
+  - "nodeport-addresses=127.0.0.1/32"   # NodePorts só em localhost
+kubelet-arg:
+  - "max-pods=40"
+  - "eviction-hard=memory.available<300Mi,nodefs.available<5%,imagefs.available<5%"
+  - "image-gc-high-threshold=90"         # disco do host é compartilhado (83 % na instalação)
+  - "image-gc-low-threshold=85"
+kube-apiserver-arg:
+  - "audit-log-path=/var/log/k3s-audit.log"
+  - "audit-policy-file=/etc/rancher/k3s/audit-policy.yaml"
+  - "audit-log-maxage=7"
+  - "audit-log-maxbackup=2"
+  - "audit-log-maxsize=50"

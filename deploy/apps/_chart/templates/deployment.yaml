@@ -18,6 +18,12 @@ spec:
       labels: {{- include "esq.rotulos" . | nindent 8 }}
     spec:
       automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
       terminationGracePeriodSeconds: {{ .Values.encerramentoSegundos }}
       securityContext:
         runAsNonRoot: true

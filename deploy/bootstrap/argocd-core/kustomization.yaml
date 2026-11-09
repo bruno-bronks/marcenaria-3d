@@ -1,0 +1,43 @@
+# Argo CD "core" v3.5.6 (sem UI/API server, Dex e notificações) com limites para a VPS compartilhada (ADR-0013).
+# v3.5.6 (2026-10-20) inclui as correções dos avisos críticos GHSA de 2026-10-07 (corrigidos a partir da 3.5.4).
+# Aplicar: kubectl apply -k deploy/bootstrap/argocd-core --server-side --force-conflicts
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.6/manifests/core-install.yaml
+patches:
+  - target: { kind: StatefulSet, name: argocd-application-controller }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 384Mi } }
+  - target: { kind: Deployment, name: argocd-repo-server }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 25m, memory: 64Mi }, limits: { cpu: 500m, memory: 256Mi } }
+  - target: { kind: Deployment, name: argocd-redis }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 10m, memory: 16Mi }, limits: { cpu: 100m, memory: 64Mi } }
+  - target: { kind: Deployment, name: argocd-applicationset-controller }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 10m, memory: 32Mi }, limits: { cpu: 200m, memory: 96Mi } }
+  - target: { kind: ConfigMap, name: argocd-cmd-params-cm }
+    patch: |-
+      - op: add
+        path: /data
+        value:
+          controller.status.processors: "5"
+          controller.operation.processors: "2"
+          reposerver.parallelism.limit: "1"
+  - target: { kind: ConfigMap, name: argocd-cm }
+    patch: |-
+      - op: add
+        path: /data
+        value:
+          timeout.reconciliation: "180s"

@@ -6,7 +6,13 @@ imagem:
   digest: ""                 # obrigatório: sha256:... (política exigir-digest)
 replicas: 1
 porta: 8080
+servico:
+  tipo: ClusterIP            # NodePort só quando a borda for o nginx do host (ADR-0013)
+  nodePort: null             # 30000–32767; escuta só em 127.0.0.1 (kube-proxy nodeport-addresses)
+  permitirDoHost: false      # libera tráfego do host (nginx) na NetworkPolicy
+  cidrDoHost: "10.42.0.1/32" # gateway da rede de pods (cni0) após o SNAT do kube-proxy
 env: {}
+imagePullSecrets: []         # nomes de Secrets docker-registry (ex.: ghcr)
 recursos:
   requests: { cpu: 100m, memory: 128Mi }
   limits: { cpu: 500m, memory: 256Mi }

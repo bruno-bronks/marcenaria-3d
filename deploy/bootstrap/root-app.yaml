@@ -9,7 +9,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/bruno-bronks/marcenaria-3d.git
+    repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
     targetRevision: main
     path: deploy/ambientes/producao
   destination:

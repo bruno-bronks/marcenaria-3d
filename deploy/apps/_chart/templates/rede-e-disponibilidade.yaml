@@ -4,9 +4,16 @@ metadata:
   name: {{ include "esq.nome" . }}
   labels: {{- include "esq.rotulos" . | nindent 4 }}
 spec:
+  type: {{ .Values.servico.tipo }}
   selector: {{- include "esq.seletor" . | nindent 4 }}
   ports:
-    - { name: http, port: 80, targetPort: http, protocol: TCP }
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+      {{- if eq .Values.servico.tipo "NodePort" }}
+      nodePort: {{ required "servico.nodePort é obrigatório com tipo NodePort" .Values.servico.nodePort }}
+      {{- end }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -37,6 +44,13 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: observabilidade }
       ports:
         - { port: http, protocol: TCP }
+    {{- if .Values.servico.permitirDoHost }}
+    # borda = nginx do host via NodePort em 127.0.0.1 (ADR-0013); o kube-proxy faz SNAT para o gateway da rede de pods
+    - from:
+        - ipBlock: { cidr: {{ .Values.servico.cidrDoHost | quote }} }
+      ports:
+        - { port: http, protocol: TCP }
+    {{- end }}
   egress:
     - to:
         - namespaceSelector:

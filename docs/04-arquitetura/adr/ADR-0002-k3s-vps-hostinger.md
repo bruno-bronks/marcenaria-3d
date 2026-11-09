@@ -1,6 +1,6 @@
 # ADR-0002 — k3s numa VPS Hostinger
 
-- Status: Aceito
+- Status: Aceito — **parcialmente substituído pelo [ADR-0013](ADR-0013-k3s-minimo-vps-compartilhada.md)** na fase inicial (VPS compartilhada); volta a valer nos gatilhos de migração
 - Data: 2026-11-08
 - Requisitos: RNF-010, RNF-012, RNF-070, RNF-071
 

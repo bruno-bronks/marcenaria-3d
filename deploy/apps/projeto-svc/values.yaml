@@ -5,8 +5,14 @@ imagem:
   # Atualizado por PR automático do workflow release.yml (nunca à mão).
   digest: "sha256:cd93186132079e6cf53c2a21e958dad87c4d69c3e3467e62f2fd163f77a8b7a8"   # 0.1.0-79dd424
 replicas: 1
-recursos:                    # orçamento: servicos.md §3
-  requests: { cpu: 100m, memory: 128Mi }
-  limits: { cpu: 500m, memory: 256Mi }
+# Fase inicial na VPS compartilhada (ADR-0013): sem BFF ainda, a borda é o nginx do host.
+servico:
+  tipo: NodePort
+  nodePort: 30081            # nginx: marcenaria.bronks.ia.br → 127.0.0.1:30081
+  permitirDoHost: true
+imagePullSecrets: [ghcr]     # pacote privado no GHCR
+recursos:                    # orçamento ADR-0013 (≤ 1,5 GB no total)
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { cpu: 500m, memory: 192Mi }
 env:
   LOG_LEVEL: info

@@ -8,13 +8,13 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: https://github.com/bruno-bronks/marcenaria-3d.git
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
       targetRevision: main
       path: deploy/apps/_chart
       helm:
         valueFiles:
           - $valores/deploy/apps/projeto-svc/values.yaml
-    - repoURL: https://github.com/bruno-bronks/marcenaria-3d.git
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
       targetRevision: main
       ref: valores
   destination:

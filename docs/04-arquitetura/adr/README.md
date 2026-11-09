@@ -16,6 +16,7 @@ Formato **MADR 4**. Um arquivo por decisão, numeração crescente, nunca apagad
 | [0010](ADR-0010-rag-graphrag-pgvector.md) | RAG e GraphRAG sobre Postgres | Aceito |
 | [0011](ADR-0011-ia-langgraph-mcp.md) | IA com LangGraph, Claude via API e servidor MCP | Aceito |
 | [0012](ADR-0012-outbox-cloudevents.md) | Outbox transacional + CloudEvents | Aceito |
+| [0013](ADR-0013-k3s-minimo-vps-compartilhada.md) | k3s mínimo na VPS compartilhada (fase inicial) | Aceito — substitui parcialmente o 0002 |
 
 ## Modelo
 
