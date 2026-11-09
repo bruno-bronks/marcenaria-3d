@@ -5,12 +5,14 @@ import { criarPool } from "./adapters/out/db/pool";
 import { criarRepositorioProjetos } from "./adapters/out/db/repositorio-projetos";
 import type { RepositorioProjetos } from "./application/projetos";
 import { criarRepositorioCatalogo, type RepositorioCatalogo } from "./modulos/catalogo/repositorio";
+import { criarRepositorioComercial, type RepositorioComercial } from "./modulos/comercial/repositorio";
 import { autenticadorFixo, autenticadorOidc, type Autenticador } from "@esquadro/identidade";
 
 const config = lerConfig(process.env);
 const verificacoes: Verificacao[] = [];
 let projetos: RepositorioProjetos | undefined;
 let catalogo: RepositorioCatalogo | undefined;
+let comercial: RepositorioComercial | undefined;
 // Produção: OIDC. Desenvolvimento: TENANT_PADRAO. Sem nenhum dos dois, a API de projetos fica desligada.
 const autenticar: Autenticador | undefined = config.oidc
   ? autenticadorOidc(config.oidc)
@@ -27,10 +29,10 @@ if (config.urlBanco) {
   verificacoes.push(() => repo.verificar());
   encerrarBanco = () => pool.end();
   // A API de projetos só é servida com autenticação: sem ela, qualquer pessoa leria e alteraria projetos (LGPD).
-  if (autenticar) { projetos = repo; catalogo = criarRepositorioCatalogo(pool); }
+  if (autenticar) { projetos = repo; catalogo = criarRepositorioCatalogo(pool); comercial = criarRepositorioComercial(pool); }
 }
 
-const app = criarApp({ config, verificacoes, projetos, catalogo, autenticar });
+const app = criarApp({ config, verificacoes, projetos, catalogo, comercial, autenticar });
 
 let encerrando = false;
 async function encerrar(sinal: string) {

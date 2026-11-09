@@ -110,4 +110,54 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON catalogo.item TO esquadro_app;
 GRANT SELECT, INSERT ON catalogo.item_historico TO esquadro_app;   -- histórico: append-only para a aplicação
 `,
   },
+  {
+    versao: 3,
+    nome: "orçamentos emitidos imutáveis e eventos de status (comercial)",
+    sql: `
+-- Módulo comercial (F3.1, SPEC-003 R13): orçamento emitido é uma foto imutável; status é uma trilha de eventos.
+CREATE SCHEMA comercial;
+GRANT USAGE ON SCHEMA comercial TO esquadro_app;
+
+CREATE TABLE comercial.orcamento (
+  tenant_id      uuid        NOT NULL,
+  id             uuid        NOT NULL,
+  projeto_id     text        NOT NULL,
+  versao         integer     NOT NULL CHECK (versao >= 1),
+  projeto_rev    integer     NOT NULL CHECK (projeto_rev >= 1),
+  snapshot       jsonb       NOT NULL CHECK (jsonb_typeof(snapshot) = 'object'),
+  hash           text        NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
+  total_centavos bigint      NOT NULL CHECK (total_centavos >= 0),
+  emitido_em     timestamptz NOT NULL,
+  valido_ate     timestamptz NOT NULL,
+  emitido_por    text        NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, projeto_id, versao),
+  FOREIGN KEY (tenant_id, projeto_id) REFERENCES public.projeto (tenant_id, id)
+);
+
+CREATE TABLE comercial.orcamento_evento (
+  tenant_id    uuid        NOT NULL,
+  id           bigint      GENERATED ALWAYS AS IDENTITY,
+  orcamento_id uuid        NOT NULL,
+  tipo         text        NOT NULL CHECK (tipo IN ('emitido', 'enviado', 'aprovado', 'ajuste_pedido', 'cancelado')),
+  em           timestamptz NOT NULL DEFAULT now(),
+  autor        text        NOT NULL,
+  detalhe      jsonb,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, orcamento_id) REFERENCES comercial.orcamento (tenant_id, id)
+);
+CREATE INDEX orcamento_evento_por_orcamento ON comercial.orcamento_evento (tenant_id, orcamento_id, id);
+
+ALTER TABLE comercial.orcamento        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE comercial.orcamento        FORCE  ROW LEVEL SECURITY;
+ALTER TABLE comercial.orcamento_evento ENABLE ROW LEVEL SECURITY;
+ALTER TABLE comercial.orcamento_evento FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON comercial.orcamento        USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+CREATE POLICY isolamento ON comercial.orcamento_evento USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+
+-- Imutabilidade garantida pelo banco: a aplicação só lê e insere (sem UPDATE/DELETE).
+GRANT SELECT, INSERT ON comercial.orcamento        TO esquadro_app;
+GRANT SELECT, INSERT ON comercial.orcamento_evento TO esquadro_app;
+`,
+  },
 ];

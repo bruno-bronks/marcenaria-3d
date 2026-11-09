@@ -6,13 +6,15 @@ import { registrarRotasProjetos } from "./adapters/in/http/rotas-projetos";
 import type { Autenticador } from "@esquadro/identidade";
 import type { RepositorioCatalogo } from "./modulos/catalogo/repositorio";
 import { registrarRotasCatalogo } from "./modulos/catalogo/rotas";
+import type { RepositorioComercial } from "./modulos/comercial/repositorio";
+import { registrarRotasComercial } from "./modulos/comercial/rotas";
 
 export const NOME_SERVICO = "projeto-svc";
 
 /** Porta de saída para o readiness: cada dependência (Postgres, NATS…) fornece uma verificação. */
 export type Verificacao = () => Promise<void>;
 
-export interface Dependencias { config: Config; verificacoes: Verificacao[]; projetos?: RepositorioProjetos; catalogo?: RepositorioCatalogo; autenticar?: Autenticador }
+export interface Dependencias { config: Config; verificacoes: Verificacao[]; projetos?: RepositorioProjetos; catalogo?: RepositorioCatalogo; comercial?: RepositorioComercial; autenticar?: Autenticador; agora?: () => number }
 
 /** RFC 9457 Problem Details com o código estável das SPECs. */
 function problema(reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) {
@@ -22,8 +24,8 @@ function problema(reply: FastifyReply, status: number, codigo: string, title: st
     .send({ type: `https://esquadro.app/erros/${codigo}`, title, status, codigo, ...(detail ? { detail } : {}), instance: reply.request.url });
 }
 
-export function criarApp({ config, verificacoes, projetos, catalogo, autenticar }: Dependencias): FastifyInstance {
-  if ((projetos || catalogo) && !autenticar) throw new Error("a API de projetos exige um autenticador (OIDC em produção)");
+export function criarApp({ config, verificacoes, projetos, catalogo, comercial, autenticar, agora }: Dependencias): FastifyInstance {
+  if ((projetos || catalogo || comercial) && !autenticar) throw new Error("a API de projetos exige um autenticador (OIDC em produção)");
   const app = Fastify({
     bodyLimit: 2 * 1024 * 1024,
     logger: {
@@ -59,6 +61,7 @@ export function criarApp({ config, verificacoes, projetos, catalogo, autenticar 
 
   if (projetos && autenticar) registrarRotasProjetos(app, { repo: projetos, autenticar, problema });
   if (catalogo && autenticar) registrarRotasCatalogo(app, { repo: catalogo, autenticar, problema });
+  if (comercial && autenticar) registrarRotasComercial(app, { repo: comercial, autenticar, problema, agora });
 
   app.setNotFoundHandler((_req, reply) => problema(reply, 404, "RECURSO_NAO_ENCONTRADO", "Recurso não encontrado"));
 
