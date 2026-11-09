@@ -192,7 +192,9 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
       }
       reply.code(r.status);
       for (const h of CABECALHOS_VOLTA) { const v = r.headers.get(h); if (v) reply.header(h, v); }
-      return reply.send(Buffer.from(await r.arrayBuffer()));
+      if (!r.headers.get("content-type")) reply.type("application/octet-stream");   // nunca deixar o navegador adivinhar (nosniff já vai)
+      // Proxy: bytes do serviço interno com o content-type dele (JSON/problem+json), não HTML montado com entrada do usuário.
+      return reply.send(Buffer.from(await r.arrayBuffer()));   // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
     });
   });
 

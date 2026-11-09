@@ -1,5 +1,6 @@
-# LF sempre: cloud-init, YAML, scripts e golden files são comparados byte a byte.
-* text=auto eol=lf
-*.png binary
-*.jpg binary
-*.glb binary
+# Scripts e configurações que rodam na VPS: sempre LF
+*.sh text eol=lf
+*.conf text eol=lf
+*.py text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf

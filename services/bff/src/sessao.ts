@@ -23,7 +23,7 @@ interface Envelope<T> { v: T; ate: number }
 
 export function selar<T>(chave: Buffer, nome: string, valor: T, validadeS: number, agora = Date.now()): string {
   const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", chave, iv);
+  const c = createCipheriv("aes-256-gcm", chave, iv, { authTagLength: 16 });
   c.setAAD(Buffer.from(nome));
   const env: Envelope<T> = { v: valor, ate: Math.floor(agora / 1000) + validadeS };
   const cifrado = Buffer.concat([c.update(JSON.stringify(env), "utf8"), c.final()]);
@@ -37,7 +37,7 @@ export function abrir<T>(chaves: Buffer[], nome: string, selado: string | undefi
   if (b.length < 12 + 16 + 2) return null;
   for (const chave of chaves) {
     try {
-      const d = createDecipheriv("aes-256-gcm", chave, b.subarray(0, 12));
+      const d = createDecipheriv("aes-256-gcm", chave, b.subarray(0, 12), { authTagLength: 16 });   // tag curta é recusada
       d.setAAD(Buffer.from(nome));
       d.setAuthTag(b.subarray(12, 28));
       const env = JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString("utf8")) as Envelope<T>;
