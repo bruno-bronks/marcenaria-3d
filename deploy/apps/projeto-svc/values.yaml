@@ -3,7 +3,7 @@ dono: time-projeto
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-projeto-svc
   # Atualizado por PR automático do workflow release.yml (nunca à mão).
-  digest: "sha256:bb8702d29747e0b8de4768b5ca0a79258831f385951a5df1a43b9487cb6dc194"   # 0.1.0-8651c4e
+  digest: "sha256:b13d231c7f845cbb69c4f56fe99ee996f79d31cd92be412a9a3ab6f035d45566"   # 0.1.0-fb62e6d
 replicas: 1
 # F2.3: só o BFF chama o projeto-svc (ClusterIP + NetworkPolicy); o nginx do host não fala mais com ele.
 servico:
