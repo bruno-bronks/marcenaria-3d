@@ -7,6 +7,7 @@ import { abrirArmazem } from "./lib/persistencia";
 import { criarConta } from "./lib/conta.svelte";
 import { criarApiProjetos } from "./lib/nuvem";
 import { criarSincronizador } from "./lib/sincronizador.svelte";
+import { criarCatalogoNuvem } from "./lib/catalogo-nuvem";
 import { CHAVES_PROTOTIPO } from "@esquadro/editor-estado";
 
 const gerarId = () => crypto.randomUUID();
@@ -50,7 +51,7 @@ async function iniciar() {
   document.getElementById("carregando")?.remove();
   mount(App, {
     target: document.getElementById("app")!,
-    props: { editor, conta, sync, temaInicial: preferido, aoTrocarTema: (t) => void armazem.gravarPreferencia("tema", t) },
+    props: { editor, conta, sync, catalogoNuvem: criarCatalogoNuvem(armazem), temaInicial: preferido, aoTrocarTema: (t) => void armazem.gravarPreferencia("tema", t) },
   });
 }
 

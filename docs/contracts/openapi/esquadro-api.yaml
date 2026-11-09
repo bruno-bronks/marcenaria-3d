@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.3.0
+  version: 1.4.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -373,22 +373,25 @@ paths:
     get:
       tags: [catalogo]
       operationId: listarItens
-      summary: Lista itens do catálogo do tenant
+      summary: Itens do catálogo da EMPRESA (o catálogo base vem no @esquadro/core de cada lado)
+      description: Qualquer papel do projeto lê. Valores em centavos. Use If-None-Match com a ETag para não baixar de novo.
       parameters:
-        - name: tipo
-          in: query
+        - name: If-None-Match
+          in: header
           schema:
-            $ref: '#/components/schemas/TipoItem'
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limite'
+            type: string
       responses:
         '200':
           description: Itens
+          headers:
+            ETag:
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: object
-                required: [itens]
+                required: [itens, versao]
                 properties:
                   itens:
                     type: array
@@ -396,8 +399,107 @@ paths:
                       $ref: '#/components/schemas/ItemCatalogo'
                   proximoCursor:
                     type: [string, 'null']
+                  versao:
+                    type: string
+                    description: Muda a cada gravação ou remoção.
+        '304':
+          description: Catálogo não mudou desde a ETag informada
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+
+  /v1/catalogo/itens/{ref}:
+    delete:
+      tags: [catalogo]
+      operationId: removerItem
+      summary: Remove um item do catálogo da empresa (o item do base, se houver, volta a valer)
+      parameters:
+        - name: ref
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Ref'
+      responses:
+        '204':
+          description: Removido (registrado no histórico de preços)
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
+  /v1/catalogo/importacoes:
+    post:
+      tags: [catalogo]
+      operationId: importarCatalogo
+      summary: Importa planilha CSV ou JSON (SPEC-004 R3) — prévia sem gravar ou aplicação numa transação
+      description: >-
+        confirmar=false devolve o relatório e os itens SEM gravar. confirmar=true aplica numa transação, com o
+        mesmo cálculo da prévia. Papéis dono e projetista.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conteudo]
+              additionalProperties: false
+              properties:
+                conteudo:
+                  type: string
+                  maxLength: 2200000
+                  description: Texto do CSV (separador ; ou ,) ou do JSON (lista ou { itens }).
+                confirmar:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Relatório da importação
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [aplicada, novos, atualizados, rejeitadas]
+                properties:
+                  aplicada:
+                    type: boolean
+                  novos:
+                    type: array
+                    items:
+                      type: string
+                  atualizados:
+                    type: array
+                    items:
+                      type: string
+                  inalterados:
+                    type: integer
+                  rejeitadas:
+                    type: array
+                    items:
+                      type: object
+                      required: [linha, motivo]
+                      properties:
+                        linha:
+                          type: integer
+                        motivo:
+                          type: string
+                  itens:
+                    type: array
+                    description: Só na prévia.
+                    items:
+                      $ref: '#/components/schemas/ItemCatalogo'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '422':
+          description: Arquivo ilegível (CATALOGO_IMPORTACAO_INVALIDA) — sem coluna de preço, JSON inválido, maior que 2 MB…
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
 
   /v1/conectores:
     get:

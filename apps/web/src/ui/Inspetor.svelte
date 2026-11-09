@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CATALOGO_BASE, TIPOS_MODULO, buscarItem, type ItemCatalogo, type Modulo } from "@esquadro/core";
+  import { TIPOS_MODULO, buscarItem, type ItemCatalogo, type Modulo } from "@esquadro/core";
   import type { CamposModulo } from "@esquadro/editor-estado";
   import type { Editor } from "../lib/editor.svelte";
   import { brl, medidas } from "../lib/formato";
@@ -8,7 +8,7 @@
 
   let { editor }: { editor: Editor } = $props();
 
-  const catalogo = $derived([...CATALOGO_BASE, ...editor.catalogoProprio]);
+  const catalogo = $derived(editor.catalogo);
   const m = $derived(editor.projeto.modules.find((x) => x.id === editor.selecao.moduloId) ?? null);
   const pecas = $derived(m ? (editor.resultado?.pecas ?? []).filter((p) => p.mod === m.id) : []);
   const peca = $derived(pecas.find((p) => p.key === editor.selecao.pecaKey) ?? null);

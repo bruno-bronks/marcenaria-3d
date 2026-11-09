@@ -7,6 +7,11 @@ export { criarModulo, normalizarProjeto, proximoX, type ProjetoNormalizado } fro
 export { validarModulo } from "./modulo/validar";
 export { CATALOGO_BASE, TIPOS_ITEM } from "./catalogo/base";
 export { buscarItem, precoChapa } from "./catalogo/precos";
+export {
+  normalizarItem, lerTabela, prepararImportacao, catalogoEfetivo, mesclarItem, paraNumero, tipoDoTexto, refDerivada, LIMITES_IMPORTACAO,
+  itemParaCentavos, itemDeCentavos, itensParaBrutos, corHex,
+  type ItemBruto, type RelatorioImportacao, type ResultadoNormalizacao, type LinhaTabela, type ItemCatalogoCentavos,
+} from "./catalogo/importar";
 export { canecos, qtdCanecos } from "./pecas/furacao";
 export { geometria, type Geometria } from "./pecas/geometria";
 export { gerarPecas, overridesOrfaos } from "./pecas/gerador";

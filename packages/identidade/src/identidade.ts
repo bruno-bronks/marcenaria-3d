@@ -44,3 +44,5 @@ export function autenticadorFixo(tenant: string): Autenticador {
 export const podeExportarProducao = (id: Identidade) => id.papeis.some((p) => p === "dono" || p === "projetista" || p === "producao");
 /** SPEC-005 R4a: arquivos comerciais, com dados pessoais do cliente (proposta, WhatsApp) — minimização (LGPD). */
 export const podeExportarComercial = (id: Identidade) => id.papeis.some((p) => p === "dono" || p === "projetista");
+/** SPEC-007 R5: catálogo e preços da empresa — dono e projetista alteram; os demais papéis só consultam. */
+export const podeEditarCatalogo = (id: Identidade) => id.papeis.includes("dono") || id.papeis.includes("projetista");

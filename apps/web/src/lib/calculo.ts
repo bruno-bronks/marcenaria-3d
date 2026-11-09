@@ -1,7 +1,7 @@
 // Cálculo de engenharia/orçamento fora da thread da UI (RNF-002/003). O resumo é serializável
 // (sem referências circulares) para atravessar o postMessage do Web Worker.
 import { wrap } from "comlink";
-import { consolidar, type ConfigProjeto, type PecaConsolidada, type Projeto } from "@esquadro/core";
+import { consolidar, type ConfigProjeto, type ItemCatalogo, type PecaConsolidada, type Projeto } from "@esquadro/core";
 
 export interface ColocacaoResumo { code: string; x: number; y: number; w: number; h: number; rot: boolean }
 export interface GrupoResumo {
@@ -25,8 +25,9 @@ export interface Resumo {
   areaPecas: number; frontArea: number; temSobra: boolean;
 }
 
-export function calcularResumo(p: Projeto): Resumo {
-  const R = consolidar(p);
+/** `catalogo`: catálogo efetivo (empresa + base). Sem ele, só o base — o que fazia itens próprios ficarem sem preço (F2.4). */
+export function calcularResumo(p: Projeto, catalogo?: readonly ItemCatalogo[]): Resumo {
+  const R = consolidar(p, catalogo ? { catalogo } : {});
   const S = R.config;
   const SW = S.sheetL - 2 * S.trim, SH = S.sheetW - 2 * S.trim;
   return {
@@ -65,8 +66,8 @@ export function criarAgendador<E, S>(calcular: (e: E) => Promise<S>, entregar: (
 
 /** Calculadora real do navegador: o core roda num Web Worker (Comlink). Coberta pelo E2E. */
 /* v8 ignore next 6 */
-export async function criarCalculadoraWorker(): Promise<(p: Projeto) => Promise<Resumo>> {
+export async function criarCalculadoraWorker(): Promise<(p: Projeto, catalogo?: readonly ItemCatalogo[]) => Promise<Resumo>> {
   const worker = new Worker(new URL("./calculo.worker.ts", import.meta.url), { type: "module" });
-  const api = wrap<{ calcularResumo: (p: Projeto) => Resumo }>(worker);
-  return (p) => api.calcularResumo(p);
+  const api = wrap<{ calcularResumo: (p: Projeto, catalogo?: readonly ItemCatalogo[]) => Resumo }>(worker);
+  return (p, catalogo) => api.calcularResumo(p, catalogo);
 }

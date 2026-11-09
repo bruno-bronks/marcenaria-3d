@@ -4,6 +4,8 @@
   import BarraTopo from "./ui/BarraTopo.svelte";
   import type { Conta } from "./lib/conta.svelte";
   import type { Sincronizador } from "./lib/sincronizador.svelte";
+  import type { CatalogoNuvem } from "./lib/catalogo-nuvem";
+  import type { EstadoSessao } from "./lib/sessao";
   import Documentos from "./ui/Documentos.svelte";
   import Inspetor from "./ui/Inspetor.svelte";
   import Palco from "./ui/Palco.svelte";
@@ -11,8 +13,8 @@
   import PainelCatalogo from "./ui/PainelCatalogo.svelte";
   import PainelModulos from "./ui/PainelModulos.svelte";
 
-  let { editor, conta, sync, temaInicial, aoTrocarTema }: {
-    editor: Editor; conta: Conta; sync: Sincronizador; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
+  let { editor, conta, sync, catalogoNuvem, temaInicial, aoTrocarTema }: {
+    editor: Editor; conta: Conta; sync: Sincronizador; catalogoNuvem?: CatalogoNuvem; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
   } = $props();
   let tema = $state(untrack(() => temaInicial));   // só o valor inicial: depois o tema é do App
   let aba = $state<"mod" | "cat" | "amb">("mod");
@@ -23,6 +25,17 @@
   function trocarTema() { tema = tema === "dark" ? "light" : "dark"; aoTrocarTema(tema); }
   $effect(() => { document.documentElement.dataset.theme = tema; });
   $effect(() => { if (editor.ultimoErro) avisar(editor.ultimoErro); });
+  // Catálogo da empresa (F2.4): cópia local primeiro (preços certos na hora), depois a nuvem.
+  async function carregarCatalogo(e: EstadoSessao | null) {
+    if (!catalogoNuvem) return;
+    if (e === null) { const c = await catalogoNuvem.ultimaCopia(); if (c) editor.definirCatalogoEmpresa(c); return; }   // offline
+    if (!e.autenticado || !e.organizacao) { editor.definirCatalogoEmpresa([]); return; }                             // demonstração
+    const cache = await catalogoNuvem.emCache(e.organizacao);
+    if (cache) editor.definirCatalogoEmpresa(cache);
+    const r = await catalogoNuvem.carregar(e.organizacao);
+    if (Array.isArray(r)) editor.definirCatalogoEmpresa(r);
+  }
+  $effect(() => { const e = conta.estado; if (e !== "carregando") untrack(() => void carregarCatalogo(e)); });
   // Sincroniza ao entrar/sair e ao trocar de projeto
   $effect(() => { void conta.autenticado; void editor.projeto.id; untrack(() => sync.agendar(0)); });
   $effect(() => {
@@ -52,7 +65,7 @@
       {/each}
     </div>
     <div role="tabpanel" id="ppane-{aba}" aria-labelledby="ptab-{aba}">
-      {#if aba === "mod"}<PainelModulos {editor} />{:else if aba === "cat"}<PainelCatalogo {editor} />{:else}<PainelAmbiente {editor} />{/if}
+      {#if aba === "mod"}<PainelModulos {editor} />{:else if aba === "cat"}<PainelCatalogo {editor} {conta} nuvem={catalogoNuvem} {avisar} />{:else}<PainelAmbiente {editor} />{/if}
     </div>
   </aside>
   <Palco {editor} {tema} />

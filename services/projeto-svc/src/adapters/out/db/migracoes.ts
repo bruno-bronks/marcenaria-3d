@@ -69,4 +69,45 @@ REVOKE UPDATE, DELETE ON projeto_revisao FROM esquadro_app;
 REVOKE UPDATE, DELETE ON op_log_recebido FROM esquadro_app;
 `,
   },
+  {
+    versao: 2,
+    nome: "catálogo da empresa (esquema próprio, RLS, histórico de preços append-only)",
+    sql: `
+-- Módulo de catálogo (F2.4, monolito modular): esquema próprio, extraível para um catalogo-svc depois.
+CREATE SCHEMA catalogo;
+GRANT USAGE ON SCHEMA catalogo TO esquadro_app;
+
+-- Valores em centavos inteiros, como no contrato (SPEC-003 R11). Itens do base que a empresa não alterou NÃO ficam aqui.
+CREATE TABLE catalogo.item (
+  tenant_id      uuid        NOT NULL,
+  ref            text        NOT NULL CHECK (ref ~ '^[A-Z0-9][A-Z0-9 ._/-]{0,39}$'),
+  item           jsonb       NOT NULL CHECK (jsonb_typeof(item) = 'object' AND item->>'ref' = ref),
+  atualizado_em  timestamptz NOT NULL DEFAULT now(),
+  atualizado_por text        NOT NULL,
+  PRIMARY KEY (tenant_id, ref)
+);
+
+-- SPEC-004 R9: toda mudança grava uma linha nova (nunca sobrescreve); item NULL = removido.
+CREATE TABLE catalogo.item_historico (
+  tenant_id   uuid        NOT NULL,
+  id          bigint      GENERATED ALWAYS AS IDENTITY,
+  ref         text        NOT NULL,
+  item        jsonb,
+  alterado_em timestamptz NOT NULL DEFAULT now(),
+  autor       text        NOT NULL,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX item_historico_por_ref ON catalogo.item_historico (tenant_id, ref, alterado_em DESC);
+
+ALTER TABLE catalogo.item           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalogo.item           FORCE  ROW LEVEL SECURITY;
+ALTER TABLE catalogo.item_historico ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalogo.item_historico FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON catalogo.item           USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+CREATE POLICY isolamento ON catalogo.item_historico USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON catalogo.item TO esquadro_app;
+GRANT SELECT, INSERT ON catalogo.item_historico TO esquadro_app;   -- histórico: append-only para a aplicação
+`,
+  },
 ];

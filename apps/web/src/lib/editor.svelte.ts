@@ -1,5 +1,5 @@
 // Store do editor (Svelte 5 runes): histórico de comandos + seleção + resultado calculado + persistência.
-import { TIPOS_MODULO, criarModulo, gerarPecas, proximoX, type Ambiente, type Cliente, type ConfigProjeto, type ItemCatalogo, type Projeto, type TipoModulo } from "@esquadro/core";
+import { TIPOS_MODULO, catalogoEfetivo, criarModulo, gerarPecas, proximoX, type Ambiente, type Cliente, type ConfigProjeto, type ItemCatalogo, type Projeto, type TipoModulo } from "@esquadro/core";
 import {
   criarHistorico, desfazer as desfazerH, executar as executarH, exportarArquivo, importarArquivo as importarArquivoP,
   importarDoPrototipo as importarDoPrototipoP, refazer as refazerH, type CamposModulo, type Comando, type Historico, type ProjetoEditor,
@@ -10,7 +10,7 @@ import type { Armazem, ResumoProjeto } from "./persistencia";
 
 export interface DependenciasEditor {
   armazem: Armazem;
-  calcular: (p: Projeto) => Promise<Resumo>;
+  calcular: (p: Projeto, catalogo?: readonly ItemCatalogo[]) => Promise<Resumo>;
   gerarId: () => string;
   agora: () => number;
   atrasoCalculo?: number;
@@ -31,7 +31,13 @@ export function criarEditor(deps: DependenciasEditor) {
   let resultado = $state.raw<Resumo | null>(null);
   let selecao = $state<{ moduloId: string | null; pecaKey: string | null }>({ moduloId: null, pecaKey: null });
   let ultimoErro = $state<string | null>(null);
-  let catalogoProprio = $state.raw<ItemCatalogo[]>([]);
+  let catalogoProprio = $state.raw<ItemCatalogo[]>([]);   // itens antigos, só deste navegador (protótipo/JSON)
+  let catalogoEmpresa = $state.raw<ItemCatalogo[]>([]);   // catálogo da empresa na nuvem (F2.4)
+  // Catálogo efetivo ÚNICO (cálculo, 3D, inspetor, painéis): empresa → itens deste navegador → base.
+  const catalogo = $derived.by(() => {
+    const daEmpresa = new Set(catalogoEmpresa.map((i) => i.ref));
+    return catalogoEfetivo([...catalogoEmpresa, ...catalogoProprio.filter((i) => !daEmpresa.has(i.ref))]);
+  });
 
   // ---------- persistência (fila serializada) ----------
   let fila: Promise<unknown> = Promise.resolve();
@@ -62,8 +68,8 @@ export function criarEditor(deps: DependenciasEditor) {
   }
 
   // ---------- cálculo ----------
-  const agendador = criarAgendador(deps.calcular, (r: Resumo) => { resultado = r; }, deps.atrasoCalculo ?? 120);
-  const recalcular = () => agendador.pedir($state.snapshot(historico.projeto) as Projeto);
+  const agendador = criarAgendador((e: { p: Projeto; c: ItemCatalogo[] }) => deps.calcular(e.p, e.c), (r: Resumo) => { resultado = r; }, deps.atrasoCalculo ?? 120);
+  const recalcular = () => agendador.pedir({ p: $state.snapshot(historico.projeto) as Projeto, c: $state.snapshot(catalogo) as ItemCatalogo[] });
 
   function trocarHistorico(h: Historico, persistir = true) {
     historico = h;
@@ -102,6 +108,12 @@ export function criarEditor(deps: DependenciasEditor) {
     get selecao() { return selecao; },
     get ultimoErro() { return ultimoErro; },
     get catalogoProprio() { return catalogoProprio; },
+    get catalogoEmpresa() { return catalogoEmpresa; },
+    get catalogo() { return catalogo; },
+    /** Catálogo da empresa chegou/mudou (nuvem): recalcula o orçamento com os preços da empresa. */
+    definirCatalogoEmpresa(itens: readonly ItemCatalogo[]) { catalogoEmpresa = [...itens]; recalcular(); },
+    /** Depois de enviar os itens deste navegador para a nuvem, eles deixam de ser locais. */
+    async limparCatalogoProprio() { catalogoProprio = []; await armazem.gravarPreferencia(PREF_CATALOGO, []); recalcular(); },
     get podeDesfazer() { return historico.podeDesfazer; },
     get podeRefazer() { return historico.podeRefazer; },
 

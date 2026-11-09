@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { CATALOGO_BASE, TIPOS_MODULO, buscarItem, type TipoModulo } from "@esquadro/core";
+  import { TIPOS_MODULO, buscarItem, type TipoModulo } from "@esquadro/core";
   import type { Editor } from "../lib/editor.svelte";
   import { ICONES_MODULO } from "../lib/icones";
   import { medidas } from "../lib/formato";
 
   let { editor }: { editor: Editor } = $props();
   const tipos = Object.keys(TIPOS_MODULO) as TipoModulo[];
-  const catalogo = $derived([...CATALOGO_BASE, ...editor.catalogoProprio]);
+  const catalogo = $derived(editor.catalogo);
 </script>
 
 <div class="sec">

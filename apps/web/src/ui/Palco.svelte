@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { CATALOGO_BASE } from "@esquadro/core";
   import type { Editor } from "../lib/editor.svelte";
   import type { Cena, Vista } from "../viewer/cena";
 
@@ -25,7 +24,7 @@
     return () => { destruida = true; cena?.destruir(); };
   });
 
-  $effect(() => { cena?.atualizar(editor.projeto, [...editor.catalogoProprio, ...CATALOGO_BASE]); });
+  $effect(() => { cena?.atualizar(editor.projeto, editor.catalogo); });
   $effect(() => { cena?.selecionar(editor.selecao.moduloId); });
   $effect(() => { cena?.definirAbertura(aberto); });
   $effect(() => { cena?.definirCotas(cotas); });

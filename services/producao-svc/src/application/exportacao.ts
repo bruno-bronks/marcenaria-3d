@@ -1,5 +1,5 @@
 // Caso de uso: gerar um arquivo a partir do projeto salvo no servidor (SPEC-005 R1 — fonte única).
-import { CATALOGO_BASE, buscarItem, consolidar, type ProjetoNormalizado } from "@esquadro/core";
+import { buscarItem, catalogoEfetivo, consolidar, itemDeCentavos, type ItemCatalogoCentavos, type ProjetoNormalizado } from "@esquadro/core";
 import { podeExportarComercial, podeExportarProducao, type Identidade } from "@esquadro/identidade";
 import { nomeArquivo, type Arquivo, type Contexto } from "../exportadores/comum";
 import { exportarCsv } from "../exportadores/csv";
@@ -10,6 +10,8 @@ import { exportarProposta, exportarWhatsapp } from "../exportadores/comercial";
 /** Porta de saída: lê o projeto no projeto-svc com a credencial do usuário (o RLS de lá isola as empresas). */
 export interface FonteProjetos {
   obter(id: string, authorization: string): Promise<{ rev: number; projeto: ProjetoNormalizado } | null>;
+  /** Itens do catálogo da EMPRESA (centavos, como no contrato); o base vem do @esquadro/core. */
+  catalogo(authorization: string): Promise<ItemCatalogoCentavos[]>;
 }
 
 export const TIPOS = ["csv", "dxf", "etiquetas", "proposta", "whatsapp"] as const;
@@ -37,14 +39,15 @@ export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: str
     if (!atual) return { ok: false, erro: "nao-encontrado" };
     if (atual.rev !== p.rev) return { ok: false, erro: "revisao-diferente", revAtual: atual.rev };
 
-    // Catálogo base até a F2.4 (ADR-0017): itens próprios aparecem pela referência.
-    const resultado = consolidar(atual.projeto, { catalogo: CATALOGO_BASE });
+    // Catálogo efetivo da empresa (F2.4): itens próprios corrigem os do base com a mesma referência.
+    const catalogo = catalogoEfetivo((await deps.fonte.catalogo(p.authorization)).map(itemDeCentavos));
+    const resultado = consolidar(atual.projeto, { catalogo });
     if (EXIGEM_PLANO.includes(p.tipo) && resultado.temSobra) {
       const pecas = resultado.cut.flatMap((g) => g.resultado.over.map((o) => o.part.code));
       return { ok: false, erro: "plano-com-sobra", pecas };
     }
 
-    const ctx: Contexto = { projeto: atual.projeto, rev: atual.rev, resultado, appUrl: deps.appUrl, item: (ref) => buscarItem(CATALOGO_BASE, ref) ?? null };
+    const ctx: Contexto = { projeto: atual.projeto, rev: atual.rev, resultado, appUrl: deps.appUrl, item: (ref) => buscarItem(catalogo, ref) };
     const arquivo = ((): Arquivo => {
       switch (p.tipo) {
         case "csv": return exportarCsv(ctx, { agrupar: p.agrupar });

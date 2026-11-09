@@ -141,3 +141,17 @@ Decisões: [ADR-0017](../04-arquitetura/adr/ADR-0017-producao-svc-exportacoes-si
 | Editor: aba "Arquivos e etiquetas" — sincroniza antes, gera da revisão da nuvem, refaz em 409, explica sobra | ✅ 103 testes de unidade/componente, E2E 7/7 |
 | Contrato 1.3.0: `GET /v1/exportacoes/{tipo}` | ✅ Redocly sem erros |
 | Fora deste incremento (F2.5b) | DXF por peça (RF-056), CorteCloud/LeoPlan, croqui e book técnico, imagem do 3D na proposta |
+
+## 8. F2.4 — Catálogo da empresa
+
+Decisões em [SPEC-004 v1.1 §7](../02-spec-driven/specs/SPEC-004-catalogo-e-conectores.md): módulo no projeto-svc, catálogo efetivo por sobreposição, centavos na API. Conectores de fornecedor ficam para quando houver uma API real.
+
+| Tarefa | Estado |
+|---|---|
+| Core: normalização, leitura de planilha, importação com relatório, catálogo efetivo, conversão de centavos | ✅ 44 testes (propriedade incluída), core 99,7 % linhas / 96 % ramos |
+| projeto-svc: esquema `catalogo` com RLS, histórico append-only, `GET/DELETE /v1/catalogo/itens`, `POST /v1/catalogo/importacoes` (prévia/confirmação) | ✅ 10 testes com Postgres real |
+| producao-svc: arquivos com o catálogo da empresa (fim da limitação do ADR-0017) | ✅ teste: item da empresa muda o material no CSV e o total da proposta |
+| Editor: catálogo efetivo único (cálculo, 3D, inspetor, painéis), carregamento com ETag e cópia offline, importação com prévia, envio dos itens antigos do navegador | ✅ 9 testes novos; 113 no total |
+| Contrato 1.4.0 | ✅ Redocly sem erros |
+| Achado | **Defeito da F2.1:** o orçamento do editor sempre calculava com o catálogo base; item próprio aparecia no 3D, mas o preço era ignorado → corrigido; Palco e Inspetor também montavam o catálogo em ordens diferentes |
+| Achado | O teste de propriedade achou preço `0,001` gravado como R$ 0,00; o teste de linhas achou o número da linha deslocado por linha vazia; o teste com banco real achou "mudança" falsa a cada reimportação (o `jsonb` reordena as chaves) → todos corrigidos |

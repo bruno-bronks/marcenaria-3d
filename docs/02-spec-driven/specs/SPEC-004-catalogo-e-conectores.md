@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.0) |
+| Status | Aprovado (v1.1) — catálogo da empresa entregue na F2.4; conectores (R4–R8, R10) para quando houver API de fornecedor |
 | Requisitos | RF-040…RF-045, RNF-014, RNF-021 |
 | Contexto | Catálogo |
 | Serviço | `catalogo-svc` |
@@ -65,5 +65,19 @@ interface Conector {
 ## 6. Observabilidade
 Span por conector `fornecedor.chamar` (`fornecedor.nome`, `http.response.status_code`, `circuit.state`); métricas `conector_latencia_ms`, `conector_erros_total`, `catalogo_busca_fonte_total{fonte}`.
 
+## 7. Decisões da v1.1 (F2.4, 2026-11-09)
+- **Onde:** módulo `catalogo` dentro do `projeto-svc` (monolito modular), com esquema próprio no banco e código em `src/modulos/catalogo/`, extraível para um `catalogo-svc`. Decisão do produto: evita um pod a mais na VPS compartilhada (ADR-0013).
+- **R1 por sobreposição:** o catálogo base não é copiado para cada empresa. O efetivo é **empresa → itens antigos deste navegador → base** (`catalogoEfetivo`); a empresa corrige o preço de referência gravando um item com a mesma `ref`.
+- **Unidades:** API e banco em **centavos inteiros** (contrato); o core calcula em reais; a conversão fica na fronteira (`itemParaCentavos`/`itemDeCentavos`).
+- **R2 endurecida:**
+  - preço precisa ser maior que zero **depois** do arredondamento aos centavos;
+  - números em formato brasileiro (`1.234,56`) — o protótipo lia 1,234;
+  - item sem `ref` ganha uma ref **estável** derivada de fabricante + nome + espessura, e reimportar atualiza em vez de duplicar;
+  - cor `#RGB` expandida (o próprio base tinha `#333`).
+- **R3:** prévia (`confirmar=false`) e aplicação (`confirmar=true`) usam a mesma função; a linha informada é a do Excel, mesmo com linhas vazias ou quebras dentro de aspas; 5 000 linhas / 2 MB no máximo.
+- **R9:** histórico append-only no banco, com a aplicação sem permissão de UPDATE/DELETE. O evento via outbox fica para quando houver NATS.
+- **Exemplos** T-SPEC-004-01/02 em reais no core (`precos = { 15: 300 }`, `fita = 2,2`) e em centavos na API.
+
 ## Histórico
 - v1.0 (2026-11-08) — Especificação inicial; conectores saem do navegador (RSK-01).
+- v1.1 (2026-11-09) — Catálogo da empresa (§7).

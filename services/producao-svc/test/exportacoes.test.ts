@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import jsQR from "jsqr";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import type { webcrypto } from "node:crypto";
-import { CATALOGO_BASE, buscarItem, consolidar, criarModulo, normalizarProjeto, type ProjetoNormalizado } from "@esquadro/core";
+import { CATALOGO_BASE, buscarItem, consolidar, criarModulo, itemParaCentavos, normalizarProjeto, type ItemCatalogoCentavos, type ProjetoNormalizado } from "@esquadro/core";
 import { autenticadorOidc } from "@esquadro/identidade";
 import type { FastifyInstance } from "fastify";
 import { criarApp } from "../src/app";
@@ -29,7 +29,8 @@ function projetoDemo(extra: Partial<ProjetoNormalizado> = {}): ProjetoNormalizad
 }
 
 const projetos = new Map<string, { rev: number; projeto: ProjetoNormalizado }>();
-const fonte: FonteProjetos = { obter: async (pid) => projetos.get(pid) ?? null };
+let catalogoDaEmpresa: ItemCatalogoCentavos[] = [];
+const fonte: FonteProjetos = { obter: async (pid) => projetos.get(pid) ?? null, catalogo: async () => catalogoDaEmpresa };
 
 let app: FastifyInstance;
 let assinar: (papeis: string[]) => Promise<string>;
@@ -211,6 +212,23 @@ describe("papéis (SPEC-005 R4a) e revisão (R3a)", () => {
     expect((await app.inject({ method: "GET", url: "/v1/exportacoes/csv?projetoId=cozinha-1&rev=42" })).statusCode).toBe(401);
     expect((await baixar("pdf")).statusCode).toBe(422);
     expect((await app.inject({ method: "GET", url: "/v1/exportacoes/csv?rev=1", headers: { authorization: await assinar(["dono"]) } })).statusCode).toBe(422);
+  });
+});
+
+describe("catálogo da empresa (F2.4)", () => {
+  it("item da empresa com a mesma referência do base muda nome do material no CSV e o total da proposta", async () => {
+    const p = projetos.get("cozinha-1")!.projeto;
+    const ref = p.modules[0]!.mat;
+    const base = buscarItem(CATALOGO_BASE, ref)!;
+    const totalAntes = consolidar(p).total;
+    catalogoDaEmpresa = [itemParaCentavos({ ...base, nome: "MDF da Empresa", precos: Object.fromEntries(Object.keys(base.precos!).map((k) => [k, 9999])) })];
+    try {
+      expect((await baixar("csv")).body).toContain(";MDF da Empresa;");
+      const proposta = (await baixar("proposta", {}, ["dono"])).body;
+      expect(proposta).not.toContain(new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(totalAntes).replace(/ /g, " "));
+    } finally {
+      catalogoDaEmpresa = [];
+    }
   });
 });
 
