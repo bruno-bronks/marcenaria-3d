@@ -1,6 +1,6 @@
 # ADR-0003 — PostgreSQL único com CloudNativePG, schema por serviço e RLS
 
-- Status: Aceito
+- Status: Aceito — **parcialmente substituído pelo [ADR-0014](ADR-0014-postgres-nativo-vps.md)** enquanto valer o ADR-0013
 - Data: 2026-11-08
 - Requisitos: RNF-011, RNF-022, RNF-071
 

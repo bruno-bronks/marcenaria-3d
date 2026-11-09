@@ -66,6 +66,26 @@ Pendências conhecidas: fontes Barlow servidas localmente (hoje caem no fallback
 - Bundle inicial ≤ 350 kB gzip, sem nenhuma CDN em tempo de execução.
 - Funciona **offline** após o primeiro acesso.
 
-## 4. Decisões pendentes (antes da F2.2/F2.3)
-1. **Banco do `projeto-svc`:** o Postgres 16 nativo do host (banco e usuário próprios, custo de memória zero) ou um Postgres no k3s (~150 MB, isolado). Recomendação: **nativo do host** enquanto durar o ADR-0013.
-2. **Provedor de identidade:** o Keycloak (~700 MB) não cabe com folga na VPS compartilhada. Recomendação: **Zitadel** (~150 MB), já registrado como alternativa no ADR-0009.
+## 4. Decisões (tomadas em 2026-11-09)
+1. **Banco do `projeto-svc`:** Postgres 16 **nativo** da VPS, com banco e papéis próprios e RLS → [ADR-0014](../04-arquitetura/adr/ADR-0014-postgres-nativo-vps.md).
+2. **Provedor de identidade:** **Zitadel**, no mesmo Postgres nativo, com o padrão BFF mantido → [ADR-0015](../04-arquitetura/adr/ADR-0015-zitadel.md).
+
+## 5. F2.2 — Projetos no servidor
+
+### Pré-requisito de plataforma
+`infra/k3s-compartilhado/preparar-postgres.sh` (executado pelo dono da VPS): banco `esquadro`, papéis `esquadro_dono`/`esquadro_app`, uma linha no `pg_hba`, `listen_addresses = '*'` (5432 segue fechada pelo UFW), **um reinício do Postgres**, Secret `esquadro/postgres-projeto` e `pg_dump` diário.
+
+### Tarefas (teste antes de cada uma)
+
+| # | Tarefa | Teste |
+|---|---|---|
+| 1 | Migrações versionadas (`projeto`, `projeto_revisao` *append-only*, `op_log_recebido`, `outbox`) com RLS `FORCE` e políticas por `tenant_id` | Testcontainers (Postgres 16.15): RLS isola dois tenants (T-SPEC-007-02); o usuário da aplicação não tem `BYPASSRLS` |
+| 2 | Repositório com `SET LOCAL app.tenant_id` por transação | sem `app.tenant_id` a consulta falha, nunca retorna tudo |
+| 3 | API do OpenAPI: `listarProjetos`, `criarProjeto`, `obterProjeto`, `salvarProjeto` (`If-Match` → 409 `PROJETO_CONFLITO`), `listarRevisoes` | Schemathesis contra o contrato + testes de rota; 404 uniforme entre tenants (Z22) |
+| 4 | Sincronização do op-log: `POST /v1/projetos/{id}/operacoes` (lote idempotente por `dispositivoId`+`seq`) | reenviar o mesmo lote não duplica; o replay no servidor = estado do navegador (mesmo `@esquadro/editor-estado`) |
+| 5 | Front: fila de envio com retentativa; indicador "salvo no servidor / só neste navegador" | E2E com a rede desligada e religada |
+| 6 | Tenant provisório até a F2.3: um tenant fixo configurado no servidor (sem login, só o dono) | a configuração de produção exige a variável; teste de que a API recusa sem ela |
+| 7 | Chart: `saidaPara` `10.42.0.1/32:5432`, Secret do banco, *Job* de migração (`PreSync` do Argo CD) | kubeconform + smoke após o deploy |
+
+### Gate de saída da F2.2
+Projeto criado num navegador abre em outro; conflito de revisão tratado; RLS comprovada no CI; nenhuma credencial fora do Secret; demais projetos da VPS intactos depois do reinício do Postgres.

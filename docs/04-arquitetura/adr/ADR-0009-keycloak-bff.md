@@ -1,6 +1,6 @@
 # ADR-0009 — Keycloak + padrão BFF
 
-- Status: Aceito
+- Status: Aceito — **a escolha do Keycloak foi substituída pelo [ADR-0015](ADR-0015-zitadel.md) (Zitadel)**; o padrão BFF continua valendo
 - Data: 2026-11-08
 - Requisitos: RF-070, RF-071, RF-063, RNF-020, RNF-021
 
