@@ -1,0 +1,72 @@
+// Cálculo de engenharia/orçamento fora da thread da UI (RNF-002/003). O resumo é serializável
+// (sem referências circulares) para atravessar o postMessage do Web Worker.
+import { consolidar, type ConfigProjeto, type PecaConsolidada, type Projeto } from "@esquadro/core";
+
+export interface ColocacaoResumo { code: string; x: number; y: number; w: number; h: number; rot: boolean }
+export interface GrupoResumo {
+  mat: string; nome: string; cor: string; t: number; madeira: boolean;
+  SW: number; SH: number; trim: number;
+  chapas: { aproveitamento: number; colocacoes: ColocacaoResumo[] }[];
+  sobra: string[];
+}
+export interface LinhaChapaResumo { ref: string; nome: string; fab: string; t: number; qty: number; unit: number; cost: number; area: number; fitaM: number; fitaCost: number; sheets: number }
+export interface LinhaFerragemResumo { ref: string; nome: string; fab: string; q: number; unit: number; cost: number }
+
+export interface Resumo {
+  config: ConfigProjeto;
+  pecas: PecaConsolidada[];
+  grupos: GrupoResumo[];
+  linhas: LinhaChapaResumo[];
+  ferragens: LinhaFerragemResumo[];
+  matCost: number; fitaCost: number; hwCost: number; mo: number; custo: number;
+  comMargem: number; total: number; vista: number;
+  perMod: { moduloId: string; value: number }[];
+  areaPecas: number; frontArea: number; temSobra: boolean;
+}
+
+export function calcularResumo(p: Projeto): Resumo {
+  const R = consolidar(p);
+  const S = R.config;
+  const SW = S.sheetL - 2 * S.trim, SH = S.sheetW - 2 * S.trim;
+  return {
+    config: S,
+    pecas: R.parts,
+    grupos: R.cut.map((g) => ({
+      mat: g.mat, nome: g.item?.nome ?? g.mat, cor: g.item?.cor ?? "#cccccc", t: g.t, madeira: g.wood, SW, SH, trim: S.trim,
+      chapas: g.resultado.sheets.map((s) => ({
+        aproveitamento: s.area / (SW * SH),
+        colocacoes: s.used.map((u) => ({ code: u.p.part.code, x: u.x, y: u.y, w: u.w, h: u.h, rot: u.rot })),
+      })),
+      sobra: g.resultado.over.map((o) => o.part.code),
+    })),
+    linhas: R.lines.map((l) => ({ ref: l.ref, nome: l.item?.nome ?? l.ref, fab: l.item?.fab ?? "—", t: l.t, qty: l.qty, unit: l.unit, cost: l.cost, area: l.area, fitaM: l.fitaM, fitaCost: l.fitaCost, sheets: l.sheets })),
+    ferragens: R.hwLines.map((h) => ({ ref: h.ref, nome: h.item?.nome ?? h.ref, fab: h.item?.fab ?? "—", q: h.q, unit: h.unit, cost: h.cost })),
+    matCost: R.matCost, fitaCost: R.fitaCost, hwCost: R.hwCost, mo: R.mo, custo: R.custo,
+    comMargem: R.comMargem, total: R.total, vista: R.vista,
+    perMod: R.perMod, areaPecas: R.areaPecas, frontArea: R.frontArea, temSobra: R.temSobra,
+  };
+}
+
+/** Debounce + descarte de resultados obsoletos (só o pedido mais recente é entregue). */
+export function criarAgendador<E, S>(calcular: (e: E) => Promise<S>, entregar: (s: S) => void, atrasoMs: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let versao = 0;
+  return {
+    pedir(entrada: E) {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const minha = ++versao;
+        void calcular(entrada).then((s) => { if (minha === versao) entregar(s); });
+      }, atrasoMs);
+    },
+  };
+}
+
+/** Calculadora real do navegador: o core roda num Web Worker (Comlink). Coberta pelo E2E. */
+/* v8 ignore next 7 */
+export async function criarCalculadoraWorker(): Promise<(p: Projeto) => Promise<Resumo>> {
+  const { wrap } = await import("comlink");
+  const worker = new Worker(new URL("./calculo.worker.ts", import.meta.url), { type: "module" });
+  const api = wrap<{ calcularResumo: (p: Projeto) => Resumo }>(worker);
+  return (p) => api.calcularResumo(p);
+}

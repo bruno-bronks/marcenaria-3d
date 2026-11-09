@@ -1,0 +1,223 @@
+// Store do editor (Svelte 5 runes): histórico de comandos + seleção + resultado calculado + persistência.
+import { TIPOS_MODULO, criarModulo, gerarPecas, proximoX, type Ambiente, type Cliente, type ConfigProjeto, type ItemCatalogo, type Projeto, type TipoModulo } from "@esquadro/core";
+import {
+  criarHistorico, desfazer as desfazerH, executar as executarH, exportarArquivo, importarArquivo as importarArquivoP,
+  importarDoPrototipo as importarDoPrototipoP, refazer as refazerH, type CamposModulo, type Comando, type Historico, type ProjetoEditor,
+} from "@esquadro/editor-estado";
+import { criarAgendador, type Resumo } from "./calculo";
+import { projetoExemplo, projetoVazio } from "./exemplo";
+import type { Armazem, ResumoProjeto } from "./persistencia";
+
+export interface DependenciasEditor {
+  armazem: Armazem;
+  calcular: (p: Projeto) => Promise<Resumo>;
+  gerarId: () => string;
+  agora: () => number;
+  atrasoCalculo?: number;
+  atrasoSalvar?: number;
+}
+
+const PREF_ATUAL = "projetoAtual";
+const PREF_CATALOGO = "catalogoProprio";
+const PREF_IMPORTADOS = "importadosDoPrototipo";
+const COMPACTAR_A_CADA = 50;
+
+export function criarEditor(deps: DependenciasEditor) {
+  const { armazem, gerarId, agora } = deps;
+
+  let historico = $state.raw<Historico>(criarHistorico(projetoVazio(() => "inicial", "Projeto")));
+  let resultado = $state.raw<Resumo | null>(null);
+  let selecao = $state<{ moduloId: string | null; pecaKey: string | null }>({ moduloId: null, pecaKey: null });
+  let ultimoErro = $state<string | null>(null);
+  let catalogoProprio = $state.raw<ItemCatalogo[]>([]);
+
+  // ---------- persistência (fila serializada) ----------
+  let fila: Promise<unknown> = Promise.resolve();
+  let persistidos = 0;              // quantas entradas de historico.log já foram gravadas
+  let desdeCompactacao = 0;
+  let timerSalvar: ReturnType<typeof setTimeout> | undefined;
+  const enfileirar = (f: () => Promise<unknown>) => (fila = fila.then(f, f));
+
+  function agendarSalvar() {
+    clearTimeout(timerSalvar);
+    timerSalvar = setTimeout(() => void salvarAgora(), deps.atrasoSalvar ?? 500);
+  }
+  function salvarAgora() {
+    clearTimeout(timerSalvar);
+    const h = historico;
+    const novas = h.log.slice(persistidos);
+    if (!novas.length) return fila;   // sem mudanças: não regrava nem altera a data de atualização
+    persistidos = h.log.length;
+    const instante = agora();
+    return enfileirar(async () => {
+      await armazem.anexarLog(h.projeto.id, novas);
+      await armazem.salvarSnapshot(h.projeto, instante, h.log.at(-1)?.seq ?? 0);
+      desdeCompactacao += novas.length;
+      if (desdeCompactacao >= COMPACTAR_A_CADA) { desdeCompactacao = 0; await armazem.compactar(h.projeto.id, instante); }
+    });
+  }
+
+  // ---------- cálculo ----------
+  const agendador = criarAgendador(deps.calcular, (r: Resumo) => { resultado = r; }, deps.atrasoCalculo ?? 120);
+  const recalcular = () => agendador.pedir($state.snapshot(historico.projeto) as Projeto);
+
+  function trocarHistorico(h: Historico, persistir = true) {
+    historico = h;
+    recalcular();
+    if (persistir) agendarSalvar();
+  }
+
+  function executar(c: Comando): { ok: boolean } {
+    const r = executarH(historico, c);
+    if (!r.ok) { ultimoErro = r.violacoes[0]?.mensagem ?? "Alteração inválida."; return { ok: false }; }
+    ultimoErro = null;
+    trocarHistorico(r.historico);
+    return { ok: true };
+  }
+
+  async function carregarNoEditor(p: ProjetoEditor) {
+    await enfileirar(() => armazem.compactar(p.id, agora()));  // o log antigo passa a fazer parte do snapshot
+    persistidos = 0; desdeCompactacao = 0;
+    selecao = { moduloId: null, pecaKey: null };
+    ultimoErro = null;
+    trocarHistorico(criarHistorico(p), false);
+    await armazem.gravarPreferencia(PREF_ATUAL, p.id);
+  }
+
+  async function criarEAbrir(p: ProjetoEditor) {
+    await enfileirar(() => armazem.salvarSnapshot(p, agora()));
+    await carregarNoEditor(p);
+  }
+
+  const modulo = (id: string) => historico.projeto.modules.find((m) => m.id === id);
+
+  return {
+    get projeto() { return historico.projeto; },
+    get historico() { return historico; },
+    get resultado() { return resultado; },
+    get selecao() { return selecao; },
+    get ultimoErro() { return ultimoErro; },
+    get catalogoProprio() { return catalogoProprio; },
+    get podeDesfazer() { return historico.podeDesfazer; },
+    get podeRefazer() { return historico.podeRefazer; },
+
+    /** Grava o que estiver pendente e aguarda a fila esvaziar (troca de aba, fechar página, testes). */
+    async aguardarGravacao() { await salvarAgora(); await fila; },
+
+    async iniciar() {
+      catalogoProprio = (await armazem.lerPreferencia<ItemCatalogo[]>(PREF_CATALOGO)) ?? [];
+      const atual = await armazem.lerPreferencia<string>(PREF_ATUAL);
+      const p = (atual && (await armazem.carregar(atual))) || await (async () => {
+        const lista = await armazem.listar();
+        return lista[0] ? armazem.carregar(lista[0].id) : null;
+      })();
+      if (p) await carregarNoEditor(p); else await criarEAbrir(projetoExemplo(gerarId));
+    },
+
+    // ---------- projeto ----------
+    renomear: (nome: string) => executar({ t: "projeto.renomear", nome }),
+    alterarAmbiente: (campos: Partial<Ambiente>) => executar({ t: "ambiente.alterar", campos }),
+    alterarCliente: (campos: Partial<Cliente>) => executar({ t: "cliente.alterar", campos }),
+    alterarConfig: (campos: Partial<ConfigProjeto>) => executar({ t: "config.alterar", campos }),
+
+    // ---------- módulos (regras do addModule do protótipo) ----------
+    adicionarModulo(tipo: TipoModulo) {
+      const p = historico.projeto;
+      const m = criarModulo(tipo, {}, gerarId);
+      m.x = Math.min(proximoX(p.modules, tipo), Math.max(0, p.room.w - m.w));
+      m.nome = `${TIPOS_MODULO[tipo].nome} ${p.modules.filter((o) => o.type === tipo).length + 1}`;
+      const r = executar({ t: "modulo.adicionar", modulo: m });
+      if (r.ok) selecao = { moduloId: m.id, pecaKey: null };
+      return r;
+    },
+    alterarModulo: (id: string, campos: CamposModulo) => executar({ t: "modulo.alterar", id, campos }),
+    removerModulo(id: string) {
+      const r = executar({ t: "modulo.remover", id });
+      if (r.ok && selecao.moduloId === id) selecao = { moduloId: null, pecaKey: null };
+      return r;
+    },
+    selecionar(moduloId: string | null, pecaKey: string | null = null) { selecao = { moduloId, pecaKey }; },
+
+    /** Liga/desliga a fita numa borda (0=C1,1=C2,2=L1,3=L2) de uma peça, via override. */
+    alternarFita(moduloId: string, chave: string, borda: 0 | 1 | 2 | 3) {
+      const m = modulo(moduloId);
+      const peca = m && gerarPecas(m).find((x) => x.key === chave);
+      if (!m || !peca) return { ok: false };
+      const edges = [...peca.edges] as number[];
+      edges[borda] = edges[borda] ? 0 : 1;
+      return executar({ t: "peca.override", moduloId, chave, override: { ...(m.ov[chave] ?? {}), edges } });
+    },
+    trocarMaterialPeca(moduloId: string, chave: string, mat: string | null) {
+      const m = modulo(moduloId);
+      if (!m) return { ok: false };
+      const { mat: _antigo, ...resto } = m.ov[chave] ?? {};
+      const novo = mat ? { ...resto, mat } : resto;
+      return executar({ t: "peca.override", moduloId, chave, override: Object.keys(novo).length ? novo : null });
+    },
+
+    desfazer() { if (historico.podeDesfazer) trocarHistorico(desfazerH(historico)); },
+    refazer() { if (historico.podeRefazer) trocarHistorico(refazerH(historico)); },
+
+    // ---------- arquivo de projetos ----------
+    listarProjetos: (): Promise<ResumoProjeto[]> => enfileirar(async () => {}).then(() => armazem.listar()),
+    novoProjeto(opts: { nome?: string; base?: "vazio" | "exemplo" } = {}) {
+      void salvarAgora();
+      const p = opts.base === "exemplo" ? { ...projetoExemplo(gerarId), name: opts.nome ?? "Cozinha — exemplo" } : projetoVazio(gerarId, opts.nome ?? "Novo projeto");
+      // abertura síncrona no estado; gravação na fila
+      persistidos = 0; desdeCompactacao = 0;
+      selecao = { moduloId: null, pecaKey: null };
+      trocarHistorico(criarHistorico(p), false);
+      void enfileirar(() => armazem.salvarSnapshot(p, agora()));
+      void armazem.gravarPreferencia(PREF_ATUAL, p.id);
+      return p;
+    },
+    async abrir(id: string) {
+      await salvarAgora();
+      const p = await armazem.carregar(id);
+      if (p) await carregarNoEditor(p);
+    },
+    async duplicar() {
+      await salvarAgora();
+      const atual = historico.projeto;
+      await criarEAbrir({ ...structuredClone($state.snapshot(atual) as ProjetoEditor), id: gerarId(), name: `${atual.name} (cópia)` });
+    },
+    async excluir(id: string) {
+      await enfileirar(() => armazem.excluir(id));
+      if (historico.projeto.id === id) {
+        const resto = await armazem.listar();
+        const p = resto[0] ? await armazem.carregar(resto[0].id) : null;
+        if (p) await carregarNoEditor(p); else await criarEAbrir(projetoVazio(gerarId, "Novo projeto"));
+      }
+    },
+
+    // ---------- importação/exportação ----------
+    exportar: () => exportarArquivo($state.snapshot(historico.projeto) as ProjetoEditor, catalogoProprio),
+    async importarArquivo(texto: string) {
+      const r = importarArquivoP(texto, gerarId);
+      if (!r.ok) { ultimoErro = r.erro; return { ok: false as const, erro: r.erro }; }
+      await mesclarCatalogo(r.catalogo);
+      await criarEAbrir(r.projeto);
+      return { ok: true as const, avisos: r.avisos };
+    },
+    async importarDoPrototipo(storage: Record<string, string | null | undefined>) {
+      const r = importarDoPrototipoP(storage, gerarId);
+      const ja = new Set((await armazem.lerPreferencia<string[]>(PREF_IMPORTADOS)) ?? []);
+      const existentes = new Set((await armazem.listar()).map((x) => x.id));
+      const novos = r.projetos.filter((p) => !ja.has(p.id) && !existentes.has(p.id));
+      for (const p of novos) await enfileirar(() => armazem.salvarSnapshot(p, agora()));
+      await armazem.gravarPreferencia(PREF_IMPORTADOS, [...ja, ...r.projetos.map((p) => p.id)]);
+      if (novos.length) await mesclarCatalogo(r.catalogo);
+      return { importados: novos.length, avisos: r.avisos };
+    },
+  };
+
+  async function mesclarCatalogo(itens: readonly ItemCatalogo[]) {
+    if (!itens.length) return;
+    const porRef = new Map(catalogoProprio.map((i) => [i.ref, i]));
+    for (const i of itens) porRef.set(i.ref, i);
+    catalogoProprio = [...porRef.values()];
+    await armazem.gravarPreferencia(PREF_CATALOGO, catalogoProprio);
+  }
+}
+
+export type Editor = ReturnType<typeof criarEditor>;
