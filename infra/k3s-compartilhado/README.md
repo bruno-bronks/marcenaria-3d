@@ -58,3 +58,15 @@ ssh -N -L 6443:127.0.0.1:6443 2.25.140.67 &
 scp 2.25.140.67:/etc/rancher/k3s/k3s.yaml ~/.kube/esquadro.yaml   # server: https://127.0.0.1:6443
 KUBECONFIG=~/.kube/esquadro.yaml kubectl get nodes
 ```
+
+## Passo 5 — identidade (Zitadel, ADR-0015)
+
+1. DNS **A** `auth.bronks.ia.br → 2.25.140.67`; `bash preparar-zitadel.sh` (banco, papel e Secrets) e `bash ativar-auth.sh` (vhost + certificado).
+2. Primeiro login em `https://auth.bronks.ia.br/ui/console` como `bruno@esquadro.auth.bronks.ia.br` (senha inicial em `/root/.esquadro/zitadel.env`), troca de senha e MFA.
+3. Service user `esquadro-automacao` (Access Token Type **Bearer**, papel **Org Owner**) e PAT gravado sem passar pelo chat:
+   ```bash
+   read -rsp "Token: " PAT; echo; printf %s "$PAT" | k3s kubectl -n identidade create secret generic zitadel-automacao --from-file=pat=/dev/stdin; unset PAT
+   ```
+4. `python3 configurar-zitadel-oidc.py` — idempotente: projeto **Esquadro**, papéis `dono`/`projetista`/`producao`/`leitura` (SPEC-007 R5), aplicação OIDC `esquadro-bff` (code + PKCE + client secret, access token JWT) e papel `dono` para o admin. Grava o Secret `esquadro/bff-oidc` (`ZITADEL_ISSUER`, `ZITADEL_PROJECT_ID`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`).
+
+Nos tokens: `tenant_id` = claim `urn:zitadel:iam:user:resourceowner:id` (pedir o escopo `urn:zitadel:iam:user:resourceowner`); papéis = `urn:zitadel:iam:org:project:roles`; `aud` contém o id do projeto.
