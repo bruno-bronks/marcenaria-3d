@@ -1,6 +1,6 @@
 // Adaptador HTTP para o projeto-svc (contrato 1.3.0, obterProjeto), repassando o access token do usuário.
 import type { ItemCatalogoCentavos, ProjetoNormalizado } from "@esquadro/core";
-import type { FonteProjetos } from "../../application/exportacao";
+import { OrcamentoAdulterado, type FonteProjetos, type OrcamentoEmitido } from "../../application/exportacao";
 
 export class FonteIndisponivel extends Error {}
 
@@ -31,6 +31,22 @@ export function criarFonteProjetoSvc(base: string, f: typeof fetch = fetch): Fon
       // Sem catálogo não dá para gerar arquivo fiel: falha em vez de calcular com preços errados.
       if (!r.ok) throw new FonteIndisponivel(`catálogo respondeu ${r.status}`);
       return ((await r.json()) as { itens: ItemCatalogoCentavos[] }).itens;
+    },
+    async orcamento(id, authorization) {
+      let r: Response;
+      try {
+        r = await f(`${base}/v1/orcamentos/${encodeURIComponent(id)}`, { headers: { authorization, accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+      } catch (e) {
+        throw new FonteIndisponivel(`projeto-svc inacessível: ${e instanceof Error ? e.message : e}`);
+      }
+      if (r.status === 404) return null;
+      if (!r.ok) {
+        // O projeto-svc confere o hash ao ler e responde ORC_INTEGRIDADE quando a foto foi alterada no banco.
+        const corpo = (await r.json().catch(() => null)) as { codigo?: string } | null;
+        if (corpo?.codigo === "ORC_INTEGRIDADE") throw new OrcamentoAdulterado(`orçamento ${id} não passou na verificação de integridade`);
+        throw new FonteIndisponivel(`orçamento respondeu ${r.status}`);
+      }
+      return (await r.json()) as OrcamentoEmitido;
     },
   };
 }

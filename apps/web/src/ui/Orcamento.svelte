@@ -3,8 +3,11 @@
   import type { Editor } from "../lib/editor.svelte";
   import { brl, medidas } from "../lib/formato";
   import CampoNumero from "./CampoNumero.svelte";
+  import VersoesOrcamento from "./VersoesOrcamento.svelte";
+  import type { Conta } from "../lib/conta.svelte";
+  import type { Sincronizador } from "../lib/sincronizador.svelte";
 
-  let { editor }: { editor: Editor } = $props();
+  let { editor, conta, sync, avisar }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void } = $props();
   const R = $derived(editor.resultado);
   const S = $derived(editor.projeto.settings);
   const nomeModulo = (id: string) => editor.projeto.modules.find((m) => m.id === id);
@@ -54,6 +57,7 @@
       {#if R.temSobra}<p class="note" role="alert">Há peças maiores que a chapa (veja o Plano de corte). O orçamento não pode ser emitido assim.</p>{/if}
     </div>
   </div>
+  {#if conta && sync}<VersoesOrcamento projetoId={editor.projeto.id} {conta} {sync} {avisar} bloqueado={R.temSobra} />{/if}
 {/if}
 
 <style>

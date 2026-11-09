@@ -5,7 +5,7 @@ import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import type { webcrypto } from "node:crypto";
 import pgLib from "pg";
 import { CATALOGO_BASE, buscarItem, criarModulo, normalizarProjeto, verificarOrcamento, type ItemCatalogo } from "@esquadro/core";
-import { autenticadorOidc } from "@esquadro/identidade";
+import { autenticadorOidc, tenantDaOrganizacao } from "@esquadro/identidade";
 import { criarApp } from "../src/app";
 import { lerConfig } from "../src/config";
 import { migrar } from "../src/adapters/out/db/migrador";
@@ -100,6 +100,14 @@ describe("emissão (R13)", () => {
     expect(r.json()).toMatchObject({ codigo: "ORC_ITEM_SEM_PRECO", refs: ["NAO-EXISTE"] });
   });
 
+  it("peça maior que a chapa: 422 ORC_PLANO_COM_SOBRA (o editor já avisa que não pode emitir)", async () => {
+    const p = await criarProjeto(ORG_A, (x) => { x.settings = { ...x.settings, sheetL: 600, sheetW: 400 }; });
+    const r = await emitir(p.id, p.rev);
+    expect(r.statusCode).toBe(422);
+    expect(r.json()).toMatchObject({ codigo: "ORC_PLANO_COM_SOBRA" });
+    expect(r.json().pecas.length).toBeGreaterThan(0);
+  });
+
   it("usa o catálogo da EMPRESA: o preço próprio da chapa muda o total", async () => {
     const org = "398856000000000299";
     const p = await criarProjeto(org);
@@ -151,10 +159,14 @@ describe("imutabilidade garantida pelo banco", () => {
     try {
       for (const sql of ["UPDATE comercial.orcamento SET total_centavos = 1 WHERE id = $1", "DELETE FROM comercial.orcamento WHERE id = $1",
         "UPDATE comercial.orcamento_evento SET tipo = 'aprovado' WHERE orcamento_id = $1", "DELETE FROM comercial.orcamento_evento WHERE orcamento_id = $1"]) {
+        // Com a empresa certa definida: a recusa tem de vir da FALTA DE PERMISSÃO, não do RLS.
         await c.query("BEGIN");
-        await c.query("SELECT set_config('app.tenant_id', (SELECT tenant_id::text FROM comercial.orcamento LIMIT 0), true)").catch(() => {});
-        await expect(c.query(sql, [o.id])).rejects.toThrow(/permission denied/);
-        await c.query("ROLLBACK");
+        try {
+          await c.query("SELECT set_config('app.tenant_id', $1, true)", [tenantDaOrganizacao(ORG_A)]);
+          await expect(c.query(sql, [o.id])).rejects.toThrow(/permission denied/);
+        } finally {
+          await c.query("ROLLBACK");   // nunca devolver ao pool uma conexão com transação abortada
+        }
       }
     } finally { c.release(); }
   });

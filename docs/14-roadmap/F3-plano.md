@@ -44,3 +44,14 @@
 | 4 | producao-svc: proposta e WhatsApp a partir da **versão emitida** (`?orcamentoId=`), com o hash conferido | proposta de v1 continua igual depois de mudar preços e projeto |
 | 5 | Editor: aba Orçamento → **Emitir orçamento** (sincroniza antes), lista de versões com total, data, validade e status, e **Abrir proposta** por versão | componentes + E2E |
 | 6 | Contrato 1.5.0 e SPEC-003 v1.2 | Redocly/AsyncAPI sem erros |
+
+### Andamento da F3.1 (2026-11-09)
+| Tarefa | Estado |
+|---|---|
+| 1 Core `congelarOrcamento` / `verificarOrcamento` | ✅ 11 testes nos 21 projetos de referência; hash + recálculo |
+| 2–3 projeto-svc: migração 3, emissão, listagem, leitura | ✅ testes com Postgres no CI: v1…v5 simultâneas sem buraco, 409, 422, imutabilidade pelo banco, adulteração → 500 |
+| 4 producao-svc: proposta e WhatsApp da versão emitida | ✅ 8 testes (executor-complexo/Opus): proposta da v1 idêntica (SHA-256) depois de mudar catálogo e projeto |
+| 5 Editor: "Orçamentos emitidos" (emitir, versões, proposta, WhatsApp) | ✅ 11 testes de componente/lógica; E2E 10/10 |
+| 6 Contrato 1.5.0, SPEC-003 v1.2 | ✅ |
+| Achado | O editor dizia "o orçamento não pode ser emitido" com peça maior que a chapa, mas nada impedia → `422 ORC_PLANO_COM_SOBRA` no core + botão desabilitado |
+| Achado | Teste de imutabilidade abortava a transação pelo RLS (sem `app.tenant_id`) antes de testar a permissão, e devolvia ao pool uma conexão com transação abortada → teste corrigido com `ROLLBACK` garantido |

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.0) |
+| Status | Aprovado (v1.2) |
 | Requisitos | RF-030…RF-034, RNF-013 |
 | Contexto | Comercial (usa resultados de Engenharia e preços de Catálogo) |
 | Serviço | `@esquadro/core` (cálculo), `comercial-svc` (emissão, snapshot, versões) |
@@ -64,6 +64,14 @@ interface Orcamento {
 ## 6. Observabilidade
 Span `orcamento.calcular`; métricas de negócio `orcamento_emitido_total`, `orcamento_aprovado_total`, `orcamento_valor_centavos` (histograma, por plano), taxa de conversão derivada no Grafana.
 
+## 7. Emissão (v1.2, F3.1 — 2026-11-09)
+- **Sem rascunho persistido:** o rascunho é o projeto. `POST /v1/orcamentos { projetoId, rev }` emite a próxima versão já congelada (contrato 1.5.0).
+- **Foto (R13):** projeto na revisão, **só os itens usados** (centavos), configuração, instantes da emissão e da validade, e resultado em centavos. `hash = sha256(jsonCanonico(foto))` é conferido a cada leitura. `verificarOrcamento` também recalcula os centavos e é usado nos testes e pelo producao-svc.
+- **Imutável no banco:** a aplicação só tem SELECT/INSERT nas tabelas de orçamento e eventos.
+- **Status:** é o último evento (emitido, enviado, aprovado, ajuste_pedido, cancelado). Sem decisão do cliente, é calculado na leitura: `substituido` (há versão mais nova) ou `expirado` (R14). Não há job.
+- **R5 refinada:** item inexistente ou chapa sem preço bloqueiam (`422 ORC_ITEM_SEM_PRECO`, com `refs`); ferragem com preço 0 cadastrado (cava usinada) é válida.
+
 ## Histórico
 - v1.1 (2026-11-08) — Fase F0: R1 corrigida (preço escalado pela espessura). Cálculo em reais idêntico ao protótipo; centavos (half-even) e rateio exato em BigInt na borda (`ResultadoProjeto.centavos`). A migração para `decimal.js` fica para quando o orçamento sair do `computeAll` herdado, com novo golden aprovado.
 - v1.0 (2026-11-08) — Especificação inicial; dinheiro migra de `number` (reais) para centavos inteiros.
+- v1.2 (2026-11-09) — Emissão sem rascunho, foto com hash, status por eventos (§7).

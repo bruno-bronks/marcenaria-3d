@@ -3,7 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import { CORE_VERSION } from "@esquadro/core";
 import { TokenInvalido, type Autenticador, type Identidade } from "@esquadro/identidade";
 import type { Config } from "./config";
-import { TIPOS, type Resultado, type TipoExportacao, type criarServicoExportacao } from "./application/exportacao";
+import { COMERCIAIS, TIPOS, type Origem, type Resultado, type TipoExportacao, type criarServicoExportacao } from "./application/exportacao";
 
 export const NOME_SERVICO = "producao-svc";
 
@@ -37,16 +37,18 @@ export function criarApp({ config, autenticar, gerar }: Dependencias): FastifyIn
   app.get("/readyz", async () => ({ status: "pronto" }));
   app.get("/v1/exportacoes/info", async () => ({ servico: NOME_SERVICO, versao: config.versao, coreVersion: CORE_VERSION }));
 
-  app.get<{ Params: { tipo: TipoExportacao }; Querystring: { projetoId: string; rev: number; agrupar?: boolean; formato?: "a4" | "termica" } }>(
+  app.get<{ Params: { tipo: TipoExportacao }; Querystring: { projetoId?: string; rev?: number; orcamentoId?: string; agrupar?: boolean; formato?: "a4" | "termica" } }>(
     "/v1/exportacoes/:tipo",
     {
       schema: {
         params: { type: "object", required: ["tipo"], properties: { tipo: { type: "string", enum: [...TIPOS] } } },
         querystring: {
-          type: "object", required: ["projetoId", "rev"], additionalProperties: false,
+          type: "object", additionalProperties: false,
           properties: {
             projetoId: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,64}$" },
             rev: { type: "integer", minimum: 1 },
+            // Versão de orçamento emitida (F3.1): alternativa a projetoId+rev, só para proposta e WhatsApp.
+            orcamentoId: { type: "string", pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" },
             agrupar: { type: "boolean", default: false },
             formato: { type: "string", enum: ["a4", "termica"], default: "a4" },
           },
@@ -54,6 +56,20 @@ export function criarApp({ config, autenticar, gerar }: Dependencias): FastifyIn
       },
     },
     async (req, reply) => {
+      // Exatamente uma origem: projetoId+rev (projeto vivo) OU orcamentoId (versão emitida, só tipos comerciais).
+      const { tipo } = req.params;
+      const { projetoId, rev, orcamentoId, agrupar, formato } = req.query;
+      const porProjeto = projetoId !== undefined || rev !== undefined;
+      let origem: Origem;
+      if (orcamentoId !== undefined && !porProjeto) {
+        if (!COMERCIAIS.includes(tipo)) return problema(reply, 422, "REQUISICAO_INVALIDA", "Requisição inválida", { detail: `orcamentoId só vale para ${COMERCIAIS.join(" e ")}` });
+        origem = { orcamentoId };
+      } else if (orcamentoId === undefined && projetoId !== undefined && rev !== undefined) {
+        origem = { projetoId, rev };
+      } else {
+        return problema(reply, 422, "REQUISICAO_INVALIDA", "Requisição inválida", { detail: "Informe projetoId e rev, ou orcamentoId (não os dois)" });
+      }
+
       let identidade: Identidade | null;
       try { identidade = await autenticar(req.headers.authorization); }
       catch (e) { if (!(e instanceof TokenInvalido)) throw e; identidade = null; }
@@ -62,21 +78,24 @@ export function criarApp({ config, autenticar, gerar }: Dependencias): FastifyIn
         return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar");
       }
 
-      const { tipo } = req.params;
-      const { projetoId, rev, agrupar, formato } = req.query;
-      const r: Resultado = await gerar({ tipo, projetoId, rev, agrupar, formato, identidade, authorization: req.headers.authorization! });
+      const r: Resultado = await gerar({ ...origem, tipo, agrupar, formato, identidade, authorization: req.headers.authorization! });
       if (!r.ok) {
         switch (r.erro) {
           case "sem-permissao": return problema(reply, 403, "SEM_PERMISSAO", "Seu papel não permite gerar este arquivo");
           case "nao-encontrado": return problema(reply, 404, "PROJETO_NAO_ENCONTRADO", "Projeto não encontrado");
+          case "orcamento-nao-encontrado": return problema(reply, 404, "ORCAMENTO_NAO_ENCONTRADO", "Orçamento não encontrado");
+          case "orcamento-integridade":
+            req.log.error({ orcamentoId }, "ORC_INTEGRIDADE: foto do orçamento não confere; nenhum arquivo gerado");
+            return problema(reply, 502, "ORC_INTEGRIDADE", "Este orçamento não passou na verificação de integridade");
           case "revisao-diferente": return problema(reply, 409, "PROJETO_REVISAO_DIFERENTE", "O projeto mudou. Aguarde salvar na nuvem e tente de novo.", { revAtual: r.revAtual });
           case "plano-com-sobra": return problema(reply, 422, "PRODUCAO_PLANO_COM_SOBRA", "Há peças maiores que a chapa. Ajuste as medidas antes de gerar arquivos de produção.", { pecas: r.pecas });
         }
       }
-      req.log.info({ tipo, projetoId, rev: r.rev, bytes: r.arquivo.conteudo.length }, "exportacao.gerar");
+      req.log.info({ tipo, projetoId, orcamentoId, versao: r.versao, rev: r.rev, bytes: r.arquivo.conteudo.length }, "exportacao.gerar");
       reply.type(r.arquivo.tipoMime);
       reply.header("content-disposition", `${r.arquivo.inline ? "inline" : "attachment"}; filename="${r.nome}"`);
       reply.header("x-projeto-rev", String(r.rev));
+      if (r.versao !== undefined) reply.header("x-orcamento-versao", String(r.versao));
       if (r.arquivo.tipoMime.startsWith("text/html")) reply.header("content-security-policy", CSP_ARQUIVO);
       // Arquivo gerado no servidor: todo texto do usuário passa por esc()/ascii()/texto() nos exportadores (testes de XSS e
       // injeção de CSV), e o HTML sai com CSP default-src 'none' + sandbox, sem scripts. Não é HTML montado com entrada crua.

@@ -12,11 +12,13 @@ function itens(ctx: Contexto) {
 
 export function exportarProposta(ctx: Contexto, emissao: Date): Arquivo {
   const S = config(ctx), c = ctx.projeto.client ?? {}, r = ctx.resultado;
-  const validade = new Date(emissao.getTime() + S.validade * 864e5);
+  // Versão emitida: a validade é a congelada na foto (SPEC-003 R14); senão, emissão + dias de validade da configuração.
+  const validade = ctx.orcamento?.validoAte ?? new Date(emissao.getTime() + S.validade * 864e5);
+  const versao = ctx.orcamento ? ` · Orçamento v${ctx.orcamento.versao}` : "";
   const ferragens = r.hwLines.filter((h) => h.item && h.item.tipo !== "acessorio").map((h) => `${h.q}× ${esc(h.item!.nome)} (${esc(h.item!.fab)})`).join("; ") || "—";
   const parcela = r.total / Math.max(1, S.parcelas);
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
-    + `<title>Proposta — ${esc(ctx.projeto.name)}</title><style>`
+    + `<title>Proposta — ${esc(ctx.projeto.name)}${versao}</title><style>`
     + `@page{size:A4;margin:16mm}*{box-sizing:border-box}body{font:11pt/1.5 Arial,Helvetica,sans-serif;color:#1C2628;max-width:820px;margin:24px auto;padding:0 20px;background:#fff}`
     + `h1{font-size:22pt;margin:0}h2{font-size:13pt;margin:22px 0 6px;border-bottom:2px solid #F2B705;padding-bottom:3px}`
     + `table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid #D2D8D5;text-align:left;vertical-align:top}td.n,th.n{text-align:right;white-space:nowrap}`
@@ -25,7 +27,7 @@ export function exportarProposta(ctx: Contexto, emissao: Date): Arquivo {
     + `</style></head><body>`
     + `<p class="aviso">Para gerar o PDF: Imprimir (Ctrl+P) → Salvar como PDF.</p>`
     + `<h1>Proposta comercial · ${esc(ctx.projeto.name)}</h1>`
-    + `<p class="muted">Emitida em ${dataBr(emissao)} · válida até ${dataBr(validade)} · revisão ${ctx.rev}</p>`
+    + `<p class="muted">${ctx.orcamento ? `Orçamento v${ctx.orcamento.versao} · ` : ""}Emitida em ${dataBr(emissao)} · válida até ${dataBr(validade)} · revisão ${ctx.rev}</p>`
     + `<p><b>Cliente:</b> ${esc(c.name || "—")} &nbsp; <b>Telefone:</b> ${esc(c.phone || "—")}<br><b>Endereço da obra:</b> ${esc(c.addr || "—")}</p>`
     + `<h2>Itens</h2><table><thead><tr><th>Módulo</th><th>Medidas (mm)</th><th>Acabamento</th><th class="n">Valor</th></tr></thead><tbody>`
     + itens(ctx).map(({ m, valor }) => `<tr><td>${esc(m.nome)}</td><td>${m.w} × ${m.h} × ${m.d}</td><td>Caixa ${esc(ctx.item(m.mat)?.nome ?? m.mat)}; frentes ${esc(ctx.item(m.matF)?.nome ?? m.matF)}</td><td class="n">${brl(valor)}</td></tr>`).join("")
@@ -46,9 +48,10 @@ export function exportarProposta(ctx: Contexto, emissao: Date): Arquivo {
 
 export function exportarWhatsapp(ctx: Contexto): Arquivo {
   const S = config(ctx), r = ctx.resultado, cliente = ctx.projeto.client?.name;
-  const texto = `*${ctx.projeto.name}*${cliente ? `\nCliente: ${cliente}` : ""}\n\n`
+  const texto = `*${ctx.projeto.name}*${ctx.orcamento ? ` · Orçamento v${ctx.orcamento.versao}` : ""}${cliente ? `\nCliente: ${cliente}` : ""}\n\n`
     + itens(ctx).map(({ m, valor }) => `• ${m.nome} (${m.w}×${m.h}×${m.d} mm): ${brl(valor)}`).join("\n")
     + `\n\n*Total: ${brl(r.total)}*\nEm até ${S.parcelas}× de ${brl(r.total / Math.max(1, S.parcelas))} ou ${brl(r.vista)} à vista.`
-    + `\nPrazo: ${S.prazo} dias · Garantia: ${S.garantia} meses.`;
+    + `\nPrazo: ${S.prazo} dias · Garantia: ${S.garantia} meses.`
+    + (ctx.orcamento ? `\nVálido até ${dataBr(ctx.orcamento.validoAte)}.` : "");
   return { conteudo: texto, tipoMime: "text/plain; charset=utf-8", extensao: "txt" };
 }

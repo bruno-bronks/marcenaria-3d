@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.4.0
+  version: 1.5.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -543,49 +543,34 @@ paths:
     post:
       tags: [orcamentos]
       operationId: criarOrcamento
-      summary: Cria rascunho de orçamento a partir de um projeto/revisão
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
+      summary: Emite a próxima versão do orçamento de um projeto, já congelada (SPEC-003 R13)
+      description: >-
+        Não há rascunho persistido: o rascunho é o próprio projeto, calculado ao vivo no editor. A emissão congela
+        o projeto na revisão informada, os itens de catálogo usados (preços da empresa), a configuração e o
+        resultado em centavos, com hash de integridade. Versões sequenciais por projeto (v1, v2…), sem buraco
+        mesmo com emissões simultâneas. Papéis dono e projetista.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              allOf:
-                - $ref: '#/components/schemas/ReferenciaProjeto'
-                - type: object
-                  properties:
-                    config:
-                      $ref: '#/components/schemas/ConfigComercial'
+              type: object
+              required: [projetoId, rev]
+              additionalProperties: false
+              properties:
+                projetoId:
+                  type: string
+                  pattern: '^[A-Za-z0-9_.-]{1,64}$'
+                rev:
+                  type: integer
+                  minimum: 1
       responses:
         '201':
-          description: Rascunho criado
-          content:
-            application/json:
+          description: Versão emitida
+          headers:
+            Location:
               schema:
-                $ref: '#/components/schemas/Orcamento'
-        '401':
-          $ref: '#/components/responses/NaoAutenticado'
-        '422':
-          $ref: '#/components/responses/Invalido'
-
-  /v1/orcamentos/{orcamentoId}/emitir:
-    parameters:
-      - name: orcamentoId
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    post:
-      tags: [orcamentos]
-      operationId: emitirOrcamento
-      summary: Emite (congela) a versão do orçamento
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          description: Emitido
+                type: string
           content:
             application/json:
               schema:
@@ -597,9 +582,73 @@ paths:
         '404':
           $ref: '#/components/responses/NaoEncontrado'
         '409':
-          $ref: '#/components/responses/Conflito'
+          description: O projeto mudou desde a revisão informada (PROJETO_REVISAO_DIFERENTE, com revAtual).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
         '422':
-          $ref: '#/components/responses/Invalido'
+          description: Item sem preço no catálogo (ORC_ITEM_SEM_PRECO, com as referências em refs) — SPEC-003 R5.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+
+  /v1/orcamentos/{orcamentoId}:
+    get:
+      tags: [orcamentos]
+      operationId: obterOrcamento
+      summary: Versão emitida com a foto completa, o hash e a trilha de eventos
+      description: O hash é conferido a cada leitura; foto adulterada não é servida (500 ORC_INTEGRIDADE).
+      parameters:
+        - name: orcamentoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Orçamento
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrcamentoCompleto'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
+  /v1/projetos/{projetoId}/orcamentos:
+    parameters:
+      - $ref: '#/components/parameters/ProjetoId'
+    get:
+      tags: [orcamentos]
+      operationId: listarOrcamentosDoProjeto
+      summary: Versões emitidas do projeto, da mais nova para a mais antiga
+      responses:
+        '200':
+          description: Versões
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Orcamento'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
 
   /v1/exportacoes:
     post:
@@ -650,16 +699,23 @@ paths:
             enum: [csv, dxf, etiquetas, proposta, whatsapp]
         - name: projetoId
           in: query
-          required: true
+          description: Com rev, para exportar o projeto numa revisão. Exclusivo com orcamentoId.
           schema:
             type: string
             pattern: '^[A-Za-z0-9_.-]{1,64}$'
         - name: rev
           in: query
-          required: true
           schema:
             type: integer
             minimum: 1
+        - name: orcamentoId
+          in: query
+          description: >-
+            Só para proposta e whatsapp — gera a partir da versão emitida (foto imutável, data e validade da emissão).
+            Exclusivo com projetoId+rev.
+          schema:
+            type: string
+            format: uuid
         - name: agrupar
           in: query
           description: Só para csv — agrupa peças idênticas com qtd > 1.
@@ -1602,56 +1658,76 @@ components:
 
     Orcamento:
       type: object
-      required: [id, projetoId, versao, status, custo, total, vista, perMod]
+      description: Resumo de uma versão emitida. Valores em centavos.
+      required: [id, projetoId, versao, projetoRev, status, total, emitidoEm, validoAte, emitidoPor]
       properties:
         id:
           type: string
           format: uuid
         projetoId:
           type: string
-          format: uuid
-        projetoRev:
-          type: integer
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
         versao:
+          type: integer
+          minimum: 1
+        projetoRev:
           type: integer
           minimum: 1
         status:
           type: string
-          enum: [rascunho, emitido, enviado, aprovado, recusado, expirado]
-        matCost:
-          $ref: '#/components/schemas/Centavos'
-        fitaCost:
-          $ref: '#/components/schemas/Centavos'
-        hwCost:
-          $ref: '#/components/schemas/Centavos'
-        mo:
-          $ref: '#/components/schemas/Centavos'
-        custo:
-          $ref: '#/components/schemas/Centavos'
-        comMargem:
-          $ref: '#/components/schemas/Centavos'
+          description: >-
+            Último evento (emitido, enviado, aprovado, ajuste_pedido, cancelado) ou, sem decisão do cliente,
+            calculado na leitura — substituido (há versão mais nova) ou expirado (passou a validade, SPEC-003 R14).
+          enum: [emitido, enviado, aprovado, ajuste_pedido, cancelado, expirado, substituido]
         total:
           $ref: '#/components/schemas/Centavos'
-        vista:
-          $ref: '#/components/schemas/Centavos'
-        perMod:
-          type: array
-          items:
-            type: object
-            required: [moduloId, valor]
-            properties:
-              moduloId:
-                type: string
-                format: uuid
-              valor:
-                $ref: '#/components/schemas/Centavos'
-        avisos:
-          type: array
-          items:
-            $ref: '#/components/schemas/Aviso'
         emitidoEm:
-          type: [string, 'null']
+          type: string
           format: date-time
+        validoAte:
+          type: string
+          format: date-time
+        emitidoPor:
+          type: string
+
+    OrcamentoCompleto:
+      allOf:
+        - $ref: '#/components/schemas/Orcamento'
+        - type: object
+          required: [hash, snapshot, eventos]
+          properties:
+            hash:
+              type: string
+              pattern: '^[0-9a-f]{64}$'
+              description: sha256 do JSON canônico da foto.
+            snapshot:
+              type: object
+              description: >-
+                Foto congelada (SnapshotOrcamento do @esquadro/core, formato 1): projeto na revisão, itens de catálogo
+                usados (centavos), configuração, instantes (ms) e resultado em centavos.
+              required: [formato, projetoId, projetoRev, emitidoEmMs, validoAteMs, projeto, config, itens, resultado]
+              properties:
+                formato:
+                  type: integer
+                  enum: [1]
+                itens:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ItemCatalogo'
+            eventos:
+              type: array
+              items:
+                type: object
+                required: [tipo, em, autor]
+                properties:
+                  tipo:
+                    type: string
+                    enum: [emitido, enviado, aprovado, ajuste_pedido, cancelado]
+                  em:
+                    type: string
+                    format: date-time
+                  autor:
+                    type: string
 
     Job:
       type: object

@@ -18,8 +18,10 @@ describe("congelarOrcamento nos 21 projetos de referência", () => {
     for (const p of referencia) {
       if (!p.modules.length) continue;
       const r = congelarOrcamento(p, 7, CATALOGO_BASE, EMISSAO);
-      if (!r.ok) {   // um projeto de referência usa de propósito um item inexistente: R5 tem de bloquear
-        for (const ref of r.refs) expect(buscarItem(CATALOGO_BASE, ref)).toBeNull();
+      if (!r.ok) {
+        // projetos de referência com item inexistente (R5) ou peça maior que a chapa: a emissão tem de bloquear
+        if (r.erro === "ORC_ITEM_SEM_PRECO") for (const ref of r.refs) expect(buscarItem(CATALOGO_BASE, ref)).toBeNull();
+        else expect(consolidar(p).temSobra).toBe(true);
         continue;
       }
       emitidos++;
@@ -28,7 +30,7 @@ describe("congelarOrcamento nos 21 projetos de referência", () => {
       expect(snapshot.resultado.total).toBe(consolidar(p).centavos.total);
       expect(snapshot.resultado.perMod.reduce((a, m) => a + m.valor, 0)).toBe(snapshot.resultado.total);   // R11
     }
-    expect(emitidos).toBeGreaterThanOrEqual(18);
+    expect(emitidos).toBeGreaterThanOrEqual(12);
   });
 
   it("guarda SÓ os itens usados pelo projeto (em centavos inteiros)", () => {
@@ -91,6 +93,15 @@ describe("R5 — item sem preço bloqueia a emissão", () => {
     p.modules[0]!.handle = "GEN-CAVA";
     expect(buscarItem(CATALOGO_BASE, "GEN-CAVA")!.preco).toBe(0);
     expect(congelarOrcamento(p, 1, CATALOGO_BASE, EMISSAO).ok).toBe(true);
+  });
+});
+
+describe("plano com sobra", () => {
+  it("peça maior que a chapa bloqueia a emissão e diz quais peças", () => {
+    const p = normalizarProjeto({ id: "s", name: "S", settings: { sheetL: 600, sheetW: 400 }, modules: [criarModulo("torre", {}, id)] }, id);
+    const r = congelarOrcamento(p, 1, CATALOGO_BASE, EMISSAO);
+    expect(r).toMatchObject({ ok: false, erro: "ORC_PLANO_COM_SOBRA" });
+    expect(!r.ok && "pecas" in r && r.pecas.length).toBeGreaterThan(0);
   });
 });
 

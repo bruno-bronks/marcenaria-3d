@@ -5,16 +5,19 @@ import jsQR from "jsqr";
 import qrcode from "qrcode-generator";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import type { webcrypto } from "node:crypto";
-import { CATALOGO_BASE, buscarItem, consolidar, criarModulo, itemParaCentavos, normalizarProjeto, type ItemCatalogoCentavos, type ProjetoNormalizado } from "@esquadro/core";
+import {
+  CATALOGO_BASE, buscarItem, catalogoEfetivo, congelarOrcamento, consolidar, criarModulo, itemDeCentavos, itemParaCentavos, normalizarProjeto,
+  type ItemCatalogoCentavos, type ProjetoNormalizado,
+} from "@esquadro/core";
 import { autenticadorOidc } from "@esquadro/identidade";
 import type { FastifyInstance } from "fastify";
 import { criarApp } from "../src/app";
 import { lerConfig } from "../src/config";
-import { criarServicoExportacao, type FonteProjetos } from "../src/application/exportacao";
+import { criarServicoExportacao, type FonteProjetos, type OrcamentoEmitido } from "../src/application/exportacao";
 import { exportarDxf } from "../src/exportadores/dxf";
 import { COLUNAS_CSV } from "../src/exportadores/csv";
 import { qrSvg } from "../src/exportadores/etiquetas";
-import type { Contexto } from "../src/exportadores/comum";
+import { brl, type Contexto } from "../src/exportadores/comum";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO_ZITADEL = "398864433880760367", ORG = "398856000000000001";
 const APP_URL = "https://marcenaria.exemplo.com";
@@ -32,7 +35,12 @@ function projetoDemo(extra: Partial<ProjetoNormalizado> = {}): ProjetoNormalizad
 
 const projetos = new Map<string, { rev: number; projeto: ProjetoNormalizado }>();
 let catalogoDaEmpresa: ItemCatalogoCentavos[] = [];
-const fonte: FonteProjetos = { obter: async (pid) => projetos.get(pid) ?? null, catalogo: async () => catalogoDaEmpresa };
+const orcamentos = new Map<string, OrcamentoEmitido>();
+const fonte: FonteProjetos = {
+  obter: async (pid) => projetos.get(pid) ?? null,
+  catalogo: async () => catalogoDaEmpresa,
+  orcamento: async (oid) => orcamentos.get(oid) ?? null,
+};
 
 let app: FastifyInstance;
 let assinar: (papeis: string[]) => Promise<string>;
@@ -267,5 +275,115 @@ describe("proposta e WhatsApp", () => {
     expect(r.headers["content-type"]).toContain("text/plain");
     expect(r.body.startsWith("*Cozinha Silva*\nCliente: Maria Silva")).toBe(true);
     expect(r.body).toMatch(/\*Total: R\$ [\d.]+,\d{2}\*/);
+  });
+});
+
+describe("proposta e WhatsApp de uma versão de orçamento emitida (F3.1, SPEC-003 R13/R14)", () => {
+  const ORC = "7b0c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3";
+  const EMITIDO = Date.parse("2026-10-01T13:00:00Z");
+
+  /** Emite como o projeto-svc: foto do projeto na revisão, com o catálogo efetivo da empresa no instante da emissão. */
+  function emitir(oid: string, projetoId: string, versao: number) {
+    const { rev, projeto } = projetos.get(projetoId)!;
+    const r = congelarOrcamento(projeto, rev, catalogoEfetivo(catalogoDaEmpresa.map(itemDeCentavos)), EMITIDO);
+    if (!r.ok) throw new Error(`emissão falhou: ${JSON.stringify(r)}`);
+    const o: OrcamentoEmitido = { id: oid, projetoId, versao, projetoRev: rev, status: "emitido", hash: r.hash, snapshot: r.snapshot };
+    orcamentos.set(oid, o);
+    return o;
+  }
+  const baixarOrc = async (tipo: string, orcamentoId: string, papeis = ["projetista"], extra: Record<string, string | number> = {}) => {
+    const qs = new URLSearchParams(Object.entries({ orcamentoId, ...extra }).map(([a, b]): [string, string] => [a, String(b)]));
+    return app.inject({ method: "GET", url: `/v1/exportacoes/${tipo}?${qs}`, headers: { authorization: await assinar(papeis) } });
+  };
+
+  beforeAll(() => {
+    projetos.set("orc-proj", { rev: 7, projeto: projetoDemo({ id: "orc-proj", name: "Cozinha Orçada" }) });
+    emitir(ORC, "orc-proj", 2);
+  });
+
+  it("usa a data e a validade da foto (não o relógio) e mostra a versão no título e no nome do arquivo", async () => {
+    const r = await baixarOrc("proposta", ORC, ["dono"]);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-disposition"]).toBe('inline; filename="cozinha-orcada-proposta-v2.html"');
+    expect(r.headers["x-projeto-rev"]).toBe("7");
+    expect(r.headers["x-orcamento-versao"]).toBe("2");
+    expect(r.body).toContain("<title>Proposta — Cozinha Orçada · Orçamento v2</title>");
+    expect(r.body).toContain("Orçamento v2 · Emitida em 01/10/2026");
+    expect(r.body).not.toContain("09/11/2026");   // o relógio do serviço (agora) não entra
+    const s = orcamentos.get(ORC)!.snapshot;
+    expect(r.body).toContain(`válida até ${new Date(s.validoAteMs).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`);
+    expect(r.body).toContain(`<p class="tot">${brl(s.resultado.total / 100)}</p>`);   // total congelado na foto
+  });
+
+  it("WhatsApp da versão: texto com a versão e nome de arquivo v<versao>", async () => {
+    const r = await baixarOrc("whatsapp", ORC);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-disposition"]).toContain('filename="cozinha-orcada-whatsapp-v2.txt"');
+    expect(r.body.startsWith("*Cozinha Orçada* · Orçamento v2\nCliente: Maria Silva")).toBe(true);
+  });
+
+  it("mudar o catálogo da empresa e o projeto depois da emissão NÃO muda a proposta daquela versão (SHA-256)", async () => {
+    const antes = sha((await baixarOrc("proposta", ORC, ["dono"])).body);
+    const original = projetos.get("orc-proj")!;
+    const base = buscarItem(CATALOGO_BASE, original.projeto.modules[0]!.mat)!;
+    catalogoDaEmpresa = [itemParaCentavos({ ...base, nome: "MDF Reajustado", precos: Object.fromEntries(Object.keys(base.precos!).map((k) => [k, 9999])) })];
+    const mudado = projetoDemo({ id: "orc-proj", name: "Cozinha Renomeada" });
+    mudado.modules.pop();
+    projetos.set("orc-proj", { rev: 8, projeto: mudado });
+    try {
+      // Sanidade: o projeto vivo mudou de verdade (a proposta pela revisão atual sai diferente).
+      expect((await baixar("proposta", {}, ["dono"], "orc-proj")).body).toContain("Cozinha Renomeada");
+      const depois = await baixarOrc("proposta", ORC, ["dono"]);
+      expect(depois.statusCode).toBe(200);
+      expect(sha(depois.body)).toBe(antes);
+      expect(depois.body).not.toContain("MDF Reajustado");
+    } finally {
+      catalogoDaEmpresa = [];
+      projetos.set("orc-proj", original);
+    }
+  });
+
+  it("foto adulterada (valor mexido ou hash que não confere): 502 ORC_INTEGRIDADE e nenhum arquivo", async () => {
+    const o = orcamentos.get(ORC)!;
+    const VALOR = "11111111-2222-4333-8444-555555555555", HASH = "11111111-2222-4333-8444-666666666666";
+    const snapshot = structuredClone(o.snapshot);
+    snapshot.resultado.total += 100_00;
+    orcamentos.set(VALOR, { ...o, id: VALOR, snapshot });
+    orcamentos.set(HASH, { ...o, id: HASH, hash: "0".repeat(64) });
+    for (const oid of [VALOR, HASH]) {
+      for (const tipo of ["proposta", "whatsapp"]) {
+        const r = await baixarOrc(tipo, oid, ["dono"]);
+        expect(r.statusCode).toBe(502);
+        expect(r.json()).toMatchObject({ codigo: "ORC_INTEGRIDADE" });
+        expect(r.headers["content-disposition"]).toBeUndefined();
+      }
+    }
+  });
+
+  it("orcamentoId inexistente (ou de outra empresa): 404 ORCAMENTO_NAO_ENCONTRADO", async () => {
+    const r = await baixarOrc("proposta", "00000000-0000-4000-8000-000000000000", ["dono"]);
+    expect(r.statusCode).toBe(404);
+    expect(r.json()).toMatchObject({ codigo: "ORCAMENTO_NAO_ENCONTRADO" });
+  });
+
+  it("as duas origens ao mesmo tempo, nenhuma, ou origem incompleta: 422", async () => {
+    expect((await baixarOrc("proposta", ORC, ["dono"], { projetoId: "orc-proj", rev: 7 })).statusCode).toBe(422);
+    expect((await baixarOrc("whatsapp", ORC, ["dono"], { projetoId: "orc-proj" })).statusCode).toBe(422);
+    const tok = { authorization: await assinar(["dono"]) };
+    expect((await app.inject({ method: "GET", url: "/v1/exportacoes/proposta", headers: tok })).statusCode).toBe(422);
+    expect((await app.inject({ method: "GET", url: "/v1/exportacoes/proposta?projetoId=orc-proj", headers: tok })).statusCode).toBe(422);
+    expect((await baixarOrc("proposta", "nao-e-uuid", ["dono"])).statusCode).toBe(422);
+  });
+
+  it("orcamentoId em arquivos de produção (csv, dxf, etiquetas): 422", async () => {
+    for (const tipo of ["csv", "dxf", "etiquetas"]) {
+      const r = await baixarOrc(tipo, ORC, ["dono"]);
+      expect(r.statusCode).toBe(422);
+      expect(r.json()).toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
+    }
+  });
+
+  it("papel produção com orcamentoId: 403 (podeExportarComercial)", async () => {
+    for (const tipo of ["proposta", "whatsapp"]) expect((await baixarOrc(tipo, ORC, ["producao"])).statusCode).toBe(403);
   });
 });

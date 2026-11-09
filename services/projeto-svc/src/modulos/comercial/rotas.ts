@@ -43,6 +43,10 @@ export function registrarRotasComercial(raiz: FastifyInstance, deps: { repo: Rep
         return reply.code(409).type("application/problem+json").send({ type: "https://esquadro.app/erros/PROJETO_REVISAO_DIFERENTE",
           title: "O projeto mudou. Aguarde salvar na nuvem e emita de novo.", status: 409, codigo: "PROJETO_REVISAO_DIFERENTE", revAtual: r.revAtual, instance: req.url });
       }
+      if (r.erro === "plano-com-sobra") {
+        return reply.code(422).type("application/problem+json").send({ type: "https://esquadro.app/erros/ORC_PLANO_COM_SOBRA",
+          title: "Há peças maiores que a chapa. Ajuste as medidas antes de emitir.", status: 422, codigo: "ORC_PLANO_COM_SOBRA", pecas: r.pecas, instance: req.url });
+      }
       return reply.code(422).type("application/problem+json").send({ type: "https://esquadro.app/erros/ORC_ITEM_SEM_PRECO",
         title: "Há itens sem preço no catálogo. Cadastre os preços antes de emitir.", status: 422, codigo: "ORC_ITEM_SEM_PRECO", refs: r.refs, instance: req.url });
     });

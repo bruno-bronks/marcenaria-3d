@@ -8,6 +8,8 @@ export interface Contexto {
   item: (ref: string) => ItemCatalogo | null;
   /** Origem pública do editor, usada nas URLs dos QR codes. */
   appUrl: string;
+  /** Presente quando o arquivo sai de uma versão de orçamento emitida (F3.1): datas e versão vêm da foto, não do relógio. */
+  orcamento?: { versao: number; emitidoEm: Date; validoAte: Date };
 }
 
 export interface Arquivo { conteudo: string; tipoMime: string; extensao: string; /** inline = abre no navegador para imprimir */ inline?: boolean }

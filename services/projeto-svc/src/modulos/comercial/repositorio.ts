@@ -23,7 +23,8 @@ export type ResultadoEmissao =
   | { ok: true; orcamento: ResumoOrcamento }
   | { ok: false; erro: "projeto-nao-encontrado" }
   | { ok: false; erro: "revisao-diferente"; revAtual: number }
-  | { ok: false; erro: "item-sem-preco"; refs: string[] };
+  | { ok: false; erro: "item-sem-preco"; refs: string[] }
+  | { ok: false; erro: "plano-com-sobra"; pecas: string[] };
 
 export interface RepositorioComercial {
   emitir(tenant: string, projetoId: string, rev: number, autor: string, agoraMs: number): Promise<ResultadoEmissao>;
@@ -68,7 +69,7 @@ export function criarRepositorioComercial(pool: pg.Pool): RepositorioComercial {
 
       const itens = (await c.query<{ item: ItemCatalogoCentavos }>("SELECT item FROM catalogo.item")).rows.map((x) => itemDeCentavos(x.item));
       const r = congelarOrcamento({ ...proj.documento, id: projetoId }, rev, catalogoEfetivo(itens), agoraMs);
-      if (!r.ok) return { ok: false, erro: "item-sem-preco", refs: r.refs };
+      if (!r.ok) return r.erro === "ORC_ITEM_SEM_PRECO" ? { ok: false, erro: "item-sem-preco", refs: r.refs } : { ok: false, erro: "plano-com-sobra", pecas: r.pecas };
 
       const versao = (await c.query<{ v: number }>("SELECT coalesce(max(versao), 0) + 1 AS v FROM comercial.orcamento WHERE projeto_id = $1", [projetoId])).rows[0]!.v;
       const id = randomUUID();

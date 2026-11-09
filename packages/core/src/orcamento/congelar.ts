@@ -37,7 +37,8 @@ export interface SnapshotOrcamento {
 
 export type ResultadoCongelamento =
   | { ok: true; snapshot: SnapshotOrcamento; hash: string }
-  | { ok: false; erro: "ORC_ITEM_SEM_PRECO"; refs: string[] };
+  | { ok: false; erro: "ORC_ITEM_SEM_PRECO"; refs: string[] }
+  | { ok: false; erro: "ORC_PLANO_COM_SOBRA"; pecas: string[] };
 
 const DIA_MS = 86_400_000;
 
@@ -49,6 +50,8 @@ export function congelarOrcamento(projeto: ProjetoNormalizado, rev: number, cata
   for (const l of r.lines) if (!l.item || precoChapa(l.item, l.t) <= 0) semPreco.add(l.ref);
   for (const h of r.hwLines) if (!h.item) semPreco.add(h.ref);
   if (semPreco.size) return { ok: false, erro: "ORC_ITEM_SEM_PRECO", refs: [...semPreco].sort() };
+  // Peça maior que a chapa não pode ser produzida: não se vende o que não se fabrica (o editor já avisa — SPEC-002 R8).
+  if (r.temSobra) return { ok: false, erro: "ORC_PLANO_COM_SOBRA", pecas: r.cut.flatMap((g) => g.resultado.over.map((o) => o.part.code)) };
 
   const usados = new Map<string, ItemCatalogo>();
   for (const l of r.lines) usados.set(l.ref, l.item!);
