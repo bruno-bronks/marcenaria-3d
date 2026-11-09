@@ -8,6 +8,7 @@ import { lerConfig } from "../src/config";
 import { migrar } from "../src/adapters/out/db/migrador";
 import { criarPool } from "../src/adapters/out/db/pool";
 import { criarRepositorioProjetos } from "../src/adapters/out/db/repositorio-projetos";
+import { autenticadorFixo } from "../src/application/identidade";
 import type pg from "pg";
 
 let pool: pg.Pool;
@@ -18,7 +19,7 @@ afterEach(async () => { await app?.close(); app = undefined; });
 
 function novoApp(tenant = randomUUID()) {
   const config = lerConfig({ LOG_LEVEL: "silent", TENANT_PADRAO: tenant });
-  app = criarApp({ config, verificacoes: [], projetos: criarRepositorioProjetos(pool) });
+  app = criarApp({ config, verificacoes: [], projetos: criarRepositorioProjetos(pool), autenticar: autenticadorFixo(tenant) });
   return app;
 }
 let k = 0;
@@ -135,9 +136,15 @@ describe("sincronização do op-log (SPEC-001 R18)", () => {
   });
 });
 
-describe("configuração de tenant (provisória até a F2.3)", () => {
-  it("API de projetos recusa iniciar sem TENANT_PADRAO", () => {
-    expect(() => criarApp({ config: lerConfig({ LOG_LEVEL: "silent" }), verificacoes: [], projetos: criarRepositorioProjetos(pool) })).toThrow(/TENANT_PADRAO/);
+describe("configuração de autenticação", () => {
+  it("API de projetos recusa iniciar sem autenticador", () => {
+    expect(() => criarApp({ config: lerConfig({ LOG_LEVEL: "silent" }), verificacoes: [], projetos: criarRepositorioProjetos(pool) })).toThrow(/autenticador/);
+  });
+  it("valida TENANT_PADRAO e OIDC na partida", () => {
     expect(() => lerConfig({ TENANT_PADRAO: "não-é-uuid" })).toThrow(/TENANT_PADRAO/);
+    expect(() => lerConfig({ OIDC_ISSUER: "https://auth.exemplo.com" })).toThrow(/juntos/);
+    expect(() => lerConfig({ OIDC_ISSUER: "http://auth.exemplo.com", OIDC_AUDIENCE: "123" })).toThrow(/https/);
+    expect(() => lerConfig({ OIDC_ISSUER: "https://auth.exemplo.com", OIDC_AUDIENCE: "123", TENANT_PADRAO: randomUUID() })).toThrow(/exclusivos/);
+    expect(lerConfig({ OIDC_ISSUER: "https://auth.exemplo.com", OIDC_AUDIENCE: "123" }).oidc).toEqual({ issuer: "https://auth.exemplo.com", audiencia: "123" });
   });
 });

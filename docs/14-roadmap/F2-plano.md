@@ -97,9 +97,23 @@ Pendências conhecidas: fontes Barlow servidas localmente (hoje caem no fallback
 | 6 Tenant provisório | ✅ API exige `TENANT_PADRAO` (UUID) |
 | 7 Chart (Secret, saída 5432, migração na partida com trava) | ✅ |
 | Achado | O smoke test mostrou o processo **morrendo** num restart do Postgres (evento `error` do pool sem tratamento) → corrigido e coberto por teste |
-| 5 Sincronização no front | ⏳ junto com a F2.3 |
+| 5 Sincronização no front | ⏳ próximo incremento, agora com login |
 
 **Decisão de segurança:** em produção a API de projetos fica **desligada** (sem `TENANT_PADRAO`) até o login da F2.3. Sem autenticação, qualquer pessoa leria e alteraria projetos com dados pessoais de clientes (LGPD). O serviço sobe com o banco migrado e a saúde verificada; a sincronização do editor entra junto com o login.
 
 ### Gate de saída da F2.2
 Projeto criado num navegador abre em outro; conflito de revisão tratado; RLS comprovada no CI; nenhuma credencial fora do Secret; demais projetos da VPS intactos depois do reinício do Postgres.
+
+## 6. F2.3 — Identidade
+
+### Andamento (2026-11-09)
+| Tarefa | Estado |
+|---|---|
+| Zitadel v4.20.0 no k3s, login embutido, Postgres nativo | ✅ [ADR-0015](../04-arquitetura/adr/ADR-0015-zitadel.md) |
+| Projeto Esquadro, papéis `dono`/`projetista`/`producao`/`leitura`, aplicação OIDC do BFF | ✅ `configurar-zitadel-oidc.py` (idempotente, service user com ORG_OWNER) |
+| BFF: code + PKCE, sessão em cookie cifrado, renovação, logout com revogação, proxy `/v1` | ✅ [ADR-0016](../04-arquitetura/adr/ADR-0016-sessao-bff-cookie-cifrado.md), 30 testes contra IdP falso |
+| projeto-svc valida JWT (RS256, `iss`, `aud`, `exp`), tenant = UUIDv5 da organização, papéis por organização | ✅ 15 testes com Postgres real: 401/403, isolamento entre empresas, autoria = usuário |
+| Editor: Entrar / conta / Sair; service worker fora de `/auth/` | ✅ 9 testes de componente; E2E 7/7 |
+| Contrato 1.2.0: cookie `__Host-esq-sessao`, 403 nas operações de projeto | ✅ Redocly sem erros |
+| Achado | O template de NetworkPolicy gerava `from: []` com `ingressoDe` vazio, o que **libera qualquer origem** no Kubernetes → corrigido |
+| Deploy: imagem do BFF, Secrets, vhost `/auth` e `/v1` → BFF | ⏳ |

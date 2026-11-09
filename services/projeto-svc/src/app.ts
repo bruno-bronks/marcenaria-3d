@@ -3,13 +3,14 @@ import { CORE_VERSION } from "@esquadro/core";
 import type { Config } from "./config";
 import type { RepositorioProjetos } from "./application/projetos";
 import { registrarRotasProjetos } from "./adapters/in/http/rotas-projetos";
+import type { Autenticador } from "./application/identidade";
 
 export const NOME_SERVICO = "projeto-svc";
 
 /** Porta de saída para o readiness: cada dependência (Postgres, NATS…) fornece uma verificação. */
 export type Verificacao = () => Promise<void>;
 
-export interface Dependencias { config: Config; verificacoes: Verificacao[]; projetos?: RepositorioProjetos }
+export interface Dependencias { config: Config; verificacoes: Verificacao[]; projetos?: RepositorioProjetos; autenticar?: Autenticador }
 
 /** RFC 9457 Problem Details com o código estável das SPECs. */
 function problema(reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) {
@@ -19,8 +20,8 @@ function problema(reply: FastifyReply, status: number, codigo: string, title: st
     .send({ type: `https://esquadro.app/erros/${codigo}`, title, status, codigo, ...(detail ? { detail } : {}), instance: reply.request.url });
 }
 
-export function criarApp({ config, verificacoes, projetos }: Dependencias): FastifyInstance {
-  if (projetos && !config.tenantPadrao) throw new Error("TENANT_PADRAO é obrigatório para servir a API de projetos (tenant único até a F2.3)");
+export function criarApp({ config, verificacoes, projetos, autenticar }: Dependencias): FastifyInstance {
+  if (projetos && !autenticar) throw new Error("a API de projetos exige um autenticador (OIDC em produção)");
   const app = Fastify({
     bodyLimit: 2 * 1024 * 1024,
     logger: {
@@ -54,7 +55,7 @@ export function criarApp({ config, verificacoes, projetos }: Dependencias): Fast
 
   app.get("/v1/info", async () => ({ servico: NOME_SERVICO, versao: config.versao, coreVersion: CORE_VERSION }));
 
-  if (projetos) registrarRotasProjetos(app, { repo: projetos, tenant: config.tenantPadrao!, problema });
+  if (projetos && autenticar) registrarRotasProjetos(app, { repo: projetos, autenticar, problema });
 
   app.setNotFoundHandler((_req, reply) => problema(reply, 404, "RECURSO_NAO_ENCONTRADO", "Recurso não encontrado"));
 

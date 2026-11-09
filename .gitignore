@@ -7,3 +7,4 @@ reports/
 packages/core/reports-stryker.log
 test-results/
 playwright-report/
+__pycache__/

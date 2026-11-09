@@ -4,10 +4,16 @@ import { migrar } from "./adapters/out/db/migrador";
 import { criarPool } from "./adapters/out/db/pool";
 import { criarRepositorioProjetos } from "./adapters/out/db/repositorio-projetos";
 import type { RepositorioProjetos } from "./application/projetos";
+import { autenticadorFixo, type Autenticador } from "./application/identidade";
+import { autenticadorOidc } from "./adapters/in/http/autenticador-oidc";
 
 const config = lerConfig(process.env);
 const verificacoes: Verificacao[] = [];
 let projetos: RepositorioProjetos | undefined;
+// Produção: OIDC. Desenvolvimento: TENANT_PADRAO. Sem nenhum dos dois, a API de projetos fica desligada.
+const autenticar: Autenticador | undefined = config.oidc
+  ? autenticadorOidc(config.oidc)
+  : config.tenantPadrao ? autenticadorFixo(config.tenantPadrao) : undefined;
 let encerrarBanco: () => Promise<void> = async () => {};
 
 if (config.urlBanco) {
@@ -19,12 +25,11 @@ if (config.urlBanco) {
   const repo = criarRepositorioProjetos(pool);
   verificacoes.push(() => repo.verificar());
   encerrarBanco = () => pool.end();
-  // A API de projetos só é servida com tenant configurado. Em produção ela fica DESLIGADA até o
-  // login (F2.3): sem autenticação, qualquer pessoa na internet leria e alteraria projetos (LGPD).
-  if (config.tenantPadrao) projetos = repo;
+  // A API de projetos só é servida com autenticação: sem ela, qualquer pessoa leria e alteraria projetos (LGPD).
+  if (autenticar) projetos = repo;
 }
 
-const app = criarApp({ config, verificacoes, projetos });
+const app = criarApp({ config, verificacoes, projetos, autenticar });
 
 let encerrando = false;
 async function encerrar(sinal: string) {
@@ -42,7 +47,7 @@ process.on("SIGINT", () => void encerrar("SIGINT"));
 
 try {
   await app.listen({ port: config.porta, host: config.host });
-  app.log.info({ apiProjetos: !!projetos, banco: !!config.urlBanco }, "projeto-svc pronto");
+  app.log.info({ apiProjetos: !!projetos, autenticacao: config.oidc ? "oidc" : config.tenantPadrao ? "fixa" : "nenhuma", banco: !!config.urlBanco }, "projeto-svc pronto");
 } catch (e) {
   app.log.fatal({ err: e }, "falha ao iniciar");
   process.exit(1);

@@ -1,0 +1,256 @@
+// F2.3 — BFF (ADR-0009/0016): login OIDC code + PKCE, sessão em cookie cifrado, proxy com o access token.
+// Critério da SPEC-007: nenhum token chega ao navegador.
+import { randomBytes } from "node:crypto";
+import type { FastifyInstance, LightMyRequestResponse } from "fastify";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { criarApp, retornoSeguro } from "../src/app";
+import { lerConfig } from "../src/config";
+import { criarClienteOidc } from "../src/oidc";
+import { COOKIE_LOGIN, COOKIE_SESSAO, abrir, selar, type Sessao } from "../src/sessao";
+import { CLIENTE, PROJETO, subirIdp, subirUpstream } from "./idp-falso";
+
+const APP = "https://marcenaria.exemplo.com";
+const CHAVE = randomBytes(32).toString("base64url");
+
+let idp: Awaited<ReturnType<typeof subirIdp>>;
+let upstream: Awaited<ReturnType<typeof subirUpstream>>;
+let app: FastifyInstance;
+let config: ReturnType<typeof lerConfig>;
+let relogio = Date.now();
+
+function env(extra: Record<string, string> = {}) {
+  return {
+    LOG_LEVEL: "silent", APP_URL: APP, ZITADEL_ISSUER: idp.issuer, ZITADEL_PROJECT_ID: PROJETO,
+    OIDC_CLIENT_ID: CLIENTE.id, OIDC_CLIENT_SECRET: CLIENTE.segredo, SESSION_KEY: CHAVE, UPSTREAM_PROJETO: upstream.url, ...extra,
+  };
+}
+
+beforeAll(async () => {
+  idp = await subirIdp();
+  upstream = await subirUpstream();
+  config = lerConfig(env());
+  app = criarApp({ config, oidc: criarClienteOidc({ ...config.oidc, redirectUri: `${APP}/auth/callback` }), agora: () => relogio });
+});
+afterAll(async () => { await app.close(); await idp.fechar(); await upstream.fechar(); });
+beforeEach(() => { relogio = Date.now(); idp.estado.duracaoAt = 300; idp.estado.falharRefresh = false; });
+
+const setCookies = (r: LightMyRequestResponse) => ([] as string[]).concat(r.headers["set-cookie"] ?? []);
+const valorCookie = (r: LightMyRequestResponse, nome: string) => setCookies(r).find((c) => c.startsWith(nome + "="))?.split(";")[0]!.slice(nome.length + 1);
+
+async function entrar(retorno = "/") {
+  const login = await app.inject({ method: "GET", url: `/auth/login?retorno=${encodeURIComponent(retorno)}` });
+  const autorizar = login.headers.location as string;
+  const state = new URL(autorizar).searchParams.get("state")!;
+  const code = idp.emitirCodigo(autorizar);
+  const cb = await app.inject({ method: "GET", url: `/auth/callback?code=${code}&state=${state}`, headers: { cookie: `${COOKIE_LOGIN}=${valorCookie(login, COOKIE_LOGIN)}` } });
+  return { login, cb, sessao: valorCookie(cb, COOKIE_SESSAO) };
+}
+
+describe("login (authorization code + PKCE)", () => {
+  it("redireciona ao IdP com PKCE S256, state, nonce e os escopos do Zitadel", async () => {
+    const r = await app.inject({ method: "GET", url: "/auth/login" });
+    expect(r.statusCode).toBe(302);
+    const u = new URL(r.headers.location as string);
+    expect(u.origin + u.pathname).toBe(`${idp.issuer}/oauth/v2/authorize`);
+    expect(u.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(u.searchParams.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(u.searchParams.get("redirect_uri")).toBe(`${APP}/auth/callback`);
+    expect(u.searchParams.get("scope")).toContain(`urn:zitadel:iam:org:project:id:${PROJETO}:aud`);
+    expect(u.searchParams.get("scope")).toContain("urn:zitadel:iam:user:resourceowner");
+    expect(u.searchParams.get("state")!.length).toBeGreaterThanOrEqual(43);
+  });
+
+  it("cookie de login: __Host-, Secure, HttpOnly, SameSite=Lax, curto", async () => {
+    const r = await app.inject({ method: "GET", url: "/auth/login" });
+    const c = setCookies(r).find((x) => x.startsWith(COOKIE_LOGIN))!;
+    expect(c).toMatch(/; Path=\/; Secure; HttpOnly; SameSite=Lax$/);
+    expect(c).toContain("Max-Age=600");
+    expect(c).not.toContain("Domain=");
+  });
+
+  it("callback válido cria a sessão e volta ao editor no caminho pedido", async () => {
+    const { cb, sessao } = await entrar("/projetos/abc");
+    expect(cb.statusCode).toBe(302);
+    expect(cb.headers.location).toBe(`${APP}/projetos/abc`);
+    expect(sessao).toBeTruthy();
+    expect(setCookies(cb).some((c) => c.startsWith(`${COOKIE_LOGIN}=;`) && c.includes("Max-Age=0"))).toBe(true);   // login é de uso único
+  });
+
+  it("nenhum token em claro no cookie (SPEC-007: tokens nunca no navegador)", async () => {
+    const { cb } = await entrar();
+    const todos = setCookies(cb).join("\n");
+    expect(todos).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/);          // JWT
+    expect(todos).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);       // refresh token do IdP falso (UUID)
+    expect(cb.body).not.toMatch(/eyJ/);
+  });
+
+  it("state diferente: 400 e nenhuma sessão", async () => {
+    const login = await app.inject({ method: "GET", url: "/auth/login" });
+    const code = idp.emitirCodigo(login.headers.location as string);
+    const cb = await app.inject({ method: "GET", url: `/auth/callback?code=${code}&state=forjado`, headers: { cookie: `${COOKIE_LOGIN}=${valorCookie(login, COOKIE_LOGIN)}` } });
+    expect(cb.statusCode).toBe(400);
+    expect(valorCookie(cb, COOKIE_SESSAO)).toBeUndefined();
+  });
+
+  it("callback sem o cookie de login (outro navegador / CSRF de login): 400", async () => {
+    const login = await app.inject({ method: "GET", url: "/auth/login" });
+    const u = new URL(login.headers.location as string);
+    const cb = await app.inject({ method: "GET", url: `/auth/callback?code=${idp.emitirCodigo(u.toString())}&state=${u.searchParams.get("state")}` });
+    expect(cb.statusCode).toBe(400);
+  });
+
+  it("cookie de login vencido (> 10 min): 400", async () => {
+    const login = await app.inject({ method: "GET", url: "/auth/login" });
+    const u = new URL(login.headers.location as string);
+    relogio += 11 * 60_000;
+    const cb = await app.inject({ method: "GET", url: `/auth/callback?code=${idp.emitirCodigo(u.toString())}&state=${u.searchParams.get("state")}`, headers: { cookie: `${COOKIE_LOGIN}=${valorCookie(login, COOKIE_LOGIN)}` } });
+    expect(cb.statusCode).toBe(400);
+  });
+
+  it("erro do IdP (ex.: usuário sem papel no projeto) volta ao editor sem sessão", async () => {
+    const cb = await app.inject({ method: "GET", url: "/auth/callback?error=access_denied&state=x" });
+    expect(cb.statusCode).toBe(302);
+    expect(cb.headers.location).toBe(`${APP}/?login=recusado`);
+  });
+
+  it.each(["//malicioso.com", "https://malicioso.com", "/\\malicioso.com", "/auth/logout", "relativo", " /x"])("retorno %j é neutralizado para /", (r) => {
+    expect(retornoSeguro(r)).toBe("/");
+  });
+});
+
+describe("sessão", () => {
+  it("/auth/sessao informa usuário e papéis, sem token", async () => {
+    const { sessao } = await entrar();
+    const r = await app.inject({ method: "GET", url: "/auth/sessao", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
+    expect(r.json()).toEqual({ autenticado: true, usuario: { nome: "Bruno Bronks", email: "bruno@exemplo.com" }, papeis: ["projetista"] });
+    expect(r.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("sem cookie ou cookie adulterado: não autenticado", async () => {
+    const { sessao } = await entrar();
+    const adulterado = sessao!.slice(0, -4) + (sessao!.endsWith("AAAA") ? "BBBB" : "AAAA");
+    for (const cookie of [undefined, `${COOKIE_SESSAO}=${adulterado}`, `${COOKIE_SESSAO}=lixo`]) {
+      const r = await app.inject({ method: "GET", url: "/auth/sessao", headers: cookie ? { cookie } : {} });
+      expect(r.json()).toEqual({ autenticado: false });
+    }
+  });
+
+  it("cookie de login não serve como cookie de sessão (dado associado = nome do cookie)", async () => {
+    const login = await app.inject({ method: "GET", url: "/auth/login" });
+    const r = await app.inject({ method: "GET", url: "/auth/sessao", headers: { cookie: `${COOKIE_SESSAO}=${valorCookie(login, COOKIE_LOGIN)}` } });
+    expect(r.json()).toEqual({ autenticado: false });
+  });
+
+  it("access token vencendo: renova sozinho e regrava o cookie", async () => {
+    idp.estado.duracaoAt = 20;   // abaixo da margem de 30 s
+    const { sessao } = await entrar();
+    const antes = idp.estado.chamadasRefresh;
+    idp.estado.duracaoAt = 300;
+    const r = await app.inject({ method: "GET", url: "/v1/projetos", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
+    expect(r.json().authorization).toMatch(/^Bearer eyJ/);
+    expect(idp.estado.chamadasRefresh).toBe(antes + 1);
+    expect(valorCookie(r, COOKIE_SESSAO)).toBeTruthy();
+  });
+
+  it("requisições paralelas com o mesmo cookie fazem UMA renovação (refresh token com rotação)", async () => {
+    idp.estado.duracaoAt = 20;
+    const { sessao } = await entrar();
+    idp.estado.duracaoAt = 300;
+    const antes = idp.estado.chamadasRefresh;
+    const rs = await Promise.all(Array.from({ length: 5 }, () => app.inject({ method: "GET", url: "/v1/projetos", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } })));
+    expect(rs.every((r) => /^Bearer /.test(r.json().authorization))).toBe(true);
+    expect(idp.estado.chamadasRefresh).toBe(antes + 1);
+  });
+
+  it("refresh recusado pelo IdP: sessão apagada, requisição segue sem token", async () => {
+    idp.estado.duracaoAt = 20;
+    const { sessao } = await entrar();
+    idp.estado.falharRefresh = true;
+    const r = await app.inject({ method: "GET", url: "/v1/projetos", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
+    expect(r.json().authorization).toBeNull();
+    expect(setCookies(r).some((c) => c.startsWith(`${COOKIE_SESSAO}=;`))).toBe(true);
+  });
+
+  it("sessão tem vida máxima mesmo com refresh", async () => {
+    const { sessao } = await entrar();
+    relogio += config.sessaoMaximaS * 1000 + 1000;
+    const r = await app.inject({ method: "GET", url: "/auth/sessao", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
+    expect(r.json()).toEqual({ autenticado: false });
+  });
+
+  it("rotação de chave: sessão cifrada com a chave anterior continua válida", async () => {
+    const antiga = randomBytes(32);
+    const cfg = lerConfig(env({ SESSION_KEY_ANTERIOR: antiga.toString("base64url") }));
+    const s: Sessao = { at: "x.y.z", exp: Math.floor(Date.now() / 1000) + 300, usuario: { sub: "u" }, criada: Math.floor(Date.now() / 1000) };
+    expect(abrir<Sessao>(cfg.chavesSessao, COOKIE_SESSAO, selar(antiga, COOKIE_SESSAO, s, 60))).toEqual(s);
+  });
+});
+
+describe("proxy /v1", () => {
+  it("anexa o access token e NÃO repassa Authorization nem Cookie do navegador", async () => {
+    const { sessao } = await entrar();
+    const r = await app.inject({ method: "GET", url: "/v1/projetos?limite=5", headers: { cookie: `${COOKIE_SESSAO}=${sessao}; outro=1`, authorization: "Bearer forjado" } });
+    const eco = r.json();
+    expect(eco.url).toBe("/v1/projetos?limite=5");
+    expect(eco.authorization).toMatch(/^Bearer eyJ/);
+    expect(eco.authorization).not.toContain("forjado");
+    expect(eco.cookie).toBeNull();
+    expect(r.headers.etag).toBe('"7"');
+  });
+
+  it("sem sessão: repassa sem token (o serviço responde 401)", async () => {
+    const r = await app.inject({ method: "GET", url: "/v1/info" });
+    expect(r.json().authorization).toBeNull();
+  });
+
+  it("escrita de outra origem: 403 (CSRF), sem chegar ao serviço", async () => {
+    const { sessao } = await entrar();
+    const r = await app.inject({ method: "PUT", url: "/v1/projetos/p1", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: "https://malicioso.com", "content-type": "application/json" }, payload: "{}" });
+    expect(r.statusCode).toBe(403);
+    const semOrigem = await app.inject({ method: "POST", url: "/v1/projetos", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, "content-type": "application/json" }, payload: "{}" });
+    expect(semOrigem.statusCode).toBe(403);
+  });
+
+  it("escrita da própria origem: corpo e If-Match chegam intactos", async () => {
+    const { sessao } = await entrar();
+    const corpo = JSON.stringify({ projeto: { id: "p1", name: "Cozinha", modules: [] } });
+    const r = await app.inject({ method: "PUT", url: "/v1/projetos/p1", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP, "content-type": "application/json", "if-match": '"3"' }, payload: corpo });
+    expect(r.json()).toMatchObject({ metodo: "PUT", corpo, ifMatch: '"3"' });
+  });
+
+  it("serviço fora do ar: 502 em problem+json", async () => {
+    const cfg = lerConfig(env({ UPSTREAM_PROJETO: "http://127.0.0.1:9" }));
+    const a = criarApp({ config: cfg, oidc: criarClienteOidc({ ...cfg.oidc, redirectUri: `${APP}/auth/callback` }) });
+    const r = await a.inject({ method: "GET", url: "/v1/info" });
+    expect(r.statusCode).toBe(502);
+    expect(r.headers["content-type"]).toContain("application/problem+json");
+    await a.close();
+  });
+});
+
+describe("logout", () => {
+  it("apaga a sessão, revoga o refresh token e devolve a saída do IdP", async () => {
+    const { sessao } = await entrar();
+    const antes = idp.revogados.length;
+    const r = await app.inject({ method: "POST", url: "/auth/logout", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP } });
+    expect(r.statusCode).toBe(200);
+    expect(setCookies(r).some((c) => c.startsWith(`${COOKIE_SESSAO}=;`) && c.includes("Max-Age=0"))).toBe(true);
+    expect(idp.revogados.length).toBe(antes + 1);
+    const saida = new URL(r.json().redirecionar);
+    expect(saida.pathname).toBe("/oidc/v1/end_session");
+    expect(saida.searchParams.get("post_logout_redirect_uri")).toBe(`${APP}/`);
+  });
+
+  it("logout de outra origem: 403", async () => {
+    const r = await app.inject({ method: "POST", url: "/auth/logout", headers: { origin: "https://malicioso.com" } });
+    expect(r.statusCode).toBe(403);
+  });
+});
+
+describe("configuração", () => {
+  it("recusa chave de sessão fraca, issuer http público e variáveis ausentes", () => {
+    expect(() => lerConfig(env({ SESSION_KEY: "curta" }))).toThrow(/32 bytes/);
+    expect(() => lerConfig(env({ ZITADEL_ISSUER: "http://auth.exemplo.com" }))).toThrow(/https/);
+    expect(() => lerConfig({ ...env(), OIDC_CLIENT_SECRET: undefined })).toThrow(/OIDC_CLIENT_SECRET/);
+  });
+});

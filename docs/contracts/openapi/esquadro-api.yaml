@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.1.0
+  version: 1.2.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -65,6 +65,8 @@ paths:
                     type: [string, 'null']
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
     post:
       tags: [projetos]
       operationId: criarProjeto
@@ -87,6 +89,8 @@ paths:
                 $ref: '#/components/schemas/Projeto'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
         '409':
           $ref: '#/components/responses/Conflito'
         '422':
@@ -111,6 +115,8 @@ paths:
                 $ref: '#/components/schemas/Projeto'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
     put:
@@ -142,6 +148,8 @@ paths:
                 $ref: '#/components/schemas/Projeto'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
         '409':
@@ -180,6 +188,8 @@ paths:
                 $ref: '#/components/schemas/ResultadoOperacoes'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
         '422':
@@ -212,6 +222,8 @@ paths:
                     type: [string, 'null']
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
         '404':
           $ref: '#/components/responses/NaoEncontrado'
 
@@ -582,8 +594,8 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: __Host-esq_sessao
-      description: Sessão do BFF (HttpOnly, Secure, SameSite=Lax).
+      name: __Host-esq-sessao
+      description: Sessão do BFF, cifrada (AES-256-GCM, ADR-0016). HttpOnly, Secure, SameSite=Lax. O BFF troca pelo access token JWT antes de chamar os serviços.
     bearerAuth:
       type: http
       scheme: bearer

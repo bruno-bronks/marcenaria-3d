@@ -1,0 +1,25 @@
+{
+  "name": "bff",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Backend for Frontend (ADR-0009/0015/0016): login OIDC com PKCE, sessão em cookie cifrado, proxy /v1 com o access token. Nenhum token chega ao navegador.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsup",
+    "start": "node dist/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fastify": "5.12.7",
+    "jose": "6.2.15"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "tsup": "8.3.5",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

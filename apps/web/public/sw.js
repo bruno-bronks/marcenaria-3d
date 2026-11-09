@@ -1,6 +1,6 @@
 // Service worker do editor (RNF-053: funciona offline após o primeiro acesso).
 // Estratégia "rede primeiro, cache como reserva": online, sempre a versão nova; offline, a última vista.
-// Chamadas de API (/v1/) e outras origens nunca são guardadas.
+// Chamadas de API (/v1/), login (/auth/) e outras origens nunca passam por aqui.
 const CACHE = "esquadro-editor-v1";
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -14,7 +14,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/v1/")) return;
+  if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/v1/") || url.pathname.startsWith("/auth/")) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     try {

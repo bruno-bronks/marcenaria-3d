@@ -15,6 +15,7 @@
     "@esquadro/core": "workspace:*",
     "@esquadro/editor-estado": "workspace:*",
     "fastify": "5.12.7",
+    "jose": "6.2.15",
     "pg": "8.23.1"
   },
   "devDependencies": {

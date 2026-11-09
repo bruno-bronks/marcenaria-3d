@@ -25,6 +25,8 @@ jobs:
             pasta: services/projeto-svc
           - servico: web
             pasta: apps/web
+          - servico: bff
+            pasta: services/bff
     env:
       IMAGEM: ghcr.io/${{ github.repository_owner }}/esquadro-${{ matrix.servico }}
     steps:

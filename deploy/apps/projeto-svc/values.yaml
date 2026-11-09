@@ -16,13 +16,19 @@ recursos:                    # orçamento ADR-0013 (≤ 1,5 GB no total)
   limits: { cpu: 500m, memory: 192Mi }
 env:
   LOG_LEVEL: info
-  # TENANT_PADRAO não definido de propósito: a API de projetos fica desligada até o login (F2.3).
+  # F2.3: a API de projetos exige o access token JWT do Zitadel (repassado pelo BFF). Nunca TENANT_PADRAO aqui.
+  OIDC_ISSUER: https://auth.bronks.ia.br
 # Postgres nativo da VPS (ADR-0014): credenciais só no Secret criado pelo preparar-postgres.sh
 envDeSecret:
   - { nome: DATABASE_URL, secret: postgres-projeto, chave: DATABASE_URL }
   - { nome: MIGRATION_DATABASE_URL, secret: postgres-projeto, chave: MIGRATION_DATABASE_URL }
+  - { nome: OIDC_AUDIENCE, secret: bff-oidc, chave: ZITADEL_PROJECT_ID }
 saidaPara:
   - to:
       - ipBlock: { cidr: 10.42.0.1/32 }     # Postgres do host, pelo gateway da rede de pods
     ports:
       - { port: 5432, protocol: TCP }
+  - to:
+      - ipBlock: { cidr: 2.25.140.67/32 }   # chaves públicas do Zitadel (https://auth.bronks.ia.br/oauth/v2/keys)
+    ports:
+      - { port: 443, protocol: TCP }

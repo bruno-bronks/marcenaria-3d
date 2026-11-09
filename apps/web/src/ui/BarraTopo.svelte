@@ -2,6 +2,7 @@
   import type { Editor } from "../lib/editor.svelte";
   import type { ResumoProjeto } from "../lib/persistencia";
   import { slug } from "../lib/formato";
+  import Conta from "./Conta.svelte";
 
   let { editor, tema, aoTrocarTema, avisar }: {
     editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void;
@@ -48,6 +49,7 @@
   <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>
   <label class="btn" for="importarArquivo">Importar projeto<input id="importarArquivo" class="sr" type="file" accept=".json,application/json" onchange={importar} /></label>
   <button class="btn ghost" type="button" onclick={aoTrocarTema} aria-label="Alternar tema claro ou escuro" aria-pressed={tema === "dark"}>◐</button>
+  <Conta {avisar} />
 </header>
 
 <dialog bind:this={dlgNovo} aria-labelledby="tituloNovo">

@@ -1,0 +1,38 @@
+nome: bff
+dono: time-plataforma
+imagem:
+  repositorio: ghcr.io/bruno-bronks/esquadro-bff
+  # Atualizado após cada release (digest da imagem assinada).
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+replicas: 1                  # 1 réplica: a renovação de sessão é coordenada em memória (ADR-0016)
+# Borda = nginx do host (ADR-0013): /auth e /v1 → 127.0.0.1:30083
+servico:
+  tipo: NodePort
+  nodePort: 30083
+  permitirDoHost: true
+ingressoDe: []               # ninguém dentro do cluster chama o BFF; só o nginx do host
+imagePullSecrets: [ghcr]
+recursos:
+  requests: { cpu: 25m, memory: 48Mi }
+  limits: { cpu: 300m, memory: 128Mi }
+env:
+  LOG_LEVEL: info
+  APP_URL: https://marcenaria.bronks.ia.br
+  UPSTREAM_PROJETO: http://projeto-svc     # Service no mesmo namespace (porta 80)
+# Criados por configurar-zitadel-oidc.py (bff-oidc) e preparar-bff.sh (bff-sessao)
+envDeSecret:
+  - { nome: ZITADEL_ISSUER, secret: bff-oidc, chave: ZITADEL_ISSUER }
+  - { nome: ZITADEL_PROJECT_ID, secret: bff-oidc, chave: ZITADEL_PROJECT_ID }
+  - { nome: OIDC_CLIENT_ID, secret: bff-oidc, chave: OIDC_CLIENT_ID }
+  - { nome: OIDC_CLIENT_SECRET, secret: bff-oidc, chave: OIDC_CLIENT_SECRET }
+  - { nome: SESSION_KEY, secret: bff-sessao, chave: SESSION_KEY }
+saidaPara:
+  - to:
+      - podSelector:
+          matchLabels: { app.kubernetes.io/name: projeto-svc }
+    ports:
+      - { port: 8080, protocol: TCP }
+  - to:
+      - ipBlock: { cidr: 2.25.140.67/32 }   # Zitadel pelo nginx do host (https://auth.bronks.ia.br, TLS verificado)
+    ports:
+      - { port: 443, protocol: TCP }

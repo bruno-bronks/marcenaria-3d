@@ -1,9 +1,10 @@
 // Rotas de projetos — contrato OpenAPI 1.1.0 (docs/contracts/openapi/esquadro-api.yaml).
 import { randomUUID } from "node:crypto";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { normalizarProjeto, type Projeto } from "@esquadro/core";
 import type { Comando } from "@esquadro/editor-estado";
 import type { RepositorioProjetos } from "../../../application/projetos";
+import { TokenInvalido, podeEscreverProjetos, podeLerProjetos, type Autenticador, type Identidade } from "../../../application/identidade";
 
 const ID = "^[A-Za-z0-9_.-]{1,64}$";
 const COMANDOS = ["projeto.renomear", "ambiente.alterar", "cliente.alterar", "config.alterar", "modulo.adicionar", "modulo.remover", "modulo.alterar", "peca.override"];
@@ -33,24 +34,48 @@ const corpoOperacoes = {
 type Problema = (reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) => FastifyReply;
 const etag = (rev: number) => `"${rev}"`;
 
-export function registrarRotasProjetos(app: FastifyInstance, deps: { repo: RepositorioProjetos; tenant: string; problema: Problema }) {
-  const { repo, tenant, problema } = deps;
-  const AUTOR = "dono";   // até a F2.3: usuário único
+const IDENTIDADE = Symbol("identidade");
+type ComIdentidade = FastifyRequest & { [IDENTIDADE]?: Identidade };
+const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export function registrarRotasProjetos(raiz: FastifyInstance, deps: { repo: RepositorioProjetos; autenticar: Autenticador; problema: Problema }) {
+  const { repo, autenticar, problema } = deps;
+  const quem = (req: FastifyRequest) => (req as ComIdentidade)[IDENTIDADE]!;
+
+  raiz.register(async (app) => {
+  // SPEC-007 R4/R5: autenticação e papel ANTES de qualquer acesso ao banco.
+  app.addHook("preHandler", async (req, reply) => {
+    let id: Identidade | null;
+    try {
+      id = await autenticar(req.headers.authorization);
+    } catch (e) {
+      if (!(e instanceof TokenInvalido)) throw e;
+      req.log.info({ motivo: e.message }, "token recusado");
+      id = null;
+    }
+    if (!id) {
+      reply.header("www-authenticate", 'Bearer realm="esquadro"');
+      return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar");
+    }
+    const permitido = ESCRITA.has(req.method) ? podeEscreverProjetos(id) : podeLerProjetos(id);
+    if (!permitido) return problema(reply, 403, "SEM_PERMISSAO", "Seu papel não permite esta ação");
+    (req as ComIdentidade)[IDENTIDADE] = id;
+  });
   const naoEncontrado = (r: FastifyReply) => problema(r, 404, "PROJETO_NAO_ENCONTRADO", "Projeto não encontrado");
   const normalizar = (doc: unknown) => normalizarProjeto(doc as Projeto, randomUUID);
 
   app.get<{ Querystring: { limite?: number } }>("/v1/projetos", {
     schema: { querystring: { type: "object", properties: { limite: { type: "integer", minimum: 1, maximum: 100 } } } },
-  }, async (req) => ({ itens: await repo.listar(tenant, req.query.limite ?? 100), proximoCursor: null }));
+  }, async (req) => ({ itens: await repo.listar(quem(req).tenant, req.query.limite ?? 100), proximoCursor: null }));
 
   app.post<{ Body: { projeto: unknown } }>("/v1/projetos", { schema: { body: corpoProjeto } }, async (req, reply) => {
-    const r = await repo.criar(tenant, normalizar(req.body.projeto), AUTOR);
+    const r = await repo.criar(quem(req).tenant, normalizar(req.body.projeto), quem(req).sujeito);
     if (!r.ok) return problema(reply, 409, "PROJETO_JA_EXISTE", "Já existe um projeto com este identificador");
     return reply.code(201).header("etag", etag(r.registro.rev)).send(r.registro);
   });
 
   app.get<{ Params: { id: string } }>("/v1/projetos/:id", { schema: { params: paramId } }, async (req, reply) => {
-    const r = await repo.obter(tenant, req.params.id);
+    const r = await repo.obter(quem(req).tenant, req.params.id);
     return r ? reply.header("etag", etag(r.rev)).send(r) : naoEncontrado(reply);
   });
 
@@ -58,20 +83,21 @@ export function registrarRotasProjetos(app: FastifyInstance, deps: { repo: Repos
     const ifMatch = req.headers["if-match"];
     const revEsperada = typeof ifMatch === "string" ? Number(ifMatch.replace(/^W\//, "").replace(/"/g, "")) : NaN;
     if (!Number.isInteger(revEsperada)) return problema(reply, 428, "PRECONDICAO_OBRIGATORIA", "Informe a revisão atual no cabeçalho If-Match");
-    const r = await repo.salvar(tenant, req.params.id, normalizar(req.body.projeto), revEsperada, AUTOR);
+    const r = await repo.salvar(quem(req).tenant, req.params.id, normalizar(req.body.projeto), revEsperada, quem(req).sujeito);
     if (r.ok) return reply.header("etag", etag(r.registro.rev)).send(r.registro);
     if (r.motivo === "nao-encontrado") return naoEncontrado(reply);
     return problema(reply, 409, "PROJETO_CONFLITO", "Este projeto foi alterado em outro lugar. Recarregue para continuar.", `Revisão atual: ${r.revAtual}`);
   });
 
   app.get<{ Params: { id: string }; Querystring: { limite?: number } }>("/v1/projetos/:id/revisoes", { schema: { params: paramId } }, async (req, reply) => {
-    const r = await repo.revisoes(tenant, req.params.id, req.query.limite ?? 50);
+    const r = await repo.revisoes(quem(req).tenant, req.params.id, req.query.limite ?? 50);
     return r ? { itens: r, proximoCursor: null } : naoEncontrado(reply);
   });
 
   app.post<{ Params: { id: string }; Body: { dispositivoId: string; operacoes: { seq: number; comando: Comando }[] } }>(
     "/v1/projetos/:id/operacoes", { schema: { params: paramId, body: corpoOperacoes } }, async (req, reply) => {
-      const r = await repo.aplicarOperacoes(tenant, req.params.id, req.body.dispositivoId, req.body.operacoes, AUTOR);
+      const r = await repo.aplicarOperacoes(quem(req).tenant, req.params.id, req.body.dispositivoId, req.body.operacoes, quem(req).sujeito);
       return r ? reply.header("etag", etag(r.rev)).send(r) : naoEncontrado(reply);
     });
+  });
 }
