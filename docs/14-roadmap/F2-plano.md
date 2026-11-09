@@ -58,7 +58,7 @@ Cada incremento atravessa o pipeline inteiro (testes → imagem assinada → Git
 | E2E (Chromium, local, CI **e produção**) | ✅ 7/7: cena desenhada, worker, validação, Ctrl+Z, corte, IndexedDB, **offline**, axe sem violações graves |
 | Bundle inicial | ✅ ~46 kB gzip (Three.js em chunk à parte, 142 kB) |
 
-Pendências conhecidas: fontes Barlow servidas localmente (hoje caem no fallback do sistema); arrastar módulos no piso com o mouse (hoje pelo inspetor); mutation testing do pacote de estado.
+Pendências conhecidas da F2.1 — **resolvidas em 2026-11-09** (seção 10).
 
 ## 3. Gate de saída da F2.1
 - Cobertura ≥ 80 % (estado ≥ 95 %), mutação ≥ 70 % no pacote de estado.
@@ -162,3 +162,17 @@ Decisões em [SPEC-004 v1.1 §7](../02-spec-driven/specs/SPEC-004-catalogo-e-con
 |---|---|
 | O CI validava os contratos com `npx` **sem lockfile**: dependências indiretas eram instaladas na hora, fora da política de 7 dias. Uma execução falhou porque um pacote (`@aws-sdk/core@3.980.2`) tinha sido publicado minutos antes | Ferramentas fixadas no pacote `tools/contratos`, no lockfile do workspace |
 | Ao fixar, a política de confiança do pnpm **barrou** `rollup@2.80.0` (sem proveniência, depois de versões com proveniência), puxado pelo `@asyncapi/cli` — o `npx` instalava sem checar | Troca do CLI pela biblioteca `@asyncapi/parser` (não depende do Rollup): nenhuma exceção aberta na política |
+
+## 10. Acabamentos da F2.1 (2026-11-09) — executados pelo roteador de modelos
+
+| Tarefa | Modelo (roteador) | Estado |
+|---|---|---|
+| QR das etiquetas agrupando módulos vizinhos | Sonnet (médio) | ✅ ~48 % menor; QR decodificado no teste |
+| Fontes Barlow e Barlow Condensed servidas pelo site (Fontsource, `font-src 'self'`) | Sonnet (médio) | ✅ 6 woff2 (~131 kB); JS inicial inalterado; E2E confere a carga |
+| Arrastar módulos no piso com o mouse | Opus (complexo) | ✅ limites do ambiente com rotação, grade de 10 mm, um passo de desfazer, Esc cancela; E2E com mouse real (falha com o arrastar desligado) |
+| Mutation testing do estado do editor | Opus (complexo, piso de CI) | ✅ **89,4 %** (gate 70 %), em todo push e no nightly |
+
+Achados da mutação:
+- **Configuração:** o teste de importação lia os projetos de referência por caminho relativo (`../../core/...`), que não existe na cópia isolada do Stryker. Os 115 mutantes de `importacao.ts` apareciam "sem cobertura", e a pontuação caía para 62 %. Agora o core expõe esses projetos como subpath do pacote.
+- **Lacunas de teste reais:** a robustez da importação de um `localStorage` corrompido ou fora do formato não tinha testes. Foram 23 testes novos, e `importacao.ts` subiu de 65,5 % para 92,2 %.
+- **Gate inoperante:** o job de mutação só rodava em pull request, e o projeto faz push direto na `main`, então ele nunca rodava. Agora o estado do editor é verificado em todo push.

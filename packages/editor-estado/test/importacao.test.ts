@@ -1,6 +1,7 @@
 // Tarefa 2 da F2.1 — importação do protótipo (RF-081) e de arquivos exportados.
 import { describe, expect, it } from "vitest";
-import projetos from "../../core/test/caracterizacao/projetos.golden.json";
+// Pelo pacote (não por caminho relativo): o Stryker roda numa cópia isolada deste pacote, onde ../../core não existe.
+import projetos from "@esquadro/core/fixtures/projetos-golden.json";
 import { consolidar, maxRectsBSSFLegado, type Projeto } from "@esquadro/core";
 import { exportarArquivo, importarArquivo, importarDoPrototipo } from "../src/index";
 

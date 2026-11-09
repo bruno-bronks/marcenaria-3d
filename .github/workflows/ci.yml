@@ -95,6 +95,26 @@ jobs:
           FC_RUNS: "100"
         run: pnpm exec stryker run --incremental
 
+  mutacao-estado:
+    # O job "mutacao" (core) só roda em pull request, e o projeto faz push direto na main:
+    # sem este job o gate de mutação nunca rodava. O estado do editor leva ~2 min — cabe em todo push.
+    name: mutation testing — estado do editor (≥ 70 %)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.34.8
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @esquadro/editor-estado...
+      - name: Stryker (gate ≥ 70 %)
+        working-directory: packages/editor-estado
+        run: pnpm exec stryker run
+
   contratos:
     name: contratos OpenAPI + AsyncAPI
     runs-on: ubuntu-24.04

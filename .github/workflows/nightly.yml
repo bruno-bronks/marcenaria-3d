@@ -30,8 +30,14 @@ jobs:
         env:
           FC_RUNS: "100"
         run: pnpm exec stryker run
+      - name: Mutation testing completo — estado do editor
+        if: always()
+        working-directory: packages/editor-estado
+        run: pnpm exec stryker run
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: relatorio-mutacao
-          path: packages/core/reports/mutation/
+          path: |
+            packages/core/reports/mutation/
+            packages/editor-estado/reports/mutation/

@@ -99,6 +99,12 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@stryker-mutator/core':
+        specifier: 8.7.1
+        version: 8.7.1
+      '@stryker-mutator/vitest-runner':
+        specifier: 8.7.1
+        version: 8.7.1(@stryker-mutator/core@8.7.1)(vitest@2.1.8(@types/node@22.10.2)(jsdom@30.1.3)(lightningcss@1.33.0))
       '@vitest/coverage-v8':
         specifier: 2.1.8
         version: 2.1.8(vitest@2.1.8(@types/node@22.10.2)(jsdom@30.1.3)(lightningcss@1.33.0))
@@ -4595,7 +4601,7 @@ snapshots:
     dependencies:
       '@ampproject/remapping': 2.3.0
       '@babel/code-frame': 7.29.7
-      '@babel/generator': 7.25.9
+      '@babel/generator': 7.29.12
       '@babel/helper-compilation-targets': 7.29.7
       '@babel/helper-module-transforms': 7.29.7(@babel/core@7.25.9)
       '@babel/helpers': 7.29.10
@@ -5531,7 +5537,7 @@ snapshots:
       fast-memoize: 2.5.2
       immer: 9.0.21
       lodash: 4.18.1
-      tslib: 2.7.0
+      tslib: 2.9.1
       urijs: 1.19.11
 
   '@stoplight/json@3.21.0':
@@ -6006,7 +6012,7 @@ snapshots:
 
   angular-html-parser@6.0.2:
     dependencies:
-      tslib: 2.7.0
+      tslib: 2.9.1
 
   ansi-escapes@4.3.2:
     dependencies:
@@ -8155,7 +8161,7 @@ snapshots:
 
   rxjs@7.8.2:
     dependencies:
-      tslib: 2.7.0
+      tslib: 2.9.1
 
   sade@1.8.1:
     dependencies:
