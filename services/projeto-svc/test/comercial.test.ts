@@ -132,6 +132,17 @@ describe("validade (R14)", () => {
   });
 });
 
+describe("autenticação antes de ler o corpo", () => {
+  it("sem login, corpo inválido ou enorme: 401 em todas as rotas de escrita (o servidor nem processa o corpo)", async () => {
+    const grande = "x".repeat(1_000_000);
+    for (const [url, payload] of [["/v1/orcamentos", {}], ["/v1/projetos", { lixo: 1 }], ["/v1/catalogo/importacoes", { conteudo: grande }]] as const) {
+      const r = await app.inject({ method: "POST", url, payload });
+      expect(r.statusCode, url).toBe(401);
+      expect(r.json()).toMatchObject({ codigo: "NAO_AUTENTICADO" });
+    }
+  });
+});
+
 describe("isolamento e papéis", () => {
   it("outra empresa: não emite sobre o projeto (404) nem lê o orçamento (404)", async () => {
     const p = await criarProjeto();

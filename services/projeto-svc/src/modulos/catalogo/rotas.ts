@@ -15,7 +15,7 @@ export function registrarRotasCatalogo(raiz: FastifyInstance, deps: { repo: Repo
   const quem = (req: FastifyRequest) => (req as ComIdentidade)[IDENTIDADE]!;
 
   raiz.register(async (app) => {
-    app.addHook("preHandler", async (req, reply) => {
+    app.addHook("onRequest", async (req, reply) => {   // antes de ler o corpo: sem login, nem parsing
       let id: Identidade | null;
       try { id = await autenticar(req.headers.authorization); }
       catch (e) { if (!(e instanceof TokenInvalido)) throw e; id = null; }

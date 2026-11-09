@@ -44,7 +44,7 @@ export function registrarRotasProjetos(raiz: FastifyInstance, deps: { repo: Repo
 
   raiz.register(async (app) => {
   // SPEC-007 R4/R5: autenticação e papel ANTES de qualquer acesso ao banco.
-  app.addHook("preHandler", async (req, reply) => {
+  app.addHook("onRequest", async (req, reply) => {   // antes de ler o corpo: sem login, nem parsing
     let id: Identidade | null;
     try {
       id = await autenticar(req.headers.authorization);
