@@ -20,3 +20,15 @@ O ADR-0009 escolheu o Keycloak (~700 MB) e registrou o Zitadel como alternativa 
 
 ## Confirmação
 Teste E2E de login (código + PKCE pelo BFF); teste garantindo que nenhum token aparece em `localStorage`/`sessionStorage`; consumo de memória do pod medido e registrado no ADR-0013.
+
+## Resultado da implantação (2026-11-09)
+| Item | Resultado |
+|---|---|
+| Versão | Zitadel **v4.20.0** no chart oficial 10.4.0 (o padrão do chart, v4.19.2, está entre as versões com avisos graves corrigidos na 4.19.5) |
+| Banco | `zitadel` no Postgres nativo, papel sem superusuário; `init` só na etapa `zitadel` (esquemas internos), já que banco e papel foram pré-criados |
+| Login | Embutido (V1); o contêiner do Login V2 não é implantado (memória e superfície de ataque) |
+| Segurança | Pod Security `restricted` em todos os contêineres; NetworkPolicy default-deny; NodePort 30082 só em localhost (fechado de fora) |
+| OIDC | *issuer* `https://auth.bronks.ia.br`, PKCE `S256` |
+| Memória medida | **68 MB** em operação |
+| Lição | O `setup` depende dos esquemas criados pelo `init`: desligar o init inteiro quebra a instalação; a etapa `init zitadel` roda com o próprio papel |
+
