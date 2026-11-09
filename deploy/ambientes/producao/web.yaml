@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: web
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "11"
+spec:
+  project: esquadro
+  sources:
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
+      targetRevision: main
+      path: deploy/apps/_chart
+      helm:
+        valueFiles:
+          - $valores/deploy/apps/web/values.yaml
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
+      targetRevision: main
+      ref: valores
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: esquadro
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
