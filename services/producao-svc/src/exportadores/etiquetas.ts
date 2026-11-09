@@ -7,14 +7,26 @@ import { esc, fitasDaPeca, urlPeca, veio, type Arquivo, type Contexto } from "./
 
 export type FormatoEtiqueta = "a4" | "termica";
 
-/** Matriz do QR → um único <path> (determinístico; sem <script>, sem imagem externa). */
+/**
+ * Matriz do QR → um único <path> (determinístico; sem <script>, sem imagem externa).
+ * Módulos escuros consecutivos na mesma linha viram um só retângulo (`h{n}`), o que encolhe bastante o arquivo.
+ */
 export function qrSvg(texto: string, tamanhoMm: number): string {
   const qr = qrcode(0, "M");
   qr.addData(texto, "Byte");
   qr.make();
   const n = qr.getModuleCount(), margem = 2, total = n + margem * 2;
   let d = "";
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + margem} ${r + margem}h1v1h-1z`;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!qr.isDark(r, c)) continue;
+      let fim = c + 1;
+      while (fim < n && qr.isDark(r, fim)) fim++;
+      const run = fim - c;
+      d += `M${c + margem} ${r + margem}h${run}v1h-${run}z`;
+      c = fim - 1;
+    }
+  }
   return `<svg class="qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${tamanhoMm}mm" height="${tamanhoMm}mm" shape-rendering="crispEdges" role="img" aria-label="QR da peça"><rect width="${total}" height="${total}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
 

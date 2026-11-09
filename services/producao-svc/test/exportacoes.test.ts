@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import jsQR from "jsqr";
+import qrcode from "qrcode-generator";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import type { webcrypto } from "node:crypto";
 import { CATALOGO_BASE, buscarItem, consolidar, criarModulo, itemParaCentavos, normalizarProjeto, type ItemCatalogoCentavos, type ProjetoNormalizado } from "@esquadro/core";
@@ -12,6 +13,7 @@ import { lerConfig } from "../src/config";
 import { criarServicoExportacao, type FonteProjetos } from "../src/application/exportacao";
 import { exportarDxf } from "../src/exportadores/dxf";
 import { COLUNAS_CSV } from "../src/exportadores/csv";
+import { qrSvg } from "../src/exportadores/etiquetas";
 import type { Contexto } from "../src/exportadores/comum";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO_ZITADEL = "398864433880760367", ORG = "398856000000000001";
@@ -139,9 +141,9 @@ function decodificarQrSvg(svg: string): string | null {
   const total = Number(/viewBox="0 0 (\d+) /.exec(svg)![1]);
   const escala = 6, lado = total * escala;
   const px = new Uint8ClampedArray(lado * lado * 4).fill(255);
-  for (const m of svg.matchAll(/M(\d+) (\d+)h1v1h-1z/g)) {
-    const c = Number(m[1]), r = Number(m[2]);
-    for (let y = r * escala; y < (r + 1) * escala; y++) for (let x = c * escala; x < (c + 1) * escala; x++) {
+  for (const m of svg.matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
+    const c = Number(m[1]), r = Number(m[2]), n = Number(m[3]);
+    for (let y = r * escala; y < (r + 1) * escala; y++) for (let x = c * escala; x < (c + n) * escala; x++) {
       const o = (y * lado + x) * 4; px[o] = px[o + 1] = px[o + 2] = 0;
     }
   }
@@ -159,6 +161,23 @@ describe("etiquetas (T-SPEC-005-05)", () => {
     expect(decodificarQrSvg(qrs[0]!)).toBe(`${APP_URL}/p/cozinha-1/${pecas[0]!.code}?r=42`);
     expect(decodificarQrSvg(qrs.at(-1)!)).toBe(`${APP_URL}/p/cozinha-1/${pecas.at(-1)!.code}?r=42`);
     for (const pessoal of ["Maria", "99999", "Rua A"]) expect(r.body).not.toContain(pessoal);
+  });
+
+  it("QR agrupa módulos consecutivos: SVG pelo menos 40% menor que o módulo a módulo", () => {
+    const url = "https://marcenaria.exemplo.com/p/cozinha-1/P12?r=42";
+    const novo = qrSvg(url, 22);
+    // Versão antiga, calculada como a função fazia: um retângulo 1×1 por módulo escuro.
+    const qr = qrcode(0, "M");
+    qr.addData(url, "Byte");
+    qr.make();
+    const n = qr.getModuleCount(), margem = 2, total = n + margem * 2;
+    let d = "";
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + margem} ${r + margem}h1v1h-1z`;
+    const antigo = `<svg class="qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="22mm" height="22mm" shape-rendering="crispEdges" role="img" aria-label="QR da peça"><rect width="${total}" height="${total}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+    expect(Buffer.byteLength(novo)).toBeLessThanOrEqual(Buffer.byteLength(antigo) * 0.6);
+    expect(decodificarQrSvg(novo)).toBe(url);
+    expect(qrSvg(url, 22)).toBe(novo);
+    expect(novo).not.toMatch(/<script|<image/i);
   });
 
   it("formato térmico: página de 100 × 50 mm", async () => {
