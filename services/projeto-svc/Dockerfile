@@ -2,7 +2,7 @@
 # Build a partir da raiz do monorepo:  docker build -f services/projeto-svc/Dockerfile -t esquadro-projeto-svc .
 # Em CI as imagens base são fixadas por digest (Renovate atualiza) — docs/09-qualidade/sast-sbom.md §4.
 
-FROM node:22.12.0-bookworm-slim AS build
+FROM node:22.19.0-bookworm-slim AS build
 # corepack do Node 22.12 tem chaves de assinatura do npm desatualizadas → pnpm fixado via npm
 RUN npm install -g pnpm@10.34.8 --no-fund --no-audit
 WORKDIR /repo

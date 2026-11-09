@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Build a partir da raiz do monorepo:  docker build -f apps/web/Dockerfile -t esquadro-web .
-FROM node:22.12.0-bookworm-slim AS build
+FROM node:22.19.0-bookworm-slim AS build
 RUN npm install -g pnpm@10.34.8 --no-fund --no-audit
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
