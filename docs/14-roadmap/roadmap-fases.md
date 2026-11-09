@@ -44,7 +44,7 @@ gantt
 - Pipeline completo (G1–G4) com um serviço "esqueleto" (`projeto-svc` hello) atravessando todos os gates, incluindo DAST e canary.
 - **Pronto quando:** deploy de produção 100 % por Git; trace ponta a ponta; DR ensaiado.
 
-**Andamento (2026-11-08):**
+**Andamento (2026-11-09) — caminho completo funcionando: commit → CI → imagem assinada → GitOps (Argo CD) → k3s → HTTPS público.**
 
 | Item | Estado |
 |---|---|
@@ -56,7 +56,7 @@ gantt
 | Cadeia de suprimentos: actions por SHA, pnpm 10 com `minimumReleaseAge`/`trustPolicy`, lockfile regenerado, Renovate | ✅ 30 achados do Semgrep e 6 CVEs do Trivy corrigidos ([sast-sbom §3](../09-qualidade/sast-sbom.md)) |
 | GitOps: chart comum, Argo CD (App of Apps), políticas Kyverno | ✅ `helm lint` + kubeconform estrito (k8s 1.31); manifest aponta para o digest assinado real |
 | k3s mínimo na VPS compartilhada ([ADR-0013](../04-arquitetura/adr/ADR-0013-k3s-minimo-vps-compartilhada.md)) | ✅ **no ar**: k3s v1.36.5, Argo CD core v3.5.6, `projeto-svc` `Synced/Healthy` pelo digest assinado; outros projetos intactos |
-| Domínio `marcenaria.bronks.ia.br` + TLS | ⏳ aguardando registro DNS |
+| Domínio público com TLS | ✅ **https://marcenaria.bronks.ia.br** — Let's Encrypt (renovação automática pelo certbot), HTTP→HTTPS 301, HSTS; nginx do host → NodePort em localhost; outros sites intactos |
 | Bucket de backup, OTel/observabilidade, ensaio de DR | ⏳ entram com o primeiro serviço com dados (F2) ou na VPS dedicada |
 
 **Contexto — VPS (resolvido pelo ADR-0013):** `2.25.140.67` hospeda mais de 25 contêineres de outros projetos, com nginx nas portas 80/443, 2 vCPU, 2,7 GB de RAM livres e disco 83 % ocupado. O plano do ADR-0002 (k3s + Traefik + UFW *default deny* + troca da porta SSH + cerca de 12 GB de stack) derrubaria esses serviços. Nada foi alterado no servidor (só leitura). A decisão está com o produto.
