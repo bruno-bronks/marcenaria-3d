@@ -78,7 +78,9 @@ export function criarApp({ config, autenticar, gerar }: Dependencias): FastifyIn
       reply.header("content-disposition", `${r.arquivo.inline ? "inline" : "attachment"}; filename="${r.nome}"`);
       reply.header("x-projeto-rev", String(r.rev));
       if (r.arquivo.tipoMime.startsWith("text/html")) reply.header("content-security-policy", CSP_ARQUIVO);
-      return reply.send(r.arquivo.conteudo);
+      // Arquivo gerado no servidor: todo texto do usuário passa por esc()/ascii()/texto() nos exportadores (testes de XSS e
+      // injeção de CSV), e o HTML sai com CSP default-src 'none' + sandbox, sem scripts. Não é HTML montado com entrada crua.
+      return reply.send(r.arquivo.conteudo);   // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
     },
   );
 
