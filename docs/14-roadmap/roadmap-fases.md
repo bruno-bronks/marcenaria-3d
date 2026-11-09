@@ -55,10 +55,11 @@ gantt
 | Release `release.yml`: imagem → GHCR, SBOM CycloneDX, Grype (0 crítica), assinatura e atestação Cosign | ✅ **verde no GitHub** (atestação SLSA do GitHub só quando o repo for público) |
 | Cadeia de suprimentos: actions por SHA, pnpm 10 com `minimumReleaseAge`/`trustPolicy`, lockfile regenerado, Renovate | ✅ 30 achados do Semgrep e 6 CVEs do Trivy corrigidos ([sast-sbom §3](../09-qualidade/sast-sbom.md)) |
 | GitOps: chart comum, Argo CD (App of Apps), políticas Kyverno | ✅ `helm lint` + kubeconform estrito (k8s 1.31); manifest aponta para o digest assinado real |
-| `infra/cloud-init.yaml` (hardening + k3s) e runbook | ✅ escrito · ⛔ **não aplicado**: a VPS informada é um servidor de produção compartilhado (ver abaixo) |
-| VPS dedicada, bucket de backup, OTel/observabilidade, ensaio de DR | ⏳ dependem da decisão sobre a VPS |
+| k3s mínimo na VPS compartilhada ([ADR-0013](../04-arquitetura/adr/ADR-0013-k3s-minimo-vps-compartilhada.md)) | ✅ **no ar**: k3s v1.36.5, Argo CD core v3.5.6, `projeto-svc` `Synced/Healthy` pelo digest assinado; outros projetos intactos |
+| Domínio `marcenaria.bronks.ia.br` + TLS | ⏳ aguardando registro DNS |
+| Bucket de backup, OTel/observabilidade, ensaio de DR | ⏳ entram com o primeiro serviço com dados (F2) ou na VPS dedicada |
 
-**Bloqueio — VPS:** `2.25.140.67` hospeda mais de 25 contêineres de outros projetos, com nginx nas portas 80/443, 2 vCPU, 2,7 GB de RAM livres e disco 83 % ocupado. O plano do ADR-0002 (k3s + Traefik + UFW *default deny* + troca da porta SSH + cerca de 12 GB de stack) derrubaria esses serviços. Nada foi alterado no servidor (só leitura). A decisão está com o produto.
+**Contexto — VPS (resolvido pelo ADR-0013):** `2.25.140.67` hospeda mais de 25 contêineres de outros projetos, com nginx nas portas 80/443, 2 vCPU, 2,7 GB de RAM livres e disco 83 % ocupado. O plano do ADR-0002 (k3s + Traefik + UFW *default deny* + troca da porta SSH + cerca de 12 GB de stack) derrubaria esses serviços. Nada foi alterado no servidor (só leitura). A decisão está com o produto.
 - RNF: 010–012, 030–033, 060–062, 070–071 · ADR: 0002, 0003, 0004, 0007, 0008.
 
 ## F2 — Paridade com o protótipo (8 semanas)

@@ -40,3 +40,17 @@ Qualquer um destes: primeiro tenant pagante (F3), necessidade de Postgres gerenc
 - Antes e depois da instalação: lista de contêineres e vhosts idêntica; `curl` nos vhosts existentes com o mesmo código HTTP.
 - `ss -tlnp`: nenhuma porta nova em `0.0.0.0` além do que o UFW já bloqueia; NodePorts só em `127.0.0.1`.
 - `systemctl show k3s -p MemoryMax` = 1G; consumo do Esquadro (k3s + Argo + pods) ≤ 1,5 GB.
+
+## Resultado da implantação (2026-11-08)
+| Verificação | Resultado |
+|---|---|
+| Outros projetos (contêineres, portas públicas, código HTTP de cada vhost) | Idênticos antes/depois da instalação e após o deploy |
+| Portas 6443, 10250 e NodePort 30081 vistas da internet | Fechadas (UFW + `nodeport-addresses=127.0.0.1/32`) |
+| Host → `projeto-svc` (`127.0.0.1:30081`) através da NetworkPolicy | `/healthz`, `/readyz` e `/v1/info` → 200 |
+| Pod Security `restricted` | Pod privilegiado recusado na admissão |
+| Imagem | Puxada do GHCR **pelo digest assinado** (`sha256:cd931861…`) |
+| Argo CD | `esquadro-raiz` e `projeto-svc` `Synced/Healthy`; AppProject restrito `esquadro` (o *core* não cria o `default`) |
+| Memória | k3s 721 MB (teto 1 GB) + pods 493 MB ≈ **1,2 GB**; disponível no host caiu de ~2,7 GB para **~1,8 GB** |
+
+O consumo ficou ~0,1 GB acima da estimativa. O gatilho de migração "memória disponível do host < 1,5 GB por 7 dias" passa a ser monitorado.
+

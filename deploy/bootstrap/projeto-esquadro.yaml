@@ -21,4 +21,4 @@ spec:
     - group: ""
       kind: ResourceQuota      # quota é definida pela plataforma (bootstrap), não pelas aplicações
   orphanedResources:
-    warn: true
+    warn: false            # o namespace argocd contém os componentes do próprio Argo CD
