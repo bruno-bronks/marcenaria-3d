@@ -4,9 +4,14 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buscarItem, gerarPecas, type ItemCatalogo, type Modulo } from "@esquadro/core";
 import type { ProjetoEditor } from "@esquadro/editor-estado";
 import { layoutModulo, poseDaPeca, type LayoutPeca } from "./layout";
+import { ControleArraste, type ModuloArrastavel } from "./arrastar";
 
 export type Vista = "3d" | "frente" | "planta";
-export interface OpcoesCena { aoSelecionar: (moduloId: string | null, pecaKey: string | null) => void }
+export interface OpcoesCena {
+  aoSelecionar: (moduloId: string | null, pecaKey: string | null) => void;
+  /** Arrastar no piso terminou: grava UMA alteração (um passo de desfazer). Sem ela, arrastar fica desligado. */
+  aoMover?: (moduloId: string, x: number, z: number) => void;
+}
 
 const cssVar = (nome: string, padrao: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(nome).trim() || padrao;
@@ -60,6 +65,8 @@ export class Cena {
   private pedido = 0;
   private obs: ResizeObserver;
   private apontado: { x: number; y: number } | null = null;
+  private arraste = new ControleArraste();
+  private planoArraste = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   constructor(private canvas: HTMLCanvasElement, private opts: OpcoesCena) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -77,8 +84,12 @@ export class Cena {
     this.scene.add(sol, this.sala, this.modulos, this.cotas);
     this.atualizarTema();
 
-    canvas.addEventListener("pointerdown", (e) => { this.apontado = { x: e.clientX, y: e.clientY }; });
+    // Captura: dispara ANTES do pointerdown dos OrbitControls, para desligar a órbita quando o gesto é um arraste.
+    canvas.addEventListener("pointerdown", (e) => this.aoPressionar(e), { capture: true });
+    canvas.addEventListener("pointermove", (e) => this.aoMoverPonteiro(e));
     canvas.addEventListener("pointerup", (e) => this.aoSoltar(e));
+    canvas.addEventListener("pointercancel", () => this.cancelarArraste());
+    window.addEventListener("keydown", this.aoTeclar);
     this.obs = new ResizeObserver(() => this.redimensionar());
     this.obs.observe(canvas.parentElement ?? canvas);
     this.redimensionar();
@@ -117,6 +128,7 @@ export class Cena {
 
   destruir() {
     cancelAnimationFrame(this.pedido); this.obs.disconnect(); this.controls.dispose();
+    window.removeEventListener("keydown", this.aoTeclar);
     this.limpar(this.sala); this.limpar(this.modulos); this.limpar(this.cotas);
     this.materiais.forEach((m) => m.dispose()); this.texturas.forEach((t) => t.dispose());
     this.renderer.dispose();
@@ -252,13 +264,79 @@ export class Cena {
   }
 
   // ---------- interação e quadro ----------
-  private aoSoltar(e: PointerEvent) {
-    if (!this.apontado || Math.hypot(e.clientX - this.apontado.x, e.clientY - this.apontado.y) > 4) return; // foi arraste de órbita
+  private apontar(e: PointerEvent) {
     const r = this.canvas.getBoundingClientRect();
-    const ponto = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    this.raycaster.setFromCamera(ponto, this.camera);
-    const hit = this.raycaster.intersectObjects(this.pickables, false)[0];
-    const u = hit?.object.userData as { moduloId?: string; pecaKey?: string } | undefined;
+    this.raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+  }
+
+  private acertar(e: PointerEvent): { moduloId?: string; pecaKey?: string } | undefined {
+    this.apontar(e);
+    return this.raycaster.intersectObjects(this.pickables, false)[0]?.object.userData as { moduloId?: string; pecaKey?: string } | undefined;
+  }
+
+  /** Ponto (mm) no plano horizontal da base do módulo arrastado — o módulo acompanha o cursor mesmo se for aéreo. */
+  private pontoNoPlano(e: PointerEvent): { x: number; z: number } | null {
+    this.apontar(e);
+    const p = this.raycaster.ray.intersectPlane(this.planoArraste, new THREE.Vector3());
+    return p ? { x: p.x * 1000, z: p.z * 1000 } : null;
+  }
+
+  private posicionarGrupo(m: ModuloArrastavel, x: number, z: number) {
+    const g = this.grupos.get(m.id);
+    if (!g) return;
+    g.position.x = (x + m.w / 2) / 1000;
+    g.position.z = (z + m.d / 2) / 1000;
+    this.marcarSelecao(); this.construirCotas(); this.pedirQuadro();
+  }
+
+  private aoPressionar(e: PointerEvent) {
+    this.apontado = { x: e.clientX, y: e.clientY };
+    // Só arrasta o módulo JÁ selecionado, com o botão principal: clicar seleciona; arrastar o vazio gira a câmera.
+    if (e.button !== 0 || !this.opts.aoMover || !this.moduloSelecionado || !this.projeto) return;
+    if (this.acertar(e)?.moduloId !== this.moduloSelecionado) return;
+    const m = this.projeto.modules.find((x) => x.id === this.moduloSelecionado);
+    if (!m) return;
+    this.planoArraste.constant = -m.y / 1000;
+    const ancora = this.pontoNoPlano(e);
+    if (!ancora) return;
+    this.arraste.iniciar({ id: m.id, x: m.x, z: m.z, w: m.w, d: m.d, rot: m.rot }, ancora);
+    this.controls.enabled = false;
+    this.canvas.setPointerCapture?.(e.pointerId);
+    this.canvas.style.cursor = "grabbing";
+  }
+
+  private aoMoverPonteiro(e: PointerEvent) {
+    const m = this.arraste.modulo;
+    if (!m || !this.projeto) return;
+    const p = this.pontoNoPlano(e);
+    const pos = p && this.arraste.mover(p, this.projeto.room);
+    if (pos) this.posicionarGrupo(m, pos.x, pos.z);
+  }
+
+  private aoTeclar = (e: KeyboardEvent) => { if (e.key === "Escape" && this.arraste.arrastando) { e.stopPropagation(); this.cancelarArraste(); } };
+
+  private encerrarArraste() {
+    this.controls.enabled = true;
+    this.canvas.style.cursor = "";
+    this.apontado = null;
+  }
+
+  private cancelarArraste() {
+    const m = this.arraste.cancelar();
+    if (!m) return;
+    this.posicionarGrupo(m, m.x, m.z);
+    this.encerrarArraste();
+  }
+
+  private aoSoltar(e: PointerEvent) {
+    if (this.arraste.arrastando) {
+      const r = this.arraste.terminar();
+      this.encerrarArraste();
+      if (r) this.opts.aoMover?.(r.id, r.x, r.z);   // um comando só → um Ctrl+Z desfaz o arraste inteiro
+      return;
+    }
+    if (!this.apontado || Math.hypot(e.clientX - this.apontado.x, e.clientY - this.apontado.y) > 4) return; // foi arraste de órbita
+    const u = this.acertar(e);
     this.opts.aoSelecionar(u?.moduloId ?? null, u?.pecaKey ?? null);
   }
 

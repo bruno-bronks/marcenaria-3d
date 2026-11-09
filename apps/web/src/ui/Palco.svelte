@@ -18,7 +18,13 @@
     // three.js num chunk próprio: a UI aparece antes da cena
     import("../viewer/cena").then(({ Cena }) => {
       if (destruida) return;
-      try { cena = new Cena(canvas, { aoSelecionar: (m, p) => editor.selecionar(m, p) }); }
+      try {
+        cena = new Cena(canvas, {
+          aoSelecionar: (m, p) => editor.selecionar(m, p),
+          // Recusado pela validação: o projeto não muda, então a cena é redesenhada e o módulo volta ao lugar.
+          aoMover: (id, x, z) => { if (!editor.alterarModulo(id, { x, z }).ok) cena?.atualizar(editor.projeto, editor.catalogo); },
+        });
+      }
       catch { erro = "Este navegador não conseguiu iniciar a visualização 3D (WebGL). Os demais painéis funcionam normalmente."; }
     });
     return () => { destruida = true; cena?.destruir(); };
@@ -51,7 +57,7 @@
   </div>
   {#if erro}<div class="empty3d" role="status">{erro}</div>
   {:else if !editor.projeto.modules.length}<div class="empty3d">Adicione um módulo pela lista à esquerda.</div>{/if}
-  <div class="stage-info">Arraste para girar · role para aproximar · clique numa peça para selecionar</div>
+  <div class="stage-info">Arraste para girar · role para aproximar · clique numa peça para selecionar · arraste o módulo selecionado para movê-lo (Esc cancela)</div>
 </section>
 
 <style>

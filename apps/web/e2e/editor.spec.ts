@@ -82,3 +82,55 @@ test("acessibilidade: nenhuma violação grave ou crítica (axe)", async ({ page
   const graves = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   expect(graves.map((v) => `${v.id}: ${v.nodes.length} nó(s) — ${v.help}`)).toEqual([]);
 });
+
+test("fontes Barlow e Barlow Condensed são servidas na mesma origem e carregam (CSP font-src 'self')", async ({ page }) => {
+  await expect.poll(() => page.evaluate(async () => {
+    await document.fonts.ready;
+    return document.fonts.check('16px "Barlow"');
+  })).toBe(true);
+  const carregadas = await page.evaluate(() =>
+    [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")));
+  expect(carregadas).toContain("Barlow");
+  expect(carregadas).toContain("Barlow Condensed");
+});
+
+test("arrastar o módulo selecionado no piso move o módulo; um Ctrl+Z desfaz o arraste inteiro", async ({ page }) => {
+  await expect.poll(() => cenaDesenhada(page), { timeout: 15_000 }).toBeGreaterThan(20);
+  // Nicho novo (fica selecionado) no centro do ambiente de exemplo (3400 × 2600): na vista Planta, ele cai no centro da tela.
+  await page.getByRole("heading", { name: "Adicionar módulo" }).locator("..").getByRole("button", { name: /Nicho/ }).click();
+  const posX = page.getByLabel("Posição X");
+  await posX.fill("1400"); await posX.press("Tab");
+  const daParede = page.getByLabel("Da parede");
+  await daParede.fill("1150"); await daParede.press("Tab");
+  await expect(posX).toHaveValue("1400");
+  await page.getByRole("button", { name: "Planta", exact: true }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  const canvas = page.locator("section.stage canvas");
+  const caixa = (await canvas.boundingBox())!;
+  const cx = caixa.x + caixa.width / 2, cy = caixa.y + caixa.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(cx + i * 8, cy, { steps: 2 });
+  await page.mouse.up();
+
+  await expect.poll(async () => Number(await posX.inputValue())).toBeGreaterThan(1400);
+  await expect(page.getByLabel("Da parede")).toHaveValue("1150");   // arrastou só no eixo X da tela
+
+  await page.keyboard.press("Control+z");
+  await expect(posX).toHaveValue("1400");                            // um passo de desfazer para o arraste todo
+  await expect(page.getByRole("button", { name: /Nicho/ }).first()).toBeVisible();   // o módulo continua lá
+});
+
+test("arrastar o fundo (sem módulo selecionado embaixo) continua girando a câmera e não move nada", async ({ page }) => {
+  await expect.poll(() => cenaDesenhada(page), { timeout: 15_000 }).toBeGreaterThan(20);
+  await page.getByRole("button", { name: /Balcão pia/ }).first().click();
+  const posX = await page.getByLabel("Posição X").inputValue();
+  const canvas = page.locator("section.stage canvas");
+  const caixa = (await canvas.boundingBox())!;
+  await page.mouse.move(caixa.x + 20, caixa.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(caixa.x + 160, caixa.y + 60, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByLabel("Posição X")).toHaveValue(posX);
+});
