@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: zitadel
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"     # identidade antes das aplicações
+spec:
+  project: esquadro
+  sources:
+    - repoURL: https://charts.zitadel.com
+      chart: zitadel
+      targetRevision: 10.4.0              # imagem fixada em v4.20.0 nos valores (ADR-0015)
+      helm:
+        releaseName: zitadel
+        valueFiles:
+          - $valores/deploy/apps/zitadel/values.yaml
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
+      targetRevision: main
+      ref: valores
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: identidade                  # criado pelo preparar-zitadel.sh (Pod Security restricted)
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 5m }
