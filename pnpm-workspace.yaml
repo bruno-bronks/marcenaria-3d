@@ -5,6 +5,10 @@ packages:
 # Cadeia de suprimentos (docs/09-qualidade/sast-sbom.md §3) — exige pnpm ≥ 10.26
 minimumReleaseAge: 10080          # 7 dias: não instala versões recém-publicadas
 trustPolicy: no-downgrade         # bloqueia atualização que rebaixe garantias de publicação
+# A checagem de proveniência mira sequestro com publicação RECENTE. Versões com mais de 1 ano
+# de uso público (ex.: backports como semver@6.3.1, undici-types@6.x) são dispensadas dela;
+# continuam cobertas por Trivy/Grype e pela idade mínima.
+trustPolicyIgnoreAfter: 525600    # minutos (365 dias)
 blockExoticSubdeps: true          # dependências transitivas só do registro
 onlyBuiltDependencies:            # scripts de instalação só para pacotes aprovados
   - esbuild

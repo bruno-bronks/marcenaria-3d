@@ -46,6 +46,17 @@ Revisado a cada ADR novo e trimestralmente (Threat Dragon, arquivo em `docs/09-q
 - **Renovate**: PRs agrupados semanais; *automerge* de *patch* com testes verdes; `minimumReleaseAge: 7 days` (defesa contra pacotes comprometidos recém-publicados).
 - **Trivy fs** / **osv-scanner** no PR; **Grype** sobre o SBOM da imagem.
 - `pnpm` com `onlyBuiltDependencies` (scripts de instalação só para pacotes aprovados), lockfile obrigatório e `--frozen-lockfile` no CI; `uv lock` com *hashes*.
+- **Políticas do pnpm ≥ 10.26 em `pnpm-workspace.yaml`** (implantadas na F1, 2026-11-08):
+
+  | Configuração | Valor | Efeito |
+  |---|---|---|
+  | `minimumReleaseAge` | `10080` (7 dias) | Nenhuma versão com menos de 7 dias entra no lockfile |
+  | `trustPolicy` | `no-downgrade` | Bloqueia versão sem proveniência quando versões anteriores tinham *trusted publisher* (sinal de sequestro) |
+  | `trustPolicyIgnoreAfter` | `525600` (1 ano) | A checagem de proveniência vale para publicações recentes; versões com mais de 1 ano de uso público ficam fora dela (evita falsos positivos de *backports*, ex.: `semver@6.3.1`) e seguem cobertas por Trivy/Grype |
+  | `blockExoticSubdeps` | `true` | Transitivas só do registro (sem git/tarball) |
+
+  **Achados da implantação:** o lockfile gerado antes da política continha **45 de 429 pacotes com menos de 7 dias** (dois publicados no mesmo dia), além do `pino@9.14.0` publicado sem proveniência após versões que a tinham. O lockfile foi **regenerado do zero** com as políticas ativas, sem nenhum *override*: o resultado tem 0 pacotes com menos de 7 dias, e o `pino` foi para a 10.4.0, com proveniência SLSA. O Trivy também barrou 6 CVEs altas no `fastify@5.1.0` (bypass de validação e de autenticação), corrigidas com a atualização para a 5.12.7.
+- **Actions do GitHub fixadas por SHA de commit**, com a tag em comentário; o Renovate (`helpers:pinGitHubActionDigests`) mantém. Contexto `github`/`steps` nunca é interpolado em `run:`, sempre passa por `env:` (regra Semgrep `run-shell-injection`).
 - Licenças: `license-checker`/`pip-licenses` — proibidas AGPL/SSPL em dependências de runtime dos serviços.
 
 ## 4. SBOM e proveniência
