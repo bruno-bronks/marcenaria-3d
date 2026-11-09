@@ -23,11 +23,19 @@ No GitHub: *Settings → Developer settings → Personal access tokens (classic)
 ## Passo 3 — bootstrap do GitOps
 
 ```bash
-cd /root && git clone https://github.com/bruno-bronks/marcenaria-3d.git   # ou copiar a pasta
-GHCR_TOKEN=$(cat) bash marcenaria-3d/infra/k3s-compartilhado/bootstrap-gitops.sh   # colar o token, Ctrl-D
+# o repositório é copiado para /root/marcenaria-3d via SSH (git archive), sem credencial no servidor
+bash /root/marcenaria-3d/infra/k3s-compartilhado/bootstrap-gitops.sh   # pede o token sem exibir
 ```
 
 O script instala o Argo CD *core* v3.5.6 com limites, gera a **deploy key** e imprime a chave pública, que deve ser cadastrada como *deploy key* **somente leitura** do repositório. Em seguida cria o namespace `esquadro` (Pod Security `restricted` + quota) e o *pull secret*, e aplica o App of Apps. Ao final, o `projeto-svc` responde em `http://127.0.0.1:30081` (apenas em localhost).
+
+### Renovar o token do GHCR (a cada 90 dias), sem exibir na tela
+
+```bash
+read -rsp "Token: " T; echo
+k3s kubectl -n esquadro create secret docker-registry ghcr --docker-server=ghcr.io   --docker-username=bruno-bronks --docker-password="$T" --dry-run=client -o yaml | k3s kubectl apply -f -
+unset T
+```
 
 ## Passo 4 — domínio
 

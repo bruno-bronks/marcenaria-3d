@@ -6,7 +6,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "10"
 spec:
-  project: default
+  project: esquadro
   sources:
     - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
       targetRevision: main

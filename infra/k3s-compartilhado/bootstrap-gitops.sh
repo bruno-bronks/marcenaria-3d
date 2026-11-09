@@ -1,21 +1,25 @@
 #!/usr/bin/env bash
 # Bootstrap do GitOps no k3s mínimo (ADR-0013). Única operação manual; depois tudo vem do Git.
 # Pré-requisito: instalar.sh concluído. Rodar como root na VPS, a partir de uma cópia do repositório:
-#   GHCR_TOKEN=$(cat) bash infra/k3s-compartilhado/bootstrap-gitops.sh   # cole o token e Ctrl-D
-# GHCR_TOKEN = Personal Access Token (classic) só com o escopo read:packages. Não é gravado em disco.
+#   bash infra/k3s-compartilhado/bootstrap-gitops.sh     # pede o token sem mostrar na tela
+# Token = Personal Access Token (classic) só com o escopo read:packages. Não é exibido nem gravado em disco.
 set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 K="k3s kubectl"
 CHAVE=/root/.esquadro/argocd-deploy-key
 REPO_SSH="git@github.com:bruno-bronks/marcenaria-3d.git"
 
-: "${GHCR_TOKEN:?defina GHCR_TOKEN (PAT com read:packages)}"
+if [[ -z "${GHCR_TOKEN:-}" ]]; then
+  read -rsp "Token do GHCR (read:packages, não aparece na tela): " GHCR_TOKEN; echo
+fi
+[[ "$GHCR_TOKEN" == ghp_* ]] || { echo "token inválido (esperado ghp_...)"; exit 1; }
 
 echo "== 1. Argo CD core v3.5.6"
 $K create namespace argocd --dry-run=client -o yaml | $K apply -f -
 $K apply -k "$RAIZ/deploy/bootstrap/argocd-core" --server-side --force-conflicts >/dev/null
 $K -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
 $K -n argocd rollout status deployment/argocd-repo-server --timeout=300s
+$K apply -f "$RAIZ/deploy/bootstrap/projeto-esquadro.yaml"   # core não cria o projeto "default"
 
 echo "== 2. deploy key (somente leitura) para o repositório privado"
 if [[ ! -f "$CHAVE" ]]; then ssh-keygen -q -t ed25519 -N "" -C "argocd@esquadro-1" -f "$CHAVE"; fi
@@ -25,7 +29,7 @@ $K -n argocd create secret generic repo-marcenaria-3d \
   --dry-run=client -o yaml | $K label --local -f - argocd.argoproj.io/secret-type=repository -o yaml | $K apply -f -
 
 echo "== 3. namespace da aplicação (PSA restricted + quota) e pull secret do GHCR"
-$K apply -f "$RAIZ/deploy/ambientes/producao/namespace-esquadro.yaml"
+$K apply -f "$RAIZ/deploy/bootstrap/namespace-esquadro.yaml"
 $K -n esquadro create secret docker-registry ghcr --docker-server=ghcr.io \
   --docker-username=bruno-bronks --docker-password="$GHCR_TOKEN" --dry-run=client -o yaml | $K apply -f -
 unset GHCR_TOKEN

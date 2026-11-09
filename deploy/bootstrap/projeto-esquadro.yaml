@@ -1,0 +1,24 @@
+# AppProject restrito (o Argo CD "core" não cria o projeto "default" — ADR-0013).
+# Princípio do menor privilégio: só este repositório, só estes namespaces, só Namespace no escopo do cluster.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: esquadro
+  namespace: argocd
+spec:
+  description: Esquadro 3D — aplicações e App of Apps
+  sourceRepos:
+    - git@github.com:bruno-bronks/marcenaria-3d.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: esquadro
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota      # quota é definida pela plataforma (bootstrap), não pelas aplicações
+  orphanedResources:
+    warn: true
