@@ -119,4 +119,7 @@ Projeto criado num navegador abre em outro; conflito de revisão tratado; RLS co
 | Deploy: imagem do BFF, Secrets, vhost `/auth` e `/v1` → BFF | ✅ projeto-svc sem NodePort (só o BFF o alcança) |
 | **Decisão de produto (2026-11-09): meio-termo.** Editor aberto como demonstração local (RNF-053); faixa "Demonstração" com Entrar; **exportar pede login**; offline segue completo | ✅ 61 testes de unidade/componente, E2E 7/7 |
 
+| **Login de ponta a ponta em produção** (2026-11-09): Entrar → Zitadel (senha + MFA) → callback → sessão → nome e papéis no editor | ✅ sem erros no BFF; nenhum token recusado no projeto-svc |
+| Achado | O teto de memória do k3s (800M/1G, ADR-0013) estrangulou o plano de controle depois de Zitadel + BFF (`k3s-server` ~800 MB): API sem resposta, carga 47 na VPS → 1200M/1536M; demais sistemas sem reinício nem perda de saúde |
+
 Observação: o bloqueio de exportação é uma **regra de produto**, não um controle de segurança. Os dados de demonstração já estão no navegador do próprio visitante. O que é protegido de fato (projetos no servidor, dados de clientes) exige token na API.
