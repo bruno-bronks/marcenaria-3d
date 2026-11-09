@@ -1,0 +1,16 @@
+{
+  "name": "@esquadro/contratos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Validação dos contratos OpenAPI/AsyncAPI com ferramentas FIXADAS no lockfile (política de 7 dias e de confiança do pnpm), em vez de npx sem lockfile.",
+  "scripts": {
+    "openapi": "redocly lint ../../docs/contracts/openapi/esquadro-api.yaml",
+    "asyncapi": "node validar-asyncapi.mjs ../../docs/contracts/asyncapi/esquadro-events.yaml",
+    "validar": "pnpm run openapi && pnpm run asyncapi"
+  },
+  "devDependencies": {
+    "@asyncapi/parser": "3.6.6",
+    "@redocly/cli": "1.25.15"
+  }
+}

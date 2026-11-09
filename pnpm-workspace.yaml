@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "services/*"
   - "apps/*"
+  - "tools/contratos"
 
 # Cadeia de suprimentos (docs/09-qualidade/sast-sbom.md §3) — exige pnpm ≥ 10.26
 minimumReleaseAge: 10080          # 7 dias: não instala versões recém-publicadas

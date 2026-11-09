@@ -19,7 +19,7 @@ O usuário autorizou o uso desses subagentes para executar tarefas classificadas
 ## Comandos
 - pnpm: `npx -y pnpm@10.34.8 …` (o pnpm não está no PATH). Suíte: `-r typecheck`, `-r test`; editor: `--filter @esquadro/web test:e2e`.
 - Grafo de código: `~/.local/bin/graphify.exe update .` (sem LLM).
-- Contrato: `npx -y @redocly/cli@1.25.15 lint docs/contracts/openapi/esquadro-api.yaml`.
+- Contratos (OpenAPI + AsyncAPI, ferramentas fixadas no lockfile): `npx -y pnpm@10.34.8 --filter @esquadro/contratos validar`.
 
 ## Regras fixas
 - Português do Brasil com acentuação correta em todo texto visível e nos documentos.

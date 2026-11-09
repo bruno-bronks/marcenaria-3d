@@ -155,3 +155,10 @@ Decisões em [SPEC-004 v1.1 §7](../02-spec-driven/specs/SPEC-004-catalogo-e-con
 | Contrato 1.4.0 | ✅ Redocly sem erros |
 | Achado | **Defeito da F2.1:** o orçamento do editor sempre calculava com o catálogo base; item próprio aparecia no 3D, mas o preço era ignorado → corrigido; Palco e Inspetor também montavam o catálogo em ordens diferentes |
 | Achado | O teste de propriedade achou preço `0,001` gravado como R$ 0,00; o teste de linhas achou o número da linha deslocado por linha vazia; o teste com banco real achou "mudança" falsa a cada reimportação (o `jsonb` reordena as chaves) → todos corrigidos |
+
+## 9. Cadeia de suprimentos — validação de contratos (2026-11-09)
+
+| Achado | Ação |
+|---|---|
+| O CI validava os contratos com `npx` **sem lockfile**: dependências indiretas eram instaladas na hora, fora da política de 7 dias. Uma execução falhou porque um pacote (`@aws-sdk/core@3.980.2`) tinha sido publicado minutos antes | Ferramentas fixadas no pacote `tools/contratos`, no lockfile do workspace |
+| Ao fixar, a política de confiança do pnpm **barrou** `rollup@2.80.0` (sem proveniência, depois de versões com proveniência), puxado pelo `@asyncapi/cli` — o `npx` instalava sem checar | Troca do CLI pela biblioteca `@asyncapi/parser` (não depende do Rollup): nenhuma exceção aberta na política |

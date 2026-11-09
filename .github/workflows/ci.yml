@@ -103,11 +103,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.34.8
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
-      - run: npx -y @redocly/cli@1.25.11 lint docs/contracts/openapi/esquadro-api.yaml
-      - run: npx -y @asyncapi/cli@2.7.1 validate docs/contracts/asyncapi/esquadro-events.yaml
+          cache: pnpm
+      # Ferramentas fixadas no lockfile (idade mínima de 7 dias + política de confiança do pnpm).
+      # Antes: `npx` sem lockfile, que instalava dependências indiretas publicadas minutos antes.
+      - run: pnpm install --frozen-lockfile --filter @esquadro/contratos...
+      - name: OpenAPI (Redocly) e AsyncAPI (@asyncapi/parser)
+        run: pnpm --filter @esquadro/contratos validar
       - name: Quebra de contrato (oasdiff)
         if: github.event_name == 'pull_request'
         env:

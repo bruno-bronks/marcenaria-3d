@@ -11,7 +11,7 @@ Você conduz uma tarefa complexa no repositório Esquadro 3D. O projeto segue um
 
 ## Como trabalhar
 1. Entenda o impacto antes de mudar: leia a SPEC em `docs/02-spec-driven/specs/`, os ADRs em `docs/04-arquitetura/adr/` e, se existir, consulte o grafo do graphify (`graphify-out/graph.json`, ou a skill `graphify` com `graphify query "<pergunta>"`) para ver quem depende do que você vai alterar.
-2. Registre decisões que mudam o desenho (ADR novo ou seção "Decisões" na SPEC) e atualize o contrato se a API mudar (`npx -y @redocly/cli@1.25.15 lint docs/contracts/openapi/esquadro-api.yaml`).
+2. Registre decisões que mudam o desenho (ADR novo ou seção "Decisões" na SPEC) e atualize o contrato se a API mudar (`npx -y pnpm@10.34.8 --filter @esquadro/contratos validar`).
 3. Testes primeiro. Para segurança, teste também o caminho de ataque (token inválido, outra empresa, entrada maliciosa). Para concorrência, teste a corrida.
 4. Rode as suítes de todos os pacotes afetados (`npx -y pnpm@10.34.8 -r typecheck` e `-r test`) e, se tocou o editor, o E2E (`--filter @esquadro/web test:e2e`).
 5. Português do Brasil com acentuação correta em todo texto visível e na documentação.
