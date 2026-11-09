@@ -1,7 +1,8 @@
 // Sessão do usuário pelo BFF (ADR-0016). O navegador nunca vê tokens: só pergunta "quem sou eu" e navega para entrar/sair.
 export interface EstadoSessao {
   autenticado: boolean;
-  usuario?: { nome?: string; email?: string };
+  usuario?: { id?: string; nome?: string; email?: string };
+  organizacao?: string | null;
   papeis?: string[];
 }
 

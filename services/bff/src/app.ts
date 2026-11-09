@@ -152,7 +152,8 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
     const papeis = papeisBrutos && typeof papeisBrutos === "object" && typeof org === "string"
       ? Object.entries(papeisBrutos as Record<string, unknown>).filter(([, v]) => !!v && typeof v === "object" && Object.hasOwn(v, org)).map(([k]) => k)
       : [];
-    return { autenticado: true, usuario: { nome: s.usuario.nome, email: s.usuario.email }, papeis };
+    // id e organização permitem ao editor não misturar projetos de contas diferentes no mesmo navegador
+    return { autenticado: true, usuario: { id: s.usuario.sub, nome: s.usuario.nome, email: s.usuario.email }, organizacao: typeof org === "string" ? org : null, papeis };
   });
 
   app.post("/auth/logout", async (req, reply) => {

@@ -15,6 +15,8 @@ export interface DependenciasEditor {
   agora: () => number;
   atrasoCalculo?: number;
   atrasoSalvar?: number;
+  /** Avisado depois que alterações de um projeto foram gravadas (e enfileiradas para a nuvem). */
+  aoGravar?: (projetoId: string) => void;
 }
 
 const PREF_ATUAL = "projetoAtual";
@@ -52,8 +54,10 @@ export function criarEditor(deps: DependenciasEditor) {
     return enfileirar(async () => {
       await armazem.anexarLog(h.projeto.id, novas);
       await armazem.salvarSnapshot(h.projeto, instante, h.log.at(-1)?.seq ?? 0);
+      await armazem.anexarSaida(h.projeto.id, novas.map((e) => e.comando));   // fila de envio à nuvem (numeração própria)
       desdeCompactacao += novas.length;
       if (desdeCompactacao >= COMPACTAR_A_CADA) { desdeCompactacao = 0; await armazem.compactar(h.projeto.id, instante); }
+      deps.aoGravar?.(h.projeto.id);
     });
   }
 
@@ -153,6 +157,26 @@ export function criarEditor(deps: DependenciasEditor) {
       const { mat: _antigo, ...resto } = m.ov[chave] ?? {};
       const novo = mat ? { ...resto, mat } : resto;
       return executar({ t: "peca.override", moduloId, chave, override: Object.keys(novo).length ? novo : null });
+    },
+
+    /**
+     * Troca um projeto pela versão da nuvem (que já contém tudo o que este navegador enviou).
+     * Recusa (false) se houver alteração local ainda não gravada: a sincronização tenta de novo depois.
+     */
+    async substituirPorRemoto(p: ProjetoEditor): Promise<boolean> {
+      await salvarAgora();
+      await fila;
+      if (historico.projeto.id !== p.id) {
+        await enfileirar(() => armazem.salvarSnapshot(p, agora(), Number.MAX_SAFE_INTEGER));
+        return true;
+      }
+      if (historico.log.length !== persistidos) return false;
+      const sel = selecao;
+      await enfileirar(() => armazem.salvarSnapshot(p, agora(), historico.log.at(-1)?.seq ?? 0));
+      if (historico.log.length !== persistidos || historico.projeto.id !== p.id) return false;
+      await carregarNoEditor(p);
+      if (sel.moduloId && p.modules.some((m) => m.id === sel.moduloId)) selecao = sel;   // mantém a seleção se o módulo ainda existe
+      return true;
     },
 
     desfazer() { if (historico.podeDesfazer) trocarHistorico(desfazerH(historico)); },

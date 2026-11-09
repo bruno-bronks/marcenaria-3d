@@ -4,14 +4,34 @@ import "./app.css";
 import { criarCalculadoraWorker } from "./lib/calculo";
 import { criarEditor } from "./lib/editor.svelte";
 import { abrirArmazem } from "./lib/persistencia";
+import { criarConta } from "./lib/conta.svelte";
+import { criarApiProjetos } from "./lib/nuvem";
+import { criarSincronizador } from "./lib/sincronizador.svelte";
 import { CHAVES_PROTOTIPO } from "@esquadro/editor-estado";
 
 const gerarId = () => crypto.randomUUID();
 
 async function iniciar() {
   const armazem = await abrirArmazem();
-  const editor = criarEditor({ armazem, calcular: await criarCalculadoraWorker(), gerarId, agora: () => Date.now() });
+  let aoGravar: (projetoId: string) => void = () => {};
+  const editor = criarEditor({ armazem, calcular: await criarCalculadoraWorker(), gerarId, agora: () => Date.now(), aoGravar: (id) => aoGravar(id) });
   await editor.iniciar();
+
+  // Nuvem (F2.2 tarefa 5): identificador permanente deste navegador para a idempotência das operações.
+  let dispositivoId = await armazem.lerPreferencia<string>("dispositivoId");
+  if (!dispositivoId) { dispositivoId = gerarId(); await armazem.gravarPreferencia("dispositivoId", dispositivoId); }
+  const conta = criarConta();
+  const sessao = () => (conta.estado && conta.estado !== "carregando" && conta.estado.autenticado ? conta.estado : null);
+  const sync = criarSincronizador({
+    armazem, editor, dispositivoId, api: criarApiProjetos(),
+    usuario: () => sessao()?.usuario?.id ?? null,
+    podeEscrever: () => !!sessao()?.papeis?.some((p) => p === "dono" || p === "projetista"),
+    avisar: (msg) => dispatchEvent(new CustomEvent("esquadro:aviso", { detail: msg })),
+  });
+  aoGravar = () => sync.agendar();
+  addEventListener("online", () => sync.agendar(0));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void sync.verificarRemoto(); });
+  setInterval(() => { if (document.visibilityState === "visible") void sync.verificarRemoto(); }, 60_000);
 
   // Mesma origem do protótipo? Importa os projetos dele uma única vez (RF-081).
   try {
@@ -30,7 +50,7 @@ async function iniciar() {
   document.getElementById("carregando")?.remove();
   mount(App, {
     target: document.getElementById("app")!,
-    props: { editor, temaInicial: preferido, aoTrocarTema: (t) => void armazem.gravarPreferencia("tema", t) },
+    props: { editor, conta, sync, temaInicial: preferido, aoTrocarTema: (t) => void armazem.gravarPreferencia("tema", t) },
   });
 }
 

@@ -7,7 +7,7 @@ import { criarApp, retornoSeguro } from "../src/app";
 import { lerConfig } from "../src/config";
 import { criarClienteOidc } from "../src/oidc";
 import { COOKIE_LOGIN, COOKIE_SESSAO, abrir, selar, type Sessao } from "../src/sessao";
-import { CLIENTE, PROJETO, subirIdp, subirUpstream } from "./idp-falso";
+import { CLIENTE, ORG, PROJETO, subirIdp, subirUpstream } from "./idp-falso";
 
 const APP = "https://marcenaria.exemplo.com";
 const CHAVE = randomBytes(32).toString("base64url");
@@ -122,7 +122,7 @@ describe("sessão", () => {
   it("/auth/sessao informa usuário e papéis, sem token", async () => {
     const { sessao } = await entrar();
     const r = await app.inject({ method: "GET", url: "/auth/sessao", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
-    expect(r.json()).toEqual({ autenticado: true, usuario: { nome: "Bruno Bronks", email: "bruno@exemplo.com" }, papeis: ["projetista"] });
+    expect(r.json()).toEqual({ autenticado: true, usuario: { id: "usuario-1", nome: "Bruno Bronks", email: "bruno@exemplo.com" }, organizacao: ORG, papeis: ["projetista"] });
     expect(r.headers["cache-control"]).toBe("no-store");
   });
 

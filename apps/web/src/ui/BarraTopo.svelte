@@ -5,10 +5,15 @@
   import Conta from "./Conta.svelte";
   import AvisoDemonstracao from "./AvisoDemonstracao.svelte";
   import type { Conta as EstadoConta } from "../lib/conta.svelte";
+  import type { Sincronizador } from "../lib/sincronizador.svelte";
+  import type { ResumoRemoto } from "../lib/nuvem";
+  import StatusNuvem from "./StatusNuvem.svelte";
 
-  let { editor, tema, aoTrocarTema, avisar, conta }: {
-    editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void; conta: EstadoConta;
+  let { editor, tema, aoTrocarTema, avisar, conta, sync }: {
+    editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void; conta: EstadoConta; sync?: Sincronizador;
   } = $props();
+  let soNaNuvem = $state<ResumoRemoto[]>([]);
+  let carregandoNuvem = $state(false);
   let dlgEntrar: HTMLDialogElement;
 
   let dlgNovo: HTMLDialogElement;
@@ -17,7 +22,29 @@
   let novoNome = $state("");
   let novoBase = $state<"vazio" | "exemplo">("vazio");
 
-  async function abrirLista() { projetos = await editor.listarProjetos(); dlgProjetos.showModal(); }
+  async function abrirLista() {
+    projetos = await editor.listarProjetos();
+    soNaNuvem = [];
+    dlgProjetos.showModal();
+    if (sync && conta.autenticado) {
+      carregandoNuvem = true;
+      try { soNaNuvem = await sync.listarSoNaNuvem(projetos.map((p) => p.id)); }
+      catch { avisar("Não foi possível listar os projetos da nuvem agora."); }
+      finally { carregandoNuvem = false; }
+    }
+  }
+  async function abrirDaNuvem(id: string) {
+    try { await sync!.abrirDaNuvem(id); dlgProjetos.close(); avisar("Projeto baixado da nuvem"); }
+    catch { avisar("Não foi possível baixar o projeto agora."); }
+  }
+  async function excluir(p: ResumoProjeto) {
+    const msg = p.naNuvem
+      ? `Remover "${p.nome}" deste navegador? Ele continua guardado na nuvem e pode ser baixado de novo.`
+      : `Excluir "${p.nome}"? Ele só existe neste navegador: não é possível desfazer.`;
+    if (!confirm(msg)) return;
+    await editor.excluir(p.id);
+    projetos = await editor.listarProjetos();
+  }
   async function abrirNovo() { novoNome = `Projeto ${(await editor.listarProjetos()).length + 1}`; dlgNovo.showModal(); }
   function criar() { editor.novoProjeto({ nome: novoNome.trim() || "Projeto", base: novoBase }); dlgNovo.close(); avisar("Projeto criado"); }
 
@@ -45,6 +72,7 @@
   </div>
   <label class="sr" for="nomeProjeto">Nome do projeto</label>
   <input id="nomeProjeto" class="projname" value={editor.projeto.name} onchange={(e) => editor.renomear(e.currentTarget.value)} />
+  {#if sync}<StatusNuvem {conta} {sync} />{/if}
   <button class="btn ghost" type="button" disabled={!editor.podeDesfazer} onclick={() => editor.desfazer()} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button>
   <button class="btn ghost" type="button" disabled={!editor.podeRefazer} onclick={() => editor.refazer()} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">↷</button>
   <span class="sp"></span>
@@ -77,22 +105,45 @@
 </dialog>
 
 <dialog bind:this={dlgProjetos} aria-labelledby="tituloProjetos">
-  <div class="dh"><h2 id="tituloProjetos">Projetos neste navegador</h2><button class="btn ghost" type="button" aria-label="Fechar" onclick={() => dlgProjetos.close()}>✕</button></div>
+  <div class="dh"><h2 id="tituloProjetos">Projetos</h2><button class="btn ghost" type="button" aria-label="Fechar" onclick={() => dlgProjetos.close()}>✕</button></div>
   <div class="db">
-    <ul class="lista">
+    <h3 class="sec">Neste navegador</h3>
+    <ul class="lista" aria-label="Projetos neste navegador">
       {#each projetos as p (p.id)}
         <li>
-          <div><b>{p.nome}</b><small>{p.qtdModulos} módulos · alterado em {data(p.atualizado)}</small></div>
+          <div><b>{p.nome}</b><small>{p.qtdModulos} módulos · alterado em {data(p.atualizado)} · {p.naNuvem ? "na nuvem" : "só neste navegador"}</small></div>
           <button class="btn sm" type="button" disabled={p.id === editor.projeto.id} onclick={async () => { await editor.abrir(p.id); dlgProjetos.close(); }}>Abrir</button>
-          <button class="btn sm danger" type="button" onclick={async () => { if (confirm(`Excluir "${p.nome}"? Não é possível desfazer.`)) { await editor.excluir(p.id); projetos = await editor.listarProjetos(); } }}>Excluir</button>
+          <button class="btn sm danger" type="button" onclick={() => excluir(p)}>{p.naNuvem ? "Remover daqui" : "Excluir"}</button>
         </li>
       {/each}
     </ul>
+    {#if conta.autenticado}
+      <h3 class="sec">Na nuvem, ainda não neste navegador</h3>
+      {#if carregandoNuvem}
+        <p class="vazio">Consultando a nuvem…</p>
+      {:else if soNaNuvem.length}
+        <ul class="lista" aria-label="Projetos só na nuvem">
+          {#each soNaNuvem as p (p.id)}
+            <li>
+              <div><b>{p.nome}</b><small>{p.qtdModulos} módulos · alterado em {new Date(p.atualizadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</small></div>
+              <button class="btn sm" type="button" onclick={() => abrirDaNuvem(p.id)}>Baixar e abrir</button>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="vazio">Todos os seus projetos da nuvem já estão neste navegador.</p>
+      {/if}
+    {:else if conta.demonstracao}
+      <p class="vazio">Entre na sua conta para ver e guardar projetos na nuvem.</p>
+    {/if}
   </div>
   <div class="df"><button class="btn" type="button" onclick={async () => { await editor.duplicar(); dlgProjetos.close(); avisar("Cópia criada"); }}>Duplicar o projeto aberto</button></div>
 </dialog>
 
 <style>
+  .sec { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 4px 0 8px; }
+  .sec + .lista { margin-bottom: 14px; }
+  .vazio { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
   .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .lista li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .lista small { display: block; color: var(--muted); font-size: 12px; }

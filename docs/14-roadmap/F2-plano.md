@@ -97,7 +97,11 @@ Pendências conhecidas: fontes Barlow servidas localmente (hoje caem no fallback
 | 6 Tenant provisório | ✅ API exige `TENANT_PADRAO` (UUID) |
 | 7 Chart (Secret, saída 5432, migração na partida com trava) | ✅ |
 | Achado | O smoke test mostrou o processo **morrendo** num restart do Postgres (evento `error` do pool sem tratamento) → corrigido e coberto por teste |
-| 5 Sincronização no front | ⏳ próximo incremento, agora com login |
+| 5 Sincronização no front | ✅ fila de saída própria no IndexedDB (numeração permanente por projeto), envio por operações idempotentes, recepção de mudanças de fora, indicador "Salvo na nuvem", projetos da nuvem no diálogo Projetos — 17 testes contra servidor falso com a semântica do projeto-svc |
+| Achado | O op-log local **recomeça do seq 1** a cada abertura; usá-lo no envio faria o servidor descartar alterações como "repetidas" (idempotência por dispositivo+seq) → fila de saída com contador próprio, avançado só na mesma transação que grava |
+| Achado | Atualizar o estado de sincronização regravando o registro inteiro voltaria o contador se o editor gravasse no meio → `atualizarSync` mexe só nos campos pedidos |
+| Achado | O primeiro teste de idempotência passava **mesmo sem idempotência** (o reenvio era recusado e o editor convergia por outro caminho, com aviso falso) → teste exige reenvio ignorado em silêncio; verificado com defeito injetado |
+| Isolamento entre contas no mesmo navegador | ✅ cada projeto guarda o dono; projeto de outra conta nunca é enviado para a conta atual |
 
 **Decisão de segurança:** em produção a API de projetos fica **desligada** (sem `TENANT_PADRAO`) até o login da F2.3. Sem autenticação, qualquer pessoa leria e alteraria projetos com dados pessoais de clientes (LGPD). O serviço sobe com o banco migrado e a saúde verificada; a sincronização do editor entra junto com o login.
 

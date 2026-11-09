@@ -2,7 +2,8 @@
   import { untrack } from "svelte";
   import type { Editor } from "./lib/editor.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
-  import { criarConta } from "./lib/conta.svelte";
+  import type { Conta } from "./lib/conta.svelte";
+  import type { Sincronizador } from "./lib/sincronizador.svelte";
   import Documentos from "./ui/Documentos.svelte";
   import Inspetor from "./ui/Inspetor.svelte";
   import Palco from "./ui/Palco.svelte";
@@ -10,10 +11,11 @@
   import PainelCatalogo from "./ui/PainelCatalogo.svelte";
   import PainelModulos from "./ui/PainelModulos.svelte";
 
-  let { editor, temaInicial, aoTrocarTema }: { editor: Editor; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void } = $props();
+  let { editor, conta, sync, temaInicial, aoTrocarTema }: {
+    editor: Editor; conta: Conta; sync: Sincronizador; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
+  } = $props();
   let tema = $state(untrack(() => temaInicial));   // só o valor inicial: depois o tema é do App
   let aba = $state<"mod" | "cat" | "amb">("mod");
-  const conta = criarConta();
   let aviso = $state<string | null>(null);
   let timerAviso: ReturnType<typeof setTimeout> | undefined;
 
@@ -21,6 +23,13 @@
   function trocarTema() { tema = tema === "dark" ? "light" : "dark"; aoTrocarTema(tema); }
   $effect(() => { document.documentElement.dataset.theme = tema; });
   $effect(() => { if (editor.ultimoErro) avisar(editor.ultimoErro); });
+  // Sincroniza ao entrar/sair e ao trocar de projeto
+  $effect(() => { void conta.autenticado; void editor.projeto.id; untrack(() => sync.agendar(0)); });
+  $effect(() => {
+    const ouvir = (e: Event) => avisar((e as CustomEvent<string>).detail);
+    addEventListener("esquadro:aviso", ouvir);
+    return () => removeEventListener("esquadro:aviso", ouvir);
+  });
 
   function atalhos(e: KeyboardEvent) {
     const alvo = e.target as HTMLElement;
@@ -34,7 +43,7 @@
 
 <svelte:window onkeydown={atalhos} />
 
-<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} />
+<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} />
 <main class="ws">
   <aside class="panel left" aria-label="Montagem do projeto">
     <div class="ptabs" role="tablist" aria-label="Painéis">
