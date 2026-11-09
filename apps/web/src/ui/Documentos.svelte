@@ -12,7 +12,7 @@
   let aba = $state<(typeof abas)[number][0]>("orc");
 </script>
 
-<section class="docs" aria-label="Documentos do projeto">
+<section class="docs" id="documentos" tabindex="-1" aria-label="Documentos do projeto">
   <div class="dtabs" role="tablist" aria-label="Documentos do projeto">
     {#each abas as [id, rotulo] (id)}
       <button type="button" role="tab" id="aba-{id}" aria-controls="painel-{id}" aria-selected={aba === id} onclick={() => (aba = id)}>{rotulo}</button>

@@ -62,6 +62,14 @@
     const r = await editor.importarArquivo(await f.text());
     avisar(r.ok ? "Projeto importado" : r.erro);
   }
+  /** A seção fica abaixo do 3D, que ocupa a tela: o botão leva até ela e põe o foco lá (teclado e leitor de tela). */
+  function irParaDocumentos() {
+    const alvo = document.getElementById("documentos");
+    if (!alvo) return;
+    const suave = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    alvo.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
+    alvo.focus({ preventScroll: true });
+  }
   const data = (t: number) => new Date(t).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 </script>
 
@@ -76,6 +84,7 @@
   <button class="btn ghost" type="button" disabled={!editor.podeDesfazer} onclick={() => editor.desfazer()} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button>
   <button class="btn ghost" type="button" disabled={!editor.podeRefazer} onclick={() => editor.refazer()} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">↷</button>
   <span class="sp"></span>
+  <button class="btn" type="button" onclick={irParaDocumentos} title="Orçamento, lista de material, plano de corte, arquivos e etiquetas">Documentos</button>
   <button class="btn" type="button" onclick={abrirNovo}>Novo</button>
   <button class="btn" type="button" onclick={abrirLista}>Projetos</button>
   <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>

@@ -134,6 +134,20 @@ describe("modo demonstração (meio-termo)", () => {
     return { criarUrl };
   }
 
+  it("botão Documentos rola até a seção e põe o foco nela", async () => {
+    const secao = document.createElement("section");
+    secao.id = "documentos"; secao.tabIndex = -1;
+    const rolar = vi.fn();
+    secao.scrollIntoView = rolar;
+    document.body.append(secao);
+    window.matchMedia ??= ((q: string) => ({ matches: false, media: q })) as unknown as typeof window.matchMedia;
+    await barra({ autenticado: true, usuario: { nome: "B" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Documentos" }));
+    expect(rolar).toHaveBeenCalledWith(expect.objectContaining({ block: "start" }));
+    expect(document.activeElement).toBe(secao);
+    secao.remove();
+  });
+
   it("exportar em demonstração: pede login e não gera o arquivo", async () => {
     const { criarUrl } = await barra({ autenticado: false });
     expect(screen.getByRole("heading", { name: "Entre para exportar" })).toBeTruthy();

@@ -10,3 +10,8 @@
   .ws { grid-template-columns: 1fr; height: auto; }
   .ws .stage { height: 62vh; }
 }
+
+/* Botão "Documentos" da barra: a seção não fica escondida sob a barra fixa ao rolar até ela */
+.docs { scroll-margin-top: 72px; }
+.docs:focus { outline: none; }
+.docs:focus-visible { outline: 2px solid var(--pencil); outline-offset: -2px; }
