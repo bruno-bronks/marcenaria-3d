@@ -28,6 +28,9 @@ zitadel:
             Address: brunobronks@yahoo.com.br
             Verified: true
           PasswordChangeRequired: true   # a senha inicial vem do Secret zitadel-env e precisa ser trocada
+        # Sem o usuário de máquina "iam-admin" do chart: ele teria IAM_OWNER (instância inteira) e exigiria que
+        # o job acessasse a API do Kubernetes. A automação usa um service user com ORG_OWNER, criado à parte.
+        Machine: null
     DefaultInstance:
       Features:
         LoginV2:

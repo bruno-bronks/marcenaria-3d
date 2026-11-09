@@ -31,4 +31,6 @@ Teste E2E de login (código + PKCE pelo BFF); teste garantindo que nenhum token 
 | OIDC | *issuer* `https://auth.bronks.ia.br`, PKCE `S256` |
 | Memória medida | **68 MB** em operação |
 | Lição | O `setup` depende dos esquemas criados pelo `init`: desligar o init inteiro quebra a instalação; a etapa `init zitadel` roda com o próprio papel |
+| Lição | A v4 cria instâncias exigindo o Login V2 (`DefaultInstance.Features.LoginV2.Required: true`); sem o contêiner dele, o login dá 404. Fixado `false`, e vale só na criação da instância (o banco foi recriado) |
+| Lição | O chart cria por padrão o usuário de máquina `iam-admin` (IAM_OWNER), com sidecars que precisam da API do Kubernetes, bloqueada pela NetworkPolicy. Desligado (`Org.Machine: null`); a automação usa um service user com ORG_OWNER |
 
