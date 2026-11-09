@@ -5,11 +5,9 @@ imagem:
   # Atualizado por PR automático do workflow release.yml (nunca à mão).
   digest: "sha256:1d92373183bfac8524099bc4a80678ad2883c9eef0dd1b3a9dd3d68507cfdf0e"   # 0.1.0-737bde3
 replicas: 1
-# Fase inicial na VPS compartilhada (ADR-0013): sem BFF ainda, a borda é o nginx do host.
+# F2.3: só o BFF chama o projeto-svc (ClusterIP + NetworkPolicy); o nginx do host não fala mais com ele.
 servico:
-  tipo: NodePort
-  nodePort: 30081            # nginx: marcenaria.bronks.ia.br → 127.0.0.1:30081
-  permitirDoHost: true
+  tipo: ClusterIP
 imagePullSecrets: [ghcr]     # pacote privado no GHCR
 recursos:                    # orçamento ADR-0013 (≤ 1,5 GB no total)
   requests: { cpu: 50m, memory: 64Mi }
