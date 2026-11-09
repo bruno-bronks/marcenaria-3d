@@ -10,6 +10,7 @@ Formato **MADR 4**. Um arquivo por decisão, numeração crescente, nunca apagad
 | [0004](ADR-0004-nats-jetstream.md) | NATS JetStream como barramento de eventos | Aceito |
 | [0005](ADR-0005-core-compartilhado.md) | Núcleo de cálculo `@esquadro/core` compartilhado | Aceito |
 | [0006](ADR-0006-frontend-vite-three.md) | Front com Vite + TypeScript + Three.js ESM | Aceito |
+| [0006a](ADR-0006a-ui-svelte5.md) | UI do editor em Svelte 5 | Aceito |
 | [0007](ADR-0007-opentelemetry.md) | OpenTelemetry + Grafana LGTM self-hosted | Aceito |
 | [0008](ADR-0008-gitops-argocd.md) | GitOps com Argo CD | Aceito |
 | [0009](ADR-0009-keycloak-bff.md) | Keycloak + padrão BFF | Aceito |

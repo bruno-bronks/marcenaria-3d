@@ -1,0 +1,24 @@
+{
+  "name": "@esquadro/editor-estado",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Estado do editor: comandos (Command), desfazer/refazer, op-log e importação do protótipo. TS puro (F2.1).",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@esquadro/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "2.1.8",
+    "fast-check": "3.23.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}
