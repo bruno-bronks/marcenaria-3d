@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em execução — **F2.1 concluída no código e no cluster** (2026-11-09); falta só a rota pública do editor no nginx do host |
+| Status | Em execução — **F2.1 concluída e publicada** em https://marcenaria.bronks.ia.br (2026-11-09); próximo: F2.2 |
 | Fase | F2 do [roadmap](roadmap-fases.md) |
 | Entradas | [SPEC-001](../02-spec-driven/specs/SPEC-001-modulo-parametrico.md), [SPEC-002](../02-spec-driven/specs/SPEC-002-plano-de-corte.md), [SPEC-003](../02-spec-driven/specs/SPEC-003-orcamento-custos.md), [frontend.md](../08-microservicos/frontend.md), protótipo `esquadro.html` |
 | Critério de saída da F2 | Cenários UC-01, UC-03, UC-04 e UC-05 verdes; 3 marceneiros usando por 2 semanas sem voltar ao protótipo |
@@ -55,7 +55,7 @@ Cada incremento atravessa o pipeline inteiro (testes → imagem assinada → Git
 | 5 Viewer Three.js (layout puro testado) | ✅ texturas, portas e gavetas, explodir, cotas, paredes, seleção por clique |
 | 6–8 Painéis, inspetor, documentos, barra | ✅ 48 testes de unidade/componente; `svelte-check` sem avisos de a11y |
 | 9 Imagem, chart, GitOps | ✅ `esquadro-web` (nginx 1.30.4 não-root, CSP sem origens externas) `Synced/Healthy` no k3s |
-| E2E (Chromium, local e CI) | ✅ 7/7: cena desenhada, worker, validação, Ctrl+Z, corte, IndexedDB, **offline**, axe sem violações graves |
+| E2E (Chromium, local, CI **e produção**) | ✅ 7/7: cena desenhada, worker, validação, Ctrl+Z, corte, IndexedDB, **offline**, axe sem violações graves |
 | Bundle inicial | ✅ ~46 kB gzip (Three.js em chunk à parte, 142 kB) |
 
 Pendências conhecidas: fontes Barlow servidas localmente (hoje caem no fallback do sistema); arrastar módulos no piso com o mouse (hoje pelo inspetor); mutation testing do pacote de estado.
