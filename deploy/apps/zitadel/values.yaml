@@ -29,6 +29,9 @@ zitadel:
             Verified: true
           PasswordChangeRequired: true   # a senha inicial vem do Secret zitadel-env e precisa ser trocada
     DefaultInstance:
+      Features:
+        LoginV2:
+          Required: false              # usa o login embutido (/ui/login); o padrão da v4 exigiria o contêiner do Login V2
       LoginPolicy:
         AllowRegister: false             # sem autocadastro público: usuários são convidados
       PasswordComplexityPolicy:
