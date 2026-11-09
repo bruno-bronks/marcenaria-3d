@@ -3,7 +3,7 @@ dono: time-editor
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-web
   # Atualizado a partir do release assinado (nunca à mão sem conferir o digest no log do release.yml).
-  digest: "sha256:c4907be235669634dee285d5c2c47317cb71efbdb50b019a9f491b4c312fff3e"   # 0.1.0-737bde3
+  digest: "sha256:2227c7c5c7f7cda3a867546166f7f0cfa858198fbf286bd58ae7668b445f0cc2"   # 0.1.0-2f4d610
 replicas: 1
 porta: 8080
 # Editor estático (nginx). Borda = nginx do host: marcenaria.bronks.ia.br/ → 127.0.0.1:30080 (ADR-0013)
