@@ -8,3 +8,5 @@ packages/core/reports-stryker.log
 test-results/
 playwright-report/
 __pycache__/
+# grafo de código do graphify (gerado; usado pelo roteador de modelos)
+graphify-out/

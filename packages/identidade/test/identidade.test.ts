@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import {
-  TokenInvalido, autenticadorFixo, autenticadorOidc, podeEscreverProjetos, podeExportarComercial, podeExportarProducao,
+  TokenInvalido, autenticadorFixo, autenticadorOidc, podeEditarCatalogo, podeEscreverProjetos, podeExportarComercial, podeExportarProducao,
   podeLerProjetos, tenantDaOrganizacao, type Identidade, type Papel,
 } from "../src";
 
@@ -66,14 +66,15 @@ describe("autenticadorOidc", () => {
 describe("regras de papel", () => {
   const com = (...papeis: Papel[]): Identidade => ({ tenant: "t", sujeito: "s", papeis });
   it.each([
-    [["dono"], true, true, true, true],
-    [["projetista"], true, true, true, true],
-    [["producao"], true, false, true, false],
-    [["leitura"], true, false, false, false],
-    [[], false, false, false, false],
-  ] as [Papel[], boolean, boolean, boolean, boolean][])("%j → ler %s, escrever %s, produção %s, comercial %s", (papeis, ler, escrever, producao, comercial) => {
+    [["dono"], true, true, true, true, true],
+    [["projetista"], true, true, true, true, true],
+    [["producao"], true, false, true, false, false],
+    [["leitura"], true, false, false, false, false],
+    [[], false, false, false, false, false],
+  ] as [Papel[], boolean, boolean, boolean, boolean, boolean][])("%j → ler %s, escrever %s, produção %s, comercial %s, catálogo %s", (papeis, ler, escrever, producao, comercial, catalogo) => {
     const id = com(...papeis);
-    expect([podeLerProjetos(id), podeEscreverProjetos(id), podeExportarProducao(id), podeExportarComercial(id)]).toEqual([ler, escrever, producao, comercial]);
+    expect([podeLerProjetos(id), podeEscreverProjetos(id), podeExportarProducao(id), podeExportarComercial(id), podeEditarCatalogo(id)])
+      .toEqual([ler, escrever, producao, comercial, catalogo]);
   });
 
   it("autenticadorFixo (desenvolvimento): dono do tenant informado", async () => {
