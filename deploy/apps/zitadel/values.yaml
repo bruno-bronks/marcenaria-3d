@@ -37,9 +37,14 @@ zitadel:
 # Conexão com o Postgres nativo (DSN) e senha inicial do admin, por Secret
 envVarsSecret: zitadel-env
 
-# Sem init job: banco e papel já existem (preparar-zitadel.sh); o init exigiria superusuário do Postgres.
+# Banco e papel já existem (preparar-zitadel.sh). O init roda SÓ a etapa "zitadel" (esquemas internos:
+# eventstore, projections, system) com o próprio papel zitadel — sem as etapas que exigem superusuário.
 initJob:
-  enabled: false
+  enabled: true
+  command: zitadel
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
 setupJob:
   resources:
     requests: { cpu: 50m, memory: 128Mi }
