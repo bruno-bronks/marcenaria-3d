@@ -7,8 +7,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: true,
-    chunkSizeWarningLimit: 700, // three.js fica num chunk próprio, carregado sob demanda
-    rollupOptions: { output: { manualChunks: { three: ["three"] } } },
+    chunkSizeWarningLimit: 700, // three.js vai num chunk próprio pelo import() dinâmico da cena
   },
   resolve: process.env.VITEST ? { conditions: ["browser"] } : undefined,
   test: {

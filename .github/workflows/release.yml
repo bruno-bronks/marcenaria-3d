@@ -4,7 +4,7 @@ name: release
 on:
   push:
     branches: [main]
-    paths: ["services/**", "packages/**", "pnpm-lock.yaml"]
+    paths: ["services/**", "packages/**", "apps/**", "pnpm-lock.yaml"]
 permissions:
   contents: read
 
@@ -18,8 +18,13 @@ jobs:
       id-token: write        # Cosign keyless (OIDC → Fulcio)
       attestations: write
     strategy:
+      fail-fast: false
       matrix:
-        servico: [projeto-svc]
+        include:
+          - servico: projeto-svc
+            pasta: services/projeto-svc
+          - servico: web
+            pasta: apps/web
     env:
       IMAGEM: ghcr.io/${{ github.repository_owner }}/esquadro-${{ matrix.servico }}
     steps:
@@ -33,8 +38,8 @@ jobs:
       - name: Versão
         id: v
         env:
-          SERVICO: ${{ matrix.servico }}
-        run: echo "versao=$(jq -r .version "services/${SERVICO}/package.json")-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          PASTA: ${{ matrix.pasta }}
+        run: echo "versao=$(jq -r .version "${PASTA}/package.json")-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - name: Build e push (reprodutível)
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -42,7 +47,7 @@ jobs:
           SOURCE_DATE_EPOCH: "0"
         with:
           context: .
-          file: services/${{ matrix.servico }}/Dockerfile
+          file: ${{ matrix.pasta }}/Dockerfile
           push: true
           build-args: SERVICE_VERSION=${{ steps.v.outputs.versao }}
           tags: ${{ env.IMAGEM }}:${{ steps.v.outputs.versao }}

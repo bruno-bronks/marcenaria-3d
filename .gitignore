@@ -5,3 +5,5 @@ reports/
 .stryker-tmp/
 *.log
 packages/core/reports-stryker.log
+test-results/
+playwright-report/

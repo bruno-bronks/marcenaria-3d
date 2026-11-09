@@ -1,5 +1,6 @@
 // Cálculo de engenharia/orçamento fora da thread da UI (RNF-002/003). O resumo é serializável
 // (sem referências circulares) para atravessar o postMessage do Web Worker.
+import { wrap } from "comlink";
 import { consolidar, type ConfigProjeto, type PecaConsolidada, type Projeto } from "@esquadro/core";
 
 export interface ColocacaoResumo { code: string; x: number; y: number; w: number; h: number; rot: boolean }
@@ -63,9 +64,8 @@ export function criarAgendador<E, S>(calcular: (e: E) => Promise<S>, entregar: (
 }
 
 /** Calculadora real do navegador: o core roda num Web Worker (Comlink). Coberta pelo E2E. */
-/* v8 ignore next 7 */
+/* v8 ignore next 6 */
 export async function criarCalculadoraWorker(): Promise<(p: Projeto) => Promise<Resumo>> {
-  const { wrap } = await import("comlink");
   const worker = new Worker(new URL("./calculo.worker.ts", import.meta.url), { type: "module" });
   const api = wrap<{ calcularResumo: (p: Projeto) => Resumo }>(worker);
   return (p) => api.calcularResumo(p);

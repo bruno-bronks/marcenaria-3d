@@ -9,3 +9,5 @@ esquadro.html
 infra
 deploy
 .git
+**/test-results
+**/playwright-report
