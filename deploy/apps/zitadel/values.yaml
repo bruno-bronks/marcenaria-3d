@@ -1,0 +1,109 @@
+# Zitadel v4.20.0 no chart oficial 10.4.0 (ADR-0015). Segredos vêm de Secrets criados pelo
+# infra/k3s-compartilhado/preparar-zitadel.sh — nada sensível neste arquivo.
+image:
+  tag: v4.20.0          # o chart 10.4.0 aponta para v4.19.2, VULNERÁVEL (avisos corrigidos na 4.19.5)
+
+replicaCount: 1
+
+zitadel:
+  masterkeySecretName: zitadel-masterkey
+  configmapConfig:
+    ExternalDomain: auth.bronks.ia.br
+    ExternalPort: 443
+    ExternalSecure: true           # TLS termina no nginx do host
+    TLS:
+      Enabled: false
+    Log:
+      Level: info
+      Formatter:
+        Format: json
+    FirstInstance:
+      Org:
+        Name: Esquadro
+        Human:
+          UserName: bruno
+          FirstName: Bruno
+          LastName: Bronks
+          Email:
+            Address: brunobronks@yahoo.com.br
+            Verified: true
+          PasswordChangeRequired: true   # a senha inicial vem do Secret zitadel-env e precisa ser trocada
+    DefaultInstance:
+      LoginPolicy:
+        AllowRegister: false             # sem autocadastro público: usuários são convidados
+      PasswordComplexityPolicy:
+        MinLength: 12
+
+# Conexão com o Postgres nativo (DSN) e senha inicial do admin, por Secret
+envVarsSecret: zitadel-env
+
+# Sem init job: banco e papel já existem (preparar-zitadel.sh); o init exigiria superusuário do Postgres.
+initJob:
+  enabled: false
+setupJob:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+# Login embutido (V1): sem o contêiner Next.js do Login V2 (memória) e fora da superfície dos avisos do Login V2.
+login:
+  enabled: false
+
+resources:
+  requests: { cpu: 50m, memory: 160Mi }
+  limits: { cpu: "1", memory: 512Mi }
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities: { drop: ["ALL"] }
+
+extraManifests:
+  # NodePort fixo, só em localhost (kube-proxy nodeport-addresses=127.0.0.1/32): nginx → 127.0.0.1:30082
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: zitadel-borda
+    spec:
+      type: NodePort
+      selector:
+        app.kubernetes.io/name: zitadel
+        app.kubernetes.io/instance: zitadel
+      ports:
+        - { name: http, port: 8080, targetPort: 8080, nodePort: 30082, protocol: TCP }
+  # default-deny + o mínimo necessário
+  - apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata:
+      name: identidade-padrao
+    spec:
+      podSelector: {}
+      policyTypes: [Ingress, Egress]
+      ingress:
+        - from:
+            - ipBlock: { cidr: 10.42.0.1/32 }     # nginx do host (NodePort) e sondas do kubelet
+          ports:
+            - { port: 8080, protocol: TCP }
+      egress:
+        - to:
+            - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+              podSelector: { matchLabels: { k8s-app: kube-dns } }
+          ports:
+            - { port: 53, protocol: UDP }
+            - { port: 53, protocol: TCP }
+        - to:
+            - ipBlock: { cidr: 10.42.0.1/32 }     # Postgres nativo do host
+          ports:
+            - { port: 5432, protocol: TCP }
+        - to:
+            - ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16] }
+          ports:
+            - { port: 443, protocol: TCP }        # futuro: SMTP via API, provedores externos (Google)
+            - { port: 587, protocol: TCP }        # futuro: SMTP com STARTTLS

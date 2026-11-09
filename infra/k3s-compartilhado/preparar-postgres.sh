@@ -55,7 +55,7 @@ if [[ "$ATUAL" != "*" ]]; then
   $PSQL -c "ALTER SYSTEM SET listen_addresses = '*'"
   log "reiniciando o PostgreSQL (único impacto nos demais projetos)"
   systemctl restart postgresql
-  for i in $(seq 1 20); do sudo -u postgres pg_isready -q && break; sleep 1; done
+  for _ in $(seq 1 20); do sudo -u postgres pg_isready -q && break; sleep 1; done
   if ! sudo -u postgres pg_isready -q; then
     echo "Postgres não voltou: restaurando configuração anterior"
     cp -p "$EST/pg_hba.conf.antes" "$HBA"; cp -p "$EST/postgresql.auto.conf.antes" "$CONF_AUTO" 2>/dev/null || true

@@ -9,11 +9,14 @@ spec:
   description: Esquadro 3D — aplicações e App of Apps
   sourceRepos:
     - git@github.com:bruno-bronks/marcenaria-3d.git
+    - https://charts.zitadel.com            # chart oficial do Zitadel (ADR-0015), versão fixada na Application
   destinations:
     - server: https://kubernetes.default.svc
       namespace: esquadro
     - server: https://kubernetes.default.svc
       namespace: argocd
+    - server: https://kubernetes.default.svc
+      namespace: identidade
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
