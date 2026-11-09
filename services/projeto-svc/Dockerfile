@@ -8,9 +8,11 @@ RUN npm install -g pnpm@10.34.8 --no-fund --no-audit
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/core/package.json packages/core/
+COPY packages/editor-estado/package.json packages/editor-estado/
 COPY services/projeto-svc/package.json services/projeto-svc/
 RUN pnpm install --frozen-lockfile --filter projeto-svc...
 COPY packages/core/src packages/core/src
+COPY packages/editor-estado/src packages/editor-estado/src
 COPY services/projeto-svc/src services/projeto-svc/src
 COPY services/projeto-svc/tsup.config.ts services/projeto-svc/
 RUN pnpm --filter projeto-svc build
