@@ -3,7 +3,7 @@ dono: time-projeto
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-projeto-svc
   # Atualizado por PR automático do workflow release.yml (nunca à mão).
-  digest: "sha256:2b3e49c7b9dbb26e2f10400cba839b0f57e8fa99fcfd681618e9050eab666087"   # 0.1.0-07ccf42
+  digest: "sha256:d53bddad5c2b2282be0f7ca129ebb96730537c2934a3cb266229ff9135dc7355"   # 0.1.0-12f2073
 replicas: 1
 # Fase inicial na VPS compartilhada (ADR-0013): sem BFF ainda, a borda é o nginx do host.
 servico:
