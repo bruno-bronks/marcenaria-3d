@@ -1,0 +1,110 @@
+<script lang="ts">
+  import { exportar, type OpcoesExportacao, type TipoExportacao } from "../lib/exportacoes";
+  import type { Conta } from "../lib/conta.svelte";
+  import type { Sincronizador } from "../lib/sincronizador.svelte";
+
+  let { conta, sync, f }: { conta: Conta; sync: Sincronizador; f?: typeof fetch } = $props();
+
+  let ocupado = $state<TipoExportacao | null>(null);
+  let erro = $state<{ mensagem: string; pecas?: string[] } | null>(null);
+  let feito = $state<string | null>(null);
+  let agrupar = $state(false);
+  let formato = $state<"a4" | "termica">("a4");
+  let whatsapp = $state<string | null>(null);
+
+  const papeis = $derived(conta.estado && conta.estado !== "carregando" && conta.estado.autenticado ? conta.estado.papeis ?? [] : []);
+  const comercial = $derived(papeis.some((p) => p === "dono" || p === "projetista"));
+  const producao = $derived(comercial || papeis.includes("producao"));
+
+  async function gerar(tipo: TipoExportacao, o: OpcoesExportacao = {}) {
+    erro = null; feito = null; whatsapp = null;
+    // Páginas para imprimir: a aba abre JÁ no clique (senão o navegador bloqueia como pop-up).
+    const aba = tipo === "etiquetas" || tipo === "proposta" ? window.open("", "_blank") : null;
+    ocupado = tipo;
+    try {
+      const r = await exportar(tipo, o, { preparar: () => sync.prepararExportacao(), f });
+      if (!r.ok) { aba?.close(); erro = { mensagem: r.mensagem, pecas: r.pecas }; return; }
+      if (r.tipo === "pagina") {
+        if (aba) { aba.opener = null; aba.location.href = r.url; } else location.assign(r.url);
+        feito = tipo === "etiquetas" ? "Etiquetas abertas em outra aba. Use Imprimir (Ctrl+P)." : "Proposta aberta em outra aba. Para PDF: Imprimir → Salvar como PDF.";
+      } else if (r.tipo === "texto") {
+        whatsapp = r.texto;
+        try { await navigator.clipboard.writeText(r.texto); feito = "Resumo copiado. Cole no WhatsApp."; } catch { feito = "Resumo pronto abaixo."; }
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(r.blob); a.download = r.nome; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        feito = `Arquivo ${r.nome} baixado.`;
+      }
+    } finally {
+      ocupado = null;
+    }
+  }
+</script>
+
+<div class="arquivos">
+  {#if conta.estado === "carregando"}
+    <p class="hint">Verificando sua conta…</p>
+  {:else if !conta.autenticado}
+    <p class="hint">Os arquivos de produção (lista de corte, DXF para CNC e etiquetas) e a proposta são gerados no servidor, sempre a partir do projeto salvo na nuvem.</p>
+    {#if conta.estado !== null}<button class="btn pri" type="button" onclick={() => conta.entrar()}>Entrar para gerar arquivos</button>{/if}
+  {:else}
+    <div class="grade">
+      <section aria-labelledby="t-producao">
+        <h3 id="t-producao">Produção</h3>
+        {#if producao}
+          <div class="item">
+            <div><b>Lista de corte</b><small>CSV para planilha ou otimizador de corte</small>
+              <label class="op"><input type="checkbox" bind:checked={agrupar} /> agrupar peças iguais</label></div>
+            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("csv", { agrupar })}>{ocupado === "csv" ? "Gerando…" : "Baixar CSV"}</button>
+          </div>
+          <div class="item">
+            <div><b>Plano de corte</b><small>DXF para CNC, em milímetros</small></div>
+            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("dxf")}>{ocupado === "dxf" ? "Gerando…" : "Baixar DXF"}</button>
+          </div>
+          <div class="item">
+            <div><b>Etiquetas</b><small>Com QR code para cada peça</small>
+              <label class="op">Papel <select bind:value={formato}><option value="a4">A4 (3 × 8)</option><option value="termica">Térmica 100 × 50 mm</option></select></label></div>
+            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("etiquetas", { formato })}>{ocupado === "etiquetas" ? "Gerando…" : "Abrir para imprimir"}</button>
+          </div>
+        {:else}<p class="hint">Seu papel não inclui arquivos de produção.</p>{/if}
+      </section>
+      <section aria-labelledby="t-comercial">
+        <h3 id="t-comercial">Cliente</h3>
+        {#if comercial}
+          <div class="item">
+            <div><b>Proposta comercial</b><small>Para imprimir ou salvar como PDF</small></div>
+            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("proposta")}>{ocupado === "proposta" ? "Gerando…" : "Abrir proposta"}</button>
+          </div>
+          <div class="item">
+            <div><b>Resumo para WhatsApp</b><small>Módulos, total e condições</small></div>
+            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("whatsapp")}>{ocupado === "whatsapp" ? "Gerando…" : "Copiar resumo"}</button>
+          </div>
+        {:else}<p class="hint">A proposta tem dados do cliente e fica com o dono e os projetistas.</p>{/if}
+      </section>
+    </div>
+  {/if}
+
+  {#if erro}
+    <div class="msg erro" role="alert">{erro.mensagem}{#if erro.pecas?.length}<br><small>Peças: {erro.pecas.join(", ")}</small>{/if}</div>
+  {/if}
+  {#if feito}<div class="msg ok" role="status">{feito}</div>{/if}
+  {#if whatsapp}
+    <label class="lab" for="resumoWhats">Resumo para WhatsApp</label>
+    <textarea id="resumoWhats" class="inp" rows="8" readonly value={whatsapp}></textarea>
+    <a class="btn sm" href={`https://wa.me/?text=${encodeURIComponent(whatsapp)}`} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a>
+  {/if}
+</div>
+
+<style>
+  .arquivos { display: grid; gap: 12px; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+  h3 { font-size: 15px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .item > div { display: grid; gap: 2px; }
+  .item small { color: var(--muted); font-size: 13px; }
+  .op { font-size: 13px; display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); }
+  .erro { border-color: var(--danger); color: var(--danger); }
+  .ok { border-color: var(--ok); }
+</style>

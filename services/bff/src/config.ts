@@ -12,8 +12,9 @@ export interface Config {
   oidc: { issuer: string; projetoId: string; clientId: string; clientSecret: string };
   /** Chaves AES-256 da sessão: a primeira cifra; as demais só decifram (rotação sem derrubar sessões). */
   chavesSessao: Buffer[];
-  /** Serviço de projetos dentro do cluster. */
+  /** Serviços dentro do cluster. */
   upstreamProjeto: string;
+  upstreamProducao: string;
   /** Duração máxima de uma sessão, mesmo com refresh (SPEC-007). */
   sessaoMaximaS: number;
 }
@@ -57,7 +58,8 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
     appUrl,
     oidc: { issuer, projetoId, clientId: obrigatoria("OIDC_CLIENT_ID"), clientSecret: obrigatoria("OIDC_CLIENT_SECRET") },
     chavesSessao,
-    upstreamProjeto: env.UPSTREAM_PROJETO ?? "http://projeto-svc.esquadro.svc.cluster.local:8080",
+    upstreamProjeto: env.UPSTREAM_PROJETO ?? "http://projeto-svc",
+    upstreamProducao: env.UPSTREAM_PRODUCAO ?? "http://producao-svc",
     sessaoMaximaS: Number(env.SESSAO_MAXIMA_S ?? 7 * 24 * 3600),
   };
 }

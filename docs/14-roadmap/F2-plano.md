@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em execução — **F2.1 concluída e publicada** em https://marcenaria.bronks.ia.br (2026-11-09); próximo: F2.2 |
+| Status | Em execução — F2.1, F2.2 e F2.3 no ar (2026-11-09); F2.5 em entrega; depois F2.4 e acabamentos |
 | Fase | F2 do [roadmap](roadmap-fases.md) |
 | Entradas | [SPEC-001](../02-spec-driven/specs/SPEC-001-modulo-parametrico.md), [SPEC-002](../02-spec-driven/specs/SPEC-002-plano-de-corte.md), [SPEC-003](../02-spec-driven/specs/SPEC-003-orcamento-custos.md), [frontend.md](../08-microservicos/frontend.md), protótipo `esquadro.html` |
 | Critério de saída da F2 | Cenários UC-01, UC-03, UC-04 e UC-05 verdes; 3 marceneiros usando por 2 semanas sem voltar ao protótipo |
@@ -127,3 +127,17 @@ Projeto criado num navegador abre em outro; conflito de revisão tratado; RLS co
 | Achado | O teto de memória do k3s (800M/1G, ADR-0013) estrangulou o plano de controle depois de Zitadel + BFF (`k3s-server` ~800 MB): API sem resposta, carga 47 na VPS → 1200M/1536M; demais sistemas sem reinício nem perda de saúde |
 
 Observação: o bloqueio de exportação é uma **regra de produto**, não um controle de segurança. Os dados de demonstração já estão no navegador do próprio visitante. O que é protegido de fato (projetos no servidor, dados de clientes) exige token na API.
+
+## 7. F2.5 — Produção
+
+Decisões: [ADR-0017](../04-arquitetura/adr/ADR-0017-producao-svc-exportacoes-sincronas.md) e [SPEC-005 v1.1](../02-spec-driven/specs/SPEC-005-exportacoes-producao.md).
+
+| Tarefa | Estado |
+|---|---|
+| `@esquadro/identidade`: validação do JWT e papéis num pacote só (projeto-svc + producao-svc) | ✅ 15 testes, 100 % linhas / 97 % ramos |
+| `producao-svc`: CSV, DXF R12, etiquetas (A4 3 × 8 e térmica 100 × 50) com QR, proposta e WhatsApp, sempre da revisão salva no servidor | ✅ 17 testes: T-SPEC-005-01…06, papéis, 409/422/404/401, injeção de CSV, XSS (escape + CSP sandbox) |
+| DXF abre no `ezdxf` sem erro (T-SPEC-005-02) | ✅ amostra com os 8 tipos de módulo: 97 peças, 541 entidades, 0 erros; passo no CI |
+| BFF: `/v1/exportacoes` → producao-svc, cabeçalhos do arquivo de volta | ✅ 31 testes |
+| Editor: aba "Arquivos e etiquetas" — sincroniza antes, gera da revisão da nuvem, refaz em 409, explica sobra | ✅ 103 testes de unidade/componente, E2E 7/7 |
+| Contrato 1.3.0: `GET /v1/exportacoes/{tipo}` | ✅ Redocly sem erros |
+| Fora deste incremento (F2.5b) | DXF por peça (RF-056), CorteCloud/LeoPlan, croqui e book técnico, imagem do 3D na proposta |

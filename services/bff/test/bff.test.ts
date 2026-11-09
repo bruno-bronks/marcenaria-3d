@@ -14,6 +14,7 @@ const CHAVE = randomBytes(32).toString("base64url");
 
 let idp: Awaited<ReturnType<typeof subirIdp>>;
 let upstream: Awaited<ReturnType<typeof subirUpstream>>;
+let producao: Awaited<ReturnType<typeof subirUpstream>>;
 let app: FastifyInstance;
 let config: ReturnType<typeof lerConfig>;
 let relogio = Date.now();
@@ -21,17 +22,18 @@ let relogio = Date.now();
 function env(extra: Record<string, string> = {}) {
   return {
     LOG_LEVEL: "silent", APP_URL: APP, ZITADEL_ISSUER: idp.issuer, ZITADEL_PROJECT_ID: PROJETO,
-    OIDC_CLIENT_ID: CLIENTE.id, OIDC_CLIENT_SECRET: CLIENTE.segredo, SESSION_KEY: CHAVE, UPSTREAM_PROJETO: upstream.url, ...extra,
+    OIDC_CLIENT_ID: CLIENTE.id, OIDC_CLIENT_SECRET: CLIENTE.segredo, SESSION_KEY: CHAVE, UPSTREAM_PROJETO: upstream.url, UPSTREAM_PRODUCAO: producao.url, ...extra,
   };
 }
 
 beforeAll(async () => {
   idp = await subirIdp();
   upstream = await subirUpstream();
+  producao = await subirUpstream({ "x-servico": "producao", "content-disposition": 'attachment; filename="a-r1.csv"', "content-security-policy": "sandbox", "x-projeto-rev": "1" });
   config = lerConfig(env());
   app = criarApp({ config, oidc: criarClienteOidc({ ...config.oidc, redirectUri: `${APP}/auth/callback` }), agora: () => relogio });
 });
-afterAll(async () => { await app.close(); await idp.fechar(); await upstream.fechar(); });
+afterAll(async () => { await app.close(); await idp.fechar(); await upstream.fechar(); await producao.fechar(); });
 beforeEach(() => { relogio = Date.now(); idp.estado.duracaoAt = 300; idp.estado.falharRefresh = false; });
 
 const setCookies = (r: LightMyRequestResponse) => ([] as string[]).concat(r.headers["set-cookie"] ?? []);
@@ -196,6 +198,18 @@ describe("proxy /v1", () => {
     expect(eco.authorization).not.toContain("forjado");
     expect(eco.cookie).toBeNull();
     expect(r.headers.etag).toBe('"7"');
+  });
+
+  it("/v1/exportacoes vai para o producao-svc, com token e cabeçalhos do arquivo de volta", async () => {
+    const { sessao } = await entrar();
+    const r = await app.inject({ method: "GET", url: "/v1/exportacoes/csv?projetoId=p1&rev=1", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
+    expect(r.json().servico).toBe("producao");
+    expect(r.json().authorization).toMatch(/^Bearer eyJ/);
+    expect(r.headers["content-disposition"]).toBe('attachment; filename="a-r1.csv"');
+    expect(r.headers["content-security-policy"]).toBe("sandbox");
+    expect(r.headers["x-projeto-rev"]).toBe("1");
+    const outro = await app.inject({ method: "GET", url: "/v1/exportacoesx", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
+    expect(outro.json().servico).toBe("projeto");   // prefixo parecido não desvia para a produção
   });
 
   it("sem sessão: repassa sem token (o serviço responde 401)", async () => {

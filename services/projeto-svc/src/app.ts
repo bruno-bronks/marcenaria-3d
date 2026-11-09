@@ -3,7 +3,7 @@ import { CORE_VERSION } from "@esquadro/core";
 import type { Config } from "./config";
 import type { RepositorioProjetos } from "./application/projetos";
 import { registrarRotasProjetos } from "./adapters/in/http/rotas-projetos";
-import type { Autenticador } from "./application/identidade";
+import type { Autenticador } from "@esquadro/identidade";
 
 export const NOME_SERVICO = "projeto-svc";
 

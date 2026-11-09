@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.0) |
+| Status | Aprovado (v1.1) |
 | Requisitos | RF-050…RF-056, RNF-081 |
 | Contexto | Produção (e Comercial para proposta/WhatsApp) |
 | Serviço | `producao-svc` (CSV, DXF, etiquetas, book, CorteCloud/LeoPlan), `comercial-svc` (proposta PDF, WhatsApp) |
@@ -15,8 +15,10 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 
 - **R1 — Fonte única.** Toda exportação recebe `(projetoId, projetoRev)` e recalcula via core (ou usa o resultado já calculado para a mesma `rev`, identificado por hash). Nunca aceita lista de peças vinda do cliente.
 - **R2 — Pré-condição de produção.** CSV, DXF, etiquetas e arquivos de CNC exigem plano de corte sem `over` (SPEC-002 R8) → senão `422 PRODUCAO_PLANO_COM_SOBRA`.
+- **R3a — Geração síncrona (v1.1, [ADR-0017](../../04-arquitetura/adr/ADR-0017-producao-svc-exportacoes-sincronas.md)).** CSV, DXF, etiquetas, proposta e WhatsApp: `GET /v1/exportacoes/{tipo}?projetoId=&rev=` devolve o arquivo. `rev` diferente da atual → `409 PROJETO_REVISAO_DIFERENTE`.
 - **R3 — Geração assíncrona.** Arquivos > 2 s de geração (PDF, book, lotes) são *jobs*: `POST` retorna `202` + `Location: /v1/jobs/{id}`; ao concluir, publica `esquadro.producao.arquivo.gerado.v1` e o arquivo vai para o storage de objetos (MinIO na VPS) com URL pré-assinada válida por 15 min.
 - **R4 — Nome de arquivo.** `slug(projeto.nome)-<tipo>-r<rev>.<ext>` (ex.: `cozinha-silva-dxf-r42.dxf`).
+- **R4a — Permissão por papel (v1.1).** Produção (CSV, DXF, etiquetas): `dono`, `projetista`, `producao`. Comercial (proposta, WhatsApp), que contém dados do cliente: `dono`, `projetista`. Demais → `403`.
 - **R5 — Reprodutibilidade.** Mesmo `(projetoId, rev, tipo, versão do gerador)` → arquivo idêntico (sem data/hora no conteúdo, exceto PDF, que usa a data de emissão do orçamento).
 
 ## 3. Lista de corte CSV (RF-050)
@@ -32,9 +34,9 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 - **CorteCloud / LeoPlan**: exportadores implementam a porta `ExportadorProducao` (Strategy); formato e mapeamento de campos ficam em `producao-svc/adapters/out/exportadores/*`. Cada um tem teste dourado com arquivo aceito pelo software de destino.
 
 ## 5. Etiquetas (RF-052)
-- Formato padrão 100 × 50 mm (impressora térmica) e A4 (3 × 8). PDF gerado no servidor.
+- Formato padrão 100 × 50 mm (impressora térmica) e A4 (3 × 8). v1.1: HTML com CSS de impressão; o PDF sai do "Salvar como PDF" do navegador (ADR-0017).
 - Conteúdo: código da peça, módulo, nome, `L × W × t`, material, marcações de fita (desenho), sentido do veio (seta) e **QR code**.
-- QR: URL curta `https://esq.app/p/{tenantSlug}/{projetoId}/{code}?r={rev}` que abre a ficha da peça (requer login de usuário do tenant). Sem dado pessoal do cliente no QR.
+- QR: URL `{APP_URL}/p/{projetoId}/{code}?r={rev}` (v1.1: domínio do editor; o tenant vem do login, não da URL), que abre a ficha da peça e exige login de usuário da empresa. Sem dado pessoal do cliente no QR.
 
 ## 6. Proposta PDF (RF-053) e WhatsApp (RF-054)
 - Proposta renderizada a partir de template HTML (logo, cores e textos da empresa) e convertida em PDF/A-2b no servidor (Gotenberg/Chromium em contêiner).
@@ -61,3 +63,4 @@ Span `exportacao.gerar` (`exportacao.tipo`, `exportacao.bytes`), métrica `expor
 
 ## Histórico
 - v1.0 (2026-11-08) — Especificação inicial.
+- v1.1 (2026-11-09) — R3a (síncrono para arquivos rápidos), R4a (papéis), etiquetas/proposta em HTML para impressão, URL do QR no domínio do editor (ADR-0017).

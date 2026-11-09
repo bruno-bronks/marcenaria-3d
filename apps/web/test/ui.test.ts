@@ -125,7 +125,7 @@ describe("Ambiente, catálogo e abas", () => {
     const ed = await editor();
     render(Documentos, { editor: ed });
     const abas = screen.getAllByRole("tab");
-    expect(abas.map((a) => a.textContent)).toEqual(["Orçamento", "Lista de material", "Plano de corte", "Etiquetas", "Assistente IA"]);
+    expect(abas.map((a) => a.textContent)).toEqual(["Orçamento", "Lista de material", "Plano de corte", "Arquivos e etiquetas", "Assistente IA"]);
     await fireEvent.click(abas[1]!);
     expect(abas[1]!.getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tabpanel").textContent).toMatch(/Ferragens e acessórios/);

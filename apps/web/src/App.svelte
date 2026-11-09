@@ -58,5 +58,5 @@
   <Palco {editor} {tema} />
   <aside class="panel right" aria-label="Propriedades"><Inspetor {editor} /></aside>
 </main>
-<Documentos {editor} />
+<Documentos {editor} {conta} {sync} />
 <div class="toast" class:show={!!aviso} role="status" aria-live="polite">{aviso ?? ""}</div>

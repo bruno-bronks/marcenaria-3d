@@ -8,7 +8,7 @@ import { lerConfig } from "../src/config";
 import { migrar } from "../src/adapters/out/db/migrador";
 import { criarPool } from "../src/adapters/out/db/pool";
 import { criarRepositorioProjetos } from "../src/adapters/out/db/repositorio-projetos";
-import { autenticadorFixo } from "../src/application/identidade";
+import { autenticadorFixo } from "@esquadro/identidade";
 import type pg from "pg";
 
 let pool: pg.Pool;

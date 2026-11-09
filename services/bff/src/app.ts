@@ -14,7 +14,8 @@ const VALIDADE_LOGIN_S = 600;
 const MARGEM_RENOVACAO_S = 30;
 const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CABECALHOS_IDA = ["content-type", "accept", "if-match", "if-none-match", "x-request-id"];
-const CABECALHOS_VOLTA = ["content-type", "etag", "location", "www-authenticate", "retry-after"];
+const CABECALHOS_VOLTA = ["content-type", "etag", "location", "www-authenticate", "retry-after",
+  "content-disposition", "content-security-policy", "x-projeto-rev"];   // arquivos do producao-svc (ADR-0017)
 const CLAIM_ORG = "urn:zitadel:iam:user:resourceowner:id";
 
 export interface Dependencias { config: Config; oidc: ClienteOidc; fetchUpstream?: typeof fetch; agora?: () => number }
@@ -180,7 +181,9 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
       if (s) cab.authorization = `Bearer ${s.at}`;   // Authorization e Cookie do navegador NUNCA seguem
       let r: Response;
       try {
-        r = await fetchUpstream(config.upstreamProjeto + req.url, {
+        // Roteamento por caminho: exportações → producao-svc; o resto da API → projeto-svc.
+        const destino = /^\/v1\/exportacoes(\/|\?|$)/.test(req.url) ? config.upstreamProducao : config.upstreamProjeto;
+        r = await fetchUpstream(destino + req.url, {
           method: req.method,
           headers: cab,
           body: req.method === "GET" || req.method === "HEAD" ? undefined : (req.body as Buffer | undefined),

@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { normalizarProjeto, type Projeto } from "@esquadro/core";
 import type { Comando } from "@esquadro/editor-estado";
 import type { RepositorioProjetos } from "../../../application/projetos";
-import { TokenInvalido, podeEscreverProjetos, podeLerProjetos, type Autenticador, type Identidade } from "../../../application/identidade";
+import { TokenInvalido, podeEscreverProjetos, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
 
 const ID = "^[A-Za-z0-9_.-]{1,64}$";
 const COMANDOS = ["projeto.renomear", "ambiente.alterar", "cliente.alterar", "config.alterar", "modulo.adicionar", "modulo.remover", "modulo.alterar", "peca.override"];

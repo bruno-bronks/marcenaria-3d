@@ -39,3 +39,8 @@ export function autenticadorFixo(tenant: string): Autenticador {
   const id: Identidade = { tenant, sujeito: "dono", papeis: ["dono"] };
   return async () => id;
 }
+
+/** SPEC-005 R4a: arquivos de produção (CSV, DXF, etiquetas). */
+export const podeExportarProducao = (id: Identidade) => id.papeis.some((p) => p === "dono" || p === "projetista" || p === "producao");
+/** SPEC-005 R4a: arquivos comerciais, com dados pessoais do cliente (proposta, WhatsApp) — minimização (LGPD). */
+export const podeExportarComercial = (id: Identidade) => id.papeis.some((p) => p === "dono" || p === "projetista");

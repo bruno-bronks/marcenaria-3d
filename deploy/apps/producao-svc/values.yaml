@@ -1,0 +1,31 @@
+nome: producao-svc
+dono: time-producao
+imagem:
+  repositorio: ghcr.io/bruno-bronks/esquadro-producao-svc
+  # Atualizado após cada release (digest da imagem assinada).
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+replicas: 1
+# ADR-0017: sem banco próprio; lê o projeto no projeto-svc com o token do usuário. Só o BFF o chama.
+servico:
+  tipo: ClusterIP
+imagePullSecrets: [ghcr]
+recursos:
+  requests: { cpu: 25m, memory: 48Mi }
+  limits: { cpu: 500m, memory: 160Mi }
+env:
+  LOG_LEVEL: info
+  OIDC_ISSUER: https://auth.bronks.ia.br
+  APP_URL: https://marcenaria.bronks.ia.br
+  UPSTREAM_PROJETO: http://projeto-svc
+envDeSecret:
+  - { nome: OIDC_AUDIENCE, secret: bff-oidc, chave: ZITADEL_PROJECT_ID }
+saidaPara:
+  - to:
+      - podSelector:
+          matchLabels: { app.kubernetes.io/name: projeto-svc }
+    ports:
+      - { port: 8080, protocol: TCP }
+  - to:
+      - ipBlock: { cidr: 2.25.140.67/32 }   # chaves públicas do Zitadel (https://auth.bronks.ia.br/oauth/v2/keys)
+    ports:
+      - { port: 443, protocol: TCP }

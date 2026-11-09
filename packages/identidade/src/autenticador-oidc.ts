@@ -1,6 +1,6 @@
 // Adaptador OIDC (ADR-0015): valida o access token JWT emitido pelo Zitadel e extrai tenant e papéis.
 import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from "jose";
-import { PAPEIS, TokenInvalido, tenantDaOrganizacao, type Autenticador, type Papel } from "../../../application/identidade";
+import { PAPEIS, TokenInvalido, tenantDaOrganizacao, type Autenticador, type Papel } from "./identidade";
 
 export interface OpcoesOidc {
   issuer: string;

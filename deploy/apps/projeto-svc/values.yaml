@@ -8,6 +8,11 @@ replicas: 1
 # F2.3: só o BFF chama o projeto-svc (ClusterIP + NetworkPolicy); o nginx do host não fala mais com ele.
 servico:
   tipo: ClusterIP
+ingressoDe:                  # BFF (API) e producao-svc (lê o projeto para exportar — ADR-0017)
+  - podSelector:
+      matchLabels: { app.kubernetes.io/name: bff }
+  - podSelector:
+      matchLabels: { app.kubernetes.io/name: producao-svc }
 imagePullSecrets: [ghcr]     # pacote privado no GHCR
 recursos:                    # orçamento ADR-0013 (≤ 1,5 GB no total)
   requests: { cpu: 50m, memory: 64Mi }

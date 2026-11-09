@@ -1,0 +1,234 @@
+// SPEC-005 v1.1 — exemplos T-SPEC-005-01…06, papéis (R4a), revisão (R3a) e segurança dos arquivos.
+import { createHash } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import jsQR from "jsqr";
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
+import type { webcrypto } from "node:crypto";
+import { CATALOGO_BASE, buscarItem, consolidar, criarModulo, normalizarProjeto, type ProjetoNormalizado } from "@esquadro/core";
+import { autenticadorOidc } from "@esquadro/identidade";
+import type { FastifyInstance } from "fastify";
+import { criarApp } from "../src/app";
+import { lerConfig } from "../src/config";
+import { criarServicoExportacao, type FonteProjetos } from "../src/application/exportacao";
+import { exportarDxf } from "../src/exportadores/dxf";
+import { COLUNAS_CSV } from "../src/exportadores/csv";
+import type { Contexto } from "../src/exportadores/comum";
+
+const ISSUER = "https://auth.exemplo.com", PROJETO_ZITADEL = "398864433880760367", ORG = "398856000000000001";
+const APP_URL = "https://marcenaria.exemplo.com";
+let k = 0;
+const id = () => `m${++k}`;
+
+function projetoDemo(extra: Partial<ProjetoNormalizado> = {}): ProjetoNormalizado {
+  return normalizarProjeto({
+    id: "cozinha-1", name: "Cozinha Silva",
+    client: { name: "Maria Silva", phone: "(11) 99999-0000", addr: "Rua A, 1" },
+    modules: [criarModulo("balcao", { x: 0 }, id), criarModulo("aereo", { x: 0 }, id), criarModulo("gaveteiro", { x: 800 }, id), criarModulo("torre", { x: 1300 }, id)],
+    ...extra,
+  }, id);
+}
+
+const projetos = new Map<string, { rev: number; projeto: ProjetoNormalizado }>();
+const fonte: FonteProjetos = { obter: async (pid) => projetos.get(pid) ?? null };
+
+let app: FastifyInstance;
+let assinar: (papeis: string[]) => Promise<string>;
+
+beforeAll(async () => {
+  const par = await generateKeyPair("RS256");
+  const jwk = { ...(await exportJWK(par.publicKey)), kid: "k1", alg: "RS256" };
+  assinar = (papeis) => new SignJWT({
+    "urn:zitadel:iam:user:resourceowner:id": ORG,
+    [`urn:zitadel:iam:org:project:${PROJETO_ZITADEL}:roles`]: Object.fromEntries(papeis.map((p) => [p, { [ORG]: "x" }])),
+  }).setProtectedHeader({ alg: "RS256", kid: "k1" }).setSubject("u1").setIssuer(ISSUER).setAudience(PROJETO_ZITADEL).setIssuedAt().setExpirationTime("5m")
+    .sign(par.privateKey as webcrypto.CryptoKey).then((t) => `Bearer ${t}`);
+  const config = lerConfig({ LOG_LEVEL: "silent", OIDC_ISSUER: ISSUER, OIDC_AUDIENCE: PROJETO_ZITADEL, APP_URL });
+  app = criarApp({
+    config,
+    autenticar: autenticadorOidc({ ...config.oidc, chaves: createLocalJWKSet({ keys: [jwk] }) }),
+    gerar: criarServicoExportacao({ fonte, appUrl: APP_URL, agora: () => new Date("2026-11-09T15:00:00Z") }),
+  });
+  projetos.set("cozinha-1", { rev: 42, projeto: projetoDemo() });
+});
+afterAll(() => app.close());
+
+const baixar = async (tipo: string, q: Record<string, string | number | boolean> = {}, papeis = ["projetista"], projetoId = "cozinha-1") => {
+  const qs = new URLSearchParams(Object.entries({ projetoId, rev: projetos.get(projetoId)?.rev ?? 1, ...q }).map(([a, b]): [string, string] => [a, String(b)]));
+  return app.inject({ method: "GET", url: `/v1/exportacoes/${tipo}?${qs}`, headers: { authorization: await assinar(papeis) } });
+};
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+describe("lista de corte CSV (T-SPEC-005-01)", () => {
+  it("BOM, 14 colunas, CRLF, uma linha por peça + cabeçalho, nome de arquivo R4", async () => {
+    const r = await baixar("csv");
+    expect(r.statusCode).toBe(200);
+    expect(r.rawPayload.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
+    expect(r.headers["content-type"]).toContain("text/csv");
+    expect(r.headers["content-disposition"]).toBe('attachment; filename="cozinha-silva-lista-de-corte-r42.csv"');
+    const linhas = r.body.replace(/^﻿/, "").split("\r\n").filter(Boolean);
+    expect(linhas[0]!.split(";")).toEqual([...COLUNAS_CSV]);
+    const pecas = consolidar(projetos.get("cozinha-1")!.projeto).parts.length;
+    expect(linhas).toHaveLength(pecas + 1);
+    for (const l of linhas) expect(l.split(";")).toHaveLength(14);
+  });
+
+  it("agrupar=true junta peças idênticas com qtd > 1, sem perder peça", async () => {
+    const linhas = (await baixar("csv", { agrupar: true })).body.replace(/^﻿/, "").split("\r\n").filter(Boolean).slice(1);
+    const total = linhas.reduce((a, l) => a + Number(l.split(";")[13]), 0);
+    expect(total).toBe(consolidar(projetos.get("cozinha-1")!.projeto).parts.length);
+    expect(linhas.some((l) => Number(l.split(";")[13]) > 1)).toBe(true);
+  });
+
+  it("nome de módulo com fórmula não vira fórmula na planilha (injeção de CSV)", async () => {
+    const p = projetoDemo({ id: "inj" });
+    p.modules[0]!.nome = '=HYPERLINK("http://x";"clique")';
+    projetos.set("inj", { rev: 1, projeto: p });
+    const corpo = (await baixar("csv", {}, ["projetista"], "inj")).body;
+    expect(corpo).toContain(`"'=HYPERLINK(""http://x"";""clique"")"`);
+    expect(corpo).not.toMatch(/(^|;)=HYPERLINK/m);
+  });
+});
+
+describe("DXF (T-SPEC-005-02/03)", () => {
+  it("R12 em mm com as 5 camadas declaradas e ENTITIES válidas", async () => {
+    const r = await baixar("dxf");
+    expect(r.headers["content-disposition"]).toContain("plano-de-corte-r42.dxf");
+    const pares = r.body.split("\r\n");
+    const valor = (var_: string) => pares[pares.indexOf(var_) + 2];
+    expect(valor("$INSUNITS")).toBe("4");
+    expect(valor("$ACADVER")).toBe("AC1009");
+    for (const c of ["CHAPA", "CORTE", "FURO", "RASGO", "TEXTO"]) expect(r.body).toContain(`\r\n2\r\n${c}\r\n`);
+    expect(r.body).toMatch(/0\r\nLINE\r\n8\r\nCORTE/);
+    expect(r.body).toMatch(/0\r\nCIRCLE\r\n8\r\nFURO/);
+    expect(r.body.trimEnd().endsWith("0\r\nEOF")).toBe(true);
+    expect(/[^\x09\x0a\x0d\x20-\x7e]/.test(r.body)).toBe(false);   // só ASCII (CNC)
+  });
+
+  it("peça rotacionada com furo em (100; 22,5) → furo em (x + 22,5; y + 100)", () => {
+    const projeto = projetoDemo();
+    const r = consolidar(projeto);
+    const peca = { ...r.parts[0]!, ops: [{ k: "furo" as const, x: 100, y: 22.5, d: 35 }] };
+    const S = r.config;
+    const ctx: Contexto = {
+      projeto, rev: 1, appUrl: APP_URL, item: (ref) => buscarItem(CATALOGO_BASE, ref),
+      resultado: { ...r, cut: [{ mat: peca.mat, t: peca.t, item: null, area: 0, wood: false, pecas: [peca],
+        resultado: { over: [], sheets: [{ free: [], area: 0, used: [{ x: 500, y: 300, w: peca.W, h: peca.L, rot: true, p: { L: peca.L, W: peca.W, canRot: true, part: peca } }] }] } }] },
+    };
+    const dxf = exportarDxf(ctx).conteudo.split("\r\n");
+    const i = dxf.indexOf("CIRCLE");
+    expect([dxf[i + 4], dxf[i + 6], dxf[i + 10]]).toEqual([String(S.trim + 500 + 22.5), String(S.trim + 300 + 100), "17.5"]);
+  });
+});
+
+describe("plano com sobra (T-SPEC-005-04)", () => {
+  it("arquivos de produção: 422 PRODUCAO_PLANO_COM_SOBRA com as peças; proposta continua liberada", async () => {
+    projetos.set("sobra", { rev: 3, projeto: projetoDemo({ id: "sobra", settings: { ...projetoDemo().settings, sheetL: 600, sheetW: 400 } }) });
+    for (const tipo of ["csv", "dxf", "etiquetas"]) {
+      const r = await baixar(tipo, {}, ["projetista"], "sobra");
+      expect(r.statusCode).toBe(422);
+      expect(r.json()).toMatchObject({ codigo: "PRODUCAO_PLANO_COM_SOBRA" });
+      expect(r.json().pecas.length).toBeGreaterThan(0);
+    }
+    expect((await baixar("proposta", {}, ["projetista"], "sobra")).statusCode).toBe(200);
+  });
+});
+
+/** Reconstrói a imagem do QR a partir do SVG gerado e decodifica (valida a saída real, não a biblioteca). */
+function decodificarQrSvg(svg: string): string | null {
+  const total = Number(/viewBox="0 0 (\d+) /.exec(svg)![1]);
+  const escala = 6, lado = total * escala;
+  const px = new Uint8ClampedArray(lado * lado * 4).fill(255);
+  for (const m of svg.matchAll(/M(\d+) (\d+)h1v1h-1z/g)) {
+    const c = Number(m[1]), r = Number(m[2]);
+    for (let y = r * escala; y < (r + 1) * escala; y++) for (let x = c * escala; x < (c + 1) * escala; x++) {
+      const o = (y * lado + x) * 4; px[o] = px[o + 1] = px[o + 2] = 0;
+    }
+  }
+  return jsQR(px, lado, lado)?.data ?? null;
+}
+
+describe("etiquetas (T-SPEC-005-05)", () => {
+  it("uma por peça; QR decodificado = URL da peça; nenhum dado pessoal do cliente", async () => {
+    const r = await baixar("etiquetas");
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-disposition"]).toBe('inline; filename="cozinha-silva-etiquetas-r42.html"');
+    const qrs = [...r.body.matchAll(/<svg class="qr"[\s\S]*?<\/svg>/g)].map((m) => m[0]);
+    const pecas = consolidar(projetos.get("cozinha-1")!.projeto).parts;
+    expect(qrs).toHaveLength(pecas.length);
+    expect(decodificarQrSvg(qrs[0]!)).toBe(`${APP_URL}/p/cozinha-1/${pecas[0]!.code}?r=42`);
+    expect(decodificarQrSvg(qrs.at(-1)!)).toBe(`${APP_URL}/p/cozinha-1/${pecas.at(-1)!.code}?r=42`);
+    for (const pessoal of ["Maria", "99999", "Rua A"]) expect(r.body).not.toContain(pessoal);
+  });
+
+  it("formato térmico: página de 100 × 50 mm", async () => {
+    const r = await baixar("etiquetas", { formato: "termica" });
+    expect(r.body).toContain("@page{size:100mm 50mm");
+  });
+
+  it("HTML sem script e com CSP sandbox; texto do usuário escapado", async () => {
+    const p = projetoDemo({ id: "xss", name: "<img src=x onerror=alert(1)>" });
+    p.modules[0]!.nome = "<script>alert(1)</script>";
+    projetos.set("xss", { rev: 1, projeto: p });
+    for (const tipo of ["etiquetas", "proposta"]) {
+      const r = await baixar(tipo, {}, ["dono"], "xss");
+      expect(r.headers["content-security-policy"]).toContain("sandbox");
+      expect(r.headers["content-security-policy"]).toContain("default-src 'none'");
+      expect(r.body).not.toMatch(/<script/i);
+      expect(r.body).not.toContain("<img src=x");
+    }
+  });
+});
+
+describe("reprodutibilidade (T-SPEC-005-06)", () => {
+  it("mesma revisão, duas execuções: SHA-256 iguais (CSV, DXF e etiquetas)", async () => {
+    for (const tipo of ["csv", "dxf", "etiquetas"]) {
+      expect(sha((await baixar(tipo)).body)).toBe(sha((await baixar(tipo)).body));
+    }
+  });
+});
+
+describe("papéis (SPEC-005 R4a) e revisão (R3a)", () => {
+  it("produção gera CSV/DXF/etiquetas, mas NÃO a proposta nem o WhatsApp (dados do cliente)", async () => {
+    for (const tipo of ["csv", "dxf", "etiquetas"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(200);
+    for (const tipo of ["proposta", "whatsapp"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(403);
+  });
+
+  it("leitura não gera nada", async () => {
+    for (const tipo of ["csv", "proposta"]) expect((await baixar(tipo, {}, ["leitura"])).statusCode).toBe(403);
+  });
+
+  it("revisão diferente da atual: 409 com a revisão atual", async () => {
+    const r = await baixar("csv", { rev: 41 });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ codigo: "PROJETO_REVISAO_DIFERENTE", revAtual: 42 });
+  });
+
+  it("projeto inexistente (ou de outra empresa — o RLS esconde): 404", async () => {
+    expect((await baixar("csv", { rev: 1 }, ["dono"], "nao-existe")).statusCode).toBe(404);
+  });
+
+  it("sem token: 401; tipo desconhecido ou parâmetro faltando: 422/400", async () => {
+    expect((await app.inject({ method: "GET", url: "/v1/exportacoes/csv?projetoId=cozinha-1&rev=42" })).statusCode).toBe(401);
+    expect((await baixar("pdf")).statusCode).toBe(422);
+    expect((await app.inject({ method: "GET", url: "/v1/exportacoes/csv?rev=1", headers: { authorization: await assinar(["dono"]) } })).statusCode).toBe(422);
+  });
+});
+
+describe("proposta e WhatsApp", () => {
+  it("proposta com cliente, itens, total e validade calculada a partir da emissão", async () => {
+    const r = await baixar("proposta", {}, ["dono"]);
+    expect(r.statusCode).toBe(200);
+    const res = consolidar(projetos.get("cozinha-1")!.projeto);
+    expect(r.body).toContain("Maria Silva");
+    expect(r.body).toContain("Emitida em 09/11/2026");
+    expect(r.body).toContain(new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(res.total).replace(/ /g, " "));
+    expect((r.body.match(/<tr><td>/g) ?? []).length).toBe(4);
+  });
+
+  it("WhatsApp em texto puro, com total em negrito", async () => {
+    const r = await baixar("whatsapp", {}, ["projetista"]);
+    expect(r.headers["content-type"]).toContain("text/plain");
+    expect(r.body.startsWith("*Cozinha Silva*\nCliente: Maria Silva")).toBe(true);
+    expect(r.body).toMatch(/\*Total: R\$ [\d.]+,\d{2}\*/);
+  });
+});

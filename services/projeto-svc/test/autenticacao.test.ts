@@ -12,8 +12,7 @@ import { lerConfig } from "../src/config";
 import { migrar } from "../src/adapters/out/db/migrador";
 import { criarPool } from "../src/adapters/out/db/pool";
 import { criarRepositorioProjetos } from "../src/adapters/out/db/repositorio-projetos";
-import { autenticadorOidc } from "../src/adapters/in/http/autenticador-oidc";
-import { tenantDaOrganizacao } from "../src/application/identidade";
+import { autenticadorOidc, tenantDaOrganizacao } from "@esquadro/identidade";
 import type pg from "pg";
 
 const ISSUER = "https://auth.exemplo.com";

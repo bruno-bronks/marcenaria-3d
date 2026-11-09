@@ -173,6 +173,21 @@ export function criarSincronizador(d: DependenciasSync) {
       if (deNovo) agendar(0);
     },
 
+    /**
+     * Para exportar (SPEC-005 R1): grava, sincroniza e devolve a revisão da nuvem que corresponde ao que está na tela.
+     * Quando não dá para garantir isso agora, devolve `{ erro }` com a situação da sincronização.
+     */
+    async prepararExportacao(): Promise<{ projetoId: string; rev: number } | { erro: SituacaoSync }> {
+      await editor.aguardarGravacao();
+      await executar();
+      const id = editor.projeto.id;
+      const sync = await armazem.lerSync(id);
+      const pendente = (await armazem.ultimoSeqSaida(id)) > 0;
+      if (situacao === "somente-leitura" && sync?.naNuvem) return { projetoId: id, rev: sync.rev };
+      if (situacao !== "sincronizado" || !sync?.naNuvem || pendente) return { erro: situacao === "sincronizado" ? "pendente" : situacao };
+      return { projetoId: id, rev: sync.rev };
+    },
+
     /** Projetos da conta que ainda não estão neste navegador. */
     async listarSoNaNuvem(locais: readonly string[]): Promise<ResumoRemoto[]> {
       if (!d.usuario()) return [];

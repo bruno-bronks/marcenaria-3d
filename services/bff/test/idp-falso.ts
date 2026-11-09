@@ -85,13 +85,14 @@ export async function subirIdp() {
 }
 
 /** Serviço de destino falso: devolve o que recebeu. */
-export async function subirUpstream() {
+export async function subirUpstream(cabecalhos: Record<string, string> = {}) {
   const app = Fastify();
   app.removeAllContentTypeParsers();
   app.addContentTypeParser("*", { parseAs: "string" }, (_r, b, d) => d(null, b));
   app.all("/*", async (req, reply) => {
     reply.header("etag", '"7"');
-    return { metodo: req.method, url: req.url, authorization: req.headers.authorization ?? null, cookie: req.headers.cookie ?? null, ifMatch: req.headers["if-match"] ?? null, corpo: req.body ?? null };
+    for (const [k, v] of Object.entries(cabecalhos)) if (k !== "x-servico") reply.header(k, v);
+    return { servico: cabecalhos["x-servico"] ?? "projeto", metodo: req.method, url: req.url, authorization: req.headers.authorization ?? null, cookie: req.headers.cookie ?? null, ifMatch: req.headers["if-match"] ?? null, corpo: req.body ?? null };
   });
   await app.listen({ port: 0, host: "127.0.0.1" });
   const addr = app.server.address();

@@ -19,6 +19,7 @@ env:
   LOG_LEVEL: info
   APP_URL: https://marcenaria.bronks.ia.br
   UPSTREAM_PROJETO: http://projeto-svc     # Service no mesmo namespace (porta 80)
+  UPSTREAM_PRODUCAO: http://producao-svc   # /v1/exportacoes (ADR-0017)
 # Criados por configurar-zitadel-oidc.py (bff-oidc) e preparar-bff.sh (bff-sessao)
 envDeSecret:
   - { nome: ZITADEL_ISSUER, secret: bff-oidc, chave: ZITADEL_ISSUER }
@@ -30,6 +31,8 @@ saidaPara:
   - to:
       - podSelector:
           matchLabels: { app.kubernetes.io/name: projeto-svc }
+      - podSelector:
+          matchLabels: { app.kubernetes.io/name: producao-svc }
     ports:
       - { port: 8080, protocol: TCP }
   - to:

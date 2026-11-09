@@ -1,0 +1,30 @@
+{
+  "name": "producao-svc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Exportações de produção e comerciais (SPEC-005, ADR-0017): CSV, DXF, etiquetas, proposta e WhatsApp, a partir do projeto salvo no servidor.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsup",
+    "start": "node dist/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "amostras": "tsx scripts/gerar-amostras.ts"
+  },
+  "dependencies": {
+    "@esquadro/core": "workspace:*",
+    "@esquadro/identidade": "workspace:*",
+    "fastify": "5.12.7",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "jose": "6.2.15",
+    "jsqr": "1.4.0",
+    "tsup": "8.3.5",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

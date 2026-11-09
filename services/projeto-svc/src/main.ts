@@ -4,8 +4,7 @@ import { migrar } from "./adapters/out/db/migrador";
 import { criarPool } from "./adapters/out/db/pool";
 import { criarRepositorioProjetos } from "./adapters/out/db/repositorio-projetos";
 import type { RepositorioProjetos } from "./application/projetos";
-import { autenticadorFixo, type Autenticador } from "./application/identidade";
-import { autenticadorOidc } from "./adapters/in/http/autenticador-oidc";
+import { autenticadorFixo, autenticadorOidc, type Autenticador } from "@esquadro/identidade";
 
 const config = lerConfig(process.env);
 const verificacoes: Verificacao[] = [];

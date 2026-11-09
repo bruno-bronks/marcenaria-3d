@@ -14,14 +14,15 @@
   "dependencies": {
     "@esquadro/core": "workspace:*",
     "@esquadro/editor-estado": "workspace:*",
+    "@esquadro/identidade": "workspace:*",
     "fastify": "5.12.7",
-    "jose": "6.2.15",
     "pg": "8.23.1"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "12.2.1",
     "@types/node": "22.10.2",
     "@types/pg": "8.23.1",
+    "jose": "6.2.15",
     "tsup": "8.3.5",
     "tsx": "4.19.2",
     "typescript": "5.7.2",
