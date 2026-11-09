@@ -44,17 +44,21 @@ gantt
 - Pipeline completo (G1–G4) com um serviço "esqueleto" (`projeto-svc` hello) atravessando todos os gates, incluindo DAST e canary.
 - **Pronto quando:** deploy de produção 100 % por Git; trace ponta a ponta; DR ensaiado.
 
-**Andamento (2026-11-08) — parte local concluída:**
+**Andamento (2026-11-08):**
 
 | Item | Estado |
 |---|---|
-| Serviço esqueleto `projeto-svc` (Fastify, health/readiness, RFC 9457, cabeçalhos de segurança, encerramento gracioso, logs JSON com redação), em TDD | ✅ 9 testes; bundle único; smoke test local OK |
-| Dockerfile multi-stage → distroless não-root | ✅ escrito · ⏳ build pendente (Docker Desktop desligado) |
-| CI: `ci.yml` (tipos, testes, cobertura, golden, mutação, contratos, Gitleaks, Semgrep, Trivy), `release.yml` (imagem + SBOM + Cosign + SLSA), `nightly.yml` | ✅ escritos e YAML validado · ⏳ executar no GitHub |
-| Regras Semgrep próprias, Renovate | ✅ |
-| `infra/cloud-init.yaml` (hardening + k3s) e runbook | ✅ · ⏳ aplicar na VPS |
-| GitOps: chart comum, Argo CD (App of Apps), políticas Kyverno | ✅ YAML validado · ⏳ `helm lint` e kubeconform |
-| Repositório Git remoto, VPS Hostinger, bucket de backup, OTel/observabilidade, ensaio de DR | ⏳ dependem de acessos externos |
+| Repositório `github.com/bruno-bronks/marcenaria-3d` (privado) | ✅ |
+| Serviço esqueleto `projeto-svc` (Fastify 5.12.7, health/readiness, RFC 9457, cabeçalhos de segurança, encerramento gracioso, logs JSON com redação), em TDD | ✅ 9 testes |
+| Imagem distroless não-root | ✅ construída; smoke test com `--read-only --cap-drop ALL`; SIGTERM encerra em 0,5 s |
+| CI `ci.yml`: tipos, testes, cobertura, golden, contratos, Gitleaks, Semgrep, Trivy | ✅ **verde no GitHub** |
+| Release `release.yml`: imagem → GHCR, SBOM CycloneDX, Grype (0 crítica), assinatura e atestação Cosign | ✅ **verde no GitHub** (atestação SLSA do GitHub só quando o repo for público) |
+| Cadeia de suprimentos: actions por SHA, pnpm 10 com `minimumReleaseAge`/`trustPolicy`, lockfile regenerado, Renovate | ✅ 30 achados do Semgrep e 6 CVEs do Trivy corrigidos ([sast-sbom §3](../09-qualidade/sast-sbom.md)) |
+| GitOps: chart comum, Argo CD (App of Apps), políticas Kyverno | ✅ `helm lint` + kubeconform estrito (k8s 1.31); manifest aponta para o digest assinado real |
+| `infra/cloud-init.yaml` (hardening + k3s) e runbook | ✅ escrito · ⛔ **não aplicado**: a VPS informada é um servidor de produção compartilhado (ver abaixo) |
+| VPS dedicada, bucket de backup, OTel/observabilidade, ensaio de DR | ⏳ dependem da decisão sobre a VPS |
+
+**Bloqueio — VPS:** `2.25.140.67` hospeda mais de 25 contêineres de outros projetos, com nginx nas portas 80/443, 2 vCPU, 2,7 GB de RAM livres e disco 83 % ocupado. O plano do ADR-0002 (k3s + Traefik + UFW *default deny* + troca da porta SSH + cerca de 12 GB de stack) derrubaria esses serviços. Nada foi alterado no servidor (só leitura). A decisão está com o produto.
 - RNF: 010–012, 030–033, 060–062, 070–071 · ADR: 0002, 0003, 0004, 0007, 0008.
 
 ## F2 — Paridade com o protótipo (8 semanas)

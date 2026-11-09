@@ -3,7 +3,7 @@ dono: time-projeto
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-projeto-svc
   # Atualizado por PR automático do workflow release.yml (nunca à mão).
-  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  digest: "sha256:cd93186132079e6cf53c2a21e958dad87c4d69c3e3467e62f2fd163f77a8b7a8"   # 0.1.0-79dd424
 replicas: 1
 recursos:                    # orçamento: servicos.md §3
   requests: { cpu: 100m, memory: 128Mi }
