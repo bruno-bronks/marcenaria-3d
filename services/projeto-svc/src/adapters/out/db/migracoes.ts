@@ -1,0 +1,72 @@
+// Migrações versionadas (SQL puro, empacotado no bundle). Nunca editar uma já aplicada: crie a próxima.
+// Executadas pelo papel dono (esquadro_dono); a aplicação usa esquadro_app (sem BYPASSRLS) — ADR-0014.
+export interface Migracao { versao: number; nome: string; sql: string }
+
+export const MIGRACOES: readonly Migracao[] = [
+  {
+    versao: 1,
+    nome: "projetos, revisões e op-log com RLS",
+    sql: `
+CREATE FUNCTION tenant_atual() RETURNS uuid LANGUAGE plpgsql STABLE AS $f$
+DECLARE v text := current_setting('app.tenant_id', true);
+BEGIN
+  IF v IS NULL OR v = '' THEN
+    RAISE EXCEPTION 'app.tenant_id não definido nesta transação: acesso negado' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN v::uuid;
+END $f$;
+
+CREATE TABLE projeto (
+  tenant_id     uuid        NOT NULL,
+  id            text        NOT NULL CHECK (id ~ '^[A-Za-z0-9_.-]{1,64}$'),
+  nome          text        NOT NULL,
+  rev           integer     NOT NULL CHECK (rev >= 1),
+  documento     jsonb       NOT NULL,
+  qtd_modulos   integer     NOT NULL DEFAULT 0,
+  criado_em     timestamptz NOT NULL DEFAULT now(),
+  atualizado_em timestamptz NOT NULL DEFAULT now(),
+  arquivado     boolean     NOT NULL DEFAULT false,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX projeto_recentes ON projeto (tenant_id, atualizado_em DESC);
+
+CREATE TABLE projeto_revisao (
+  tenant_id  uuid        NOT NULL,
+  projeto_id text        NOT NULL,
+  rev        integer     NOT NULL,
+  documento  jsonb       NOT NULL,
+  autor      text        NOT NULL,
+  criado_em  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, projeto_id, rev),
+  FOREIGN KEY (tenant_id, projeto_id) REFERENCES projeto (tenant_id, id)
+);
+
+CREATE TABLE op_log_recebido (
+  tenant_id      uuid        NOT NULL,
+  projeto_id     text        NOT NULL,
+  dispositivo_id text        NOT NULL,
+  seq            integer     NOT NULL,
+  comando        jsonb       NOT NULL,
+  resultado      text        NOT NULL CHECK (resultado IN ('aplicada', 'rejeitada')),
+  rev_resultante integer     NOT NULL,
+  recebido_em    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, projeto_id, dispositivo_id, seq),
+  FOREIGN KEY (tenant_id, projeto_id) REFERENCES projeto (tenant_id, id)
+);
+
+ALTER TABLE projeto         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projeto         FORCE  ROW LEVEL SECURITY;
+ALTER TABLE projeto_revisao ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projeto_revisao FORCE  ROW LEVEL SECURITY;
+ALTER TABLE op_log_recebido ENABLE ROW LEVEL SECURITY;
+ALTER TABLE op_log_recebido FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON projeto         USING (tenant_id = tenant_atual()) WITH CHECK (tenant_id = tenant_atual());
+CREATE POLICY isolamento ON projeto_revisao USING (tenant_id = tenant_atual()) WITH CHECK (tenant_id = tenant_atual());
+CREATE POLICY isolamento ON op_log_recebido USING (tenant_id = tenant_atual()) WITH CHECK (tenant_id = tenant_atual());
+
+-- histórico é append-only para a aplicação
+REVOKE UPDATE, DELETE ON projeto_revisao FROM esquadro_app;
+REVOKE UPDATE, DELETE ON op_log_recebido FROM esquadro_app;
+`,
+  },
+];

@@ -49,6 +49,10 @@ spec:
             {{- range $k, $v := .Values.env }}
             - { name: {{ $k }}, value: {{ $v | quote }} }
             {{- end }}
+            {{- range .Values.envDeSecret }}
+            - name: {{ .nome }}
+              valueFrom: { secretKeyRef: { name: {{ .secret }}, key: {{ .chave }} } }
+            {{- end }}
           resources: {{- toYaml .Values.recursos | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false

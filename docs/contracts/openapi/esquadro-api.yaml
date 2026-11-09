@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.0.0
+  version: 1.1.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -87,6 +87,8 @@ paths:
                 $ref: '#/components/schemas/Projeto'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '409':
+          $ref: '#/components/responses/Conflito'
         '422':
           $ref: '#/components/responses/Invalido'
 
@@ -144,6 +146,42 @@ paths:
           $ref: '#/components/responses/NaoEncontrado'
         '409':
           $ref: '#/components/responses/Conflito'
+        '422':
+          $ref: '#/components/responses/Invalido'
+        '428':
+          $ref: '#/components/responses/PrecondicaoObrigatoria'
+
+  /v1/projetos/{projetoId}/operacoes:
+    parameters:
+      - $ref: '#/components/parameters/ProjetoId'
+    post:
+      tags: [projetos]
+      operationId: enviarOperacoes
+      summary: Sincroniza o op-log do editor (idempotente por dispositivo + seq)
+      description: |
+        Aplica, em ordem de seq, os comandos ainda não recebidos deste dispositivo sobre o estado atual
+        do servidor (SPEC-001 R18). Reenviar um lote não tem efeito. Comandos que violam a SPEC-001 §3
+        são registrados como rejeitados, com o motivo; os demais do lote seguem.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoteOperacoes'
+      responses:
+        '200':
+          description: Lote processado
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoOperacoes'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
         '422':
           $ref: '#/components/responses/Invalido'
 
@@ -565,7 +603,7 @@ components:
       required: true
       schema:
         type: string
-        format: uuid
+        pattern: '^[A-Za-z0-9_.-]{1,64}$'
     Cursor:
       name: cursor
       in: query
@@ -591,6 +629,12 @@ components:
         maxLength: 128
 
   responses:
+    PrecondicaoObrigatoria:
+      description: Cabeçalho If-Match ausente (a concorrência otimista é obrigatória)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
     NaoAutenticado:
       description: Sessão ausente ou expirada
       content:
@@ -740,7 +784,7 @@ components:
       properties:
         id:
           type: string
-          format: uuid
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
         type:
           $ref: '#/components/schemas/TipoModulo'
         nome:
@@ -865,55 +909,71 @@ components:
       discriminator:
         propertyName: k
 
-    ProjetoEntrada:
+    DocumentoProjeto:
       type: object
-      required: [nome, ambiente, modulos]
+      description: |
+        Documento do projeto no formato do editor (o mesmo do arquivo .esquadro.json e do protótipo).
+        Exceção registrada à convenção de dinheiro: settings guarda valores comerciais em REAIS, como no
+        protótipo; os contratos de orçamento emitido (SPEC-003) usam centavos.
+      required: [id, name, modules]
+      additionalProperties: true
       properties:
-        nome:
+        id:
+          type: string
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
+          description: UUID nos projetos novos; projetos importados do protótipo mantêm o id original.
+        name:
           type: string
           minLength: 1
           maxLength: 120
-        cliente:
+        client:
           type: object
-          description: Dados pessoais (LGPD) — cifrados em repouso.
+          description: Dados pessoais (LGPD).
           properties:
-            nome:
+            name:
               type: string
               maxLength: 120
-            telefone:
+            phone:
               type: string
               maxLength: 30
-            endereco:
+            addr:
               type: string
               maxLength: 300
-        ambiente:
+        room:
           $ref: '#/components/schemas/Ambiente'
-        modulos:
+        settings:
+          type: object
+          additionalProperties: true
+        modules:
           type: array
           maxItems: 200
           items:
             $ref: '#/components/schemas/Modulo'
-        config:
-          $ref: '#/components/schemas/ConfigComercial'
+
+    ProjetoEntrada:
+      type: object
+      required: [projeto]
+      properties:
+        projeto:
+          $ref: '#/components/schemas/DocumentoProjeto'
 
     Projeto:
-      allOf:
-        - $ref: '#/components/schemas/ProjetoEntrada'
-        - type: object
-          required: [id, rev, criadoEm, atualizadoEm]
-          properties:
-            id:
-              type: string
-              format: uuid
-            rev:
-              type: integer
-              minimum: 1
-            criadoEm:
-              type: string
-              format: date-time
-            atualizadoEm:
-              type: string
-              format: date-time
+      type: object
+      required: [id, rev, criadoEm, atualizadoEm, projeto]
+      properties:
+        id:
+          type: string
+        rev:
+          type: integer
+          minimum: 1
+        criadoEm:
+          type: string
+          format: date-time
+        atualizadoEm:
+          type: string
+          format: date-time
+        projeto:
+          $ref: '#/components/schemas/DocumentoProjeto'
 
     ProjetoResumo:
       type: object
@@ -921,7 +981,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
         nome:
           type: string
         rev:
@@ -931,6 +990,66 @@ components:
           format: date-time
         qtdModulos:
           type: integer
+
+    LoteOperacoes:
+      type: object
+      required: [dispositivoId, operacoes]
+      properties:
+        dispositivoId:
+          type: string
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        operacoes:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [seq, comando]
+            properties:
+              seq:
+                type: integer
+                minimum: 1
+              comando:
+                type: object
+                description: Comando do editor (@esquadro/editor-estado), discriminado pelo campo t.
+                required: [t]
+                additionalProperties: true
+                properties:
+                  t:
+                    type: string
+                    enum: [projeto.renomear, ambiente.alterar, cliente.alterar, config.alterar, modulo.adicionar, modulo.remover, modulo.alterar, peca.override]
+
+    ResultadoOperacoes:
+      type: object
+      required: [rev, aplicadas, ignoradas, rejeitadas]
+      properties:
+        rev:
+          type: integer
+        aplicadas:
+          type: integer
+        ignoradas:
+          type: integer
+          description: Já recebidas antes (reenvio)
+        rejeitadas:
+          type: array
+          items:
+            type: object
+            required: [seq, violacoes]
+            properties:
+              seq:
+                type: integer
+              violacoes:
+                type: array
+                items:
+                  type: object
+                  required: [codigo, mensagem]
+                  properties:
+                    campo:
+                      type: string
+                    codigo:
+                      type: string
+                    mensagem:
+                      type: string
 
     Revisao:
       type: object
@@ -953,7 +1072,7 @@ components:
       properties:
         projetoId:
           type: string
-          format: uuid
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
         rev:
           type: integer
           minimum: 1

@@ -87,5 +87,19 @@ Pendências conhecidas: fontes Barlow servidas localmente (hoje caem no fallback
 | 6 | Tenant provisório até a F2.3: um tenant fixo configurado no servidor (sem login, só o dono) | a configuração de produção exige a variável; teste de que a API recusa sem ela |
 | 7 | Chart: `saidaPara` `10.42.0.1/32:5432`, Secret do banco, *Job* de migração (`PreSync` do Argo CD) | kubeconform + smoke após o deploy |
 
+### Andamento (2026-11-09)
+| Tarefa | Estado |
+|---|---|
+| Pré-requisito: Postgres nativo preparado | ✅ 5432 fechada para fora; papéis sem `BYPASSRLS`; demais sites intactos após o reinício |
+| 1–2 Migrações + RLS + `comTenant` | ✅ testes com Postgres 16.15 real: RLS forçada em todas as tabelas, consulta sem tenant **falha**, tenant não vaza no pool, revisões append-only |
+| 3 API do contrato 1.1.0 | ✅ CRUD, `If-Match` (409/428), revisões, 404 uniforme entre tenants (Z22) |
+| 4 Sincronização do op-log | ✅ idempotente por dispositivo+seq, rejeições com motivo, dois dispositivos convergem |
+| 6 Tenant provisório | ✅ API exige `TENANT_PADRAO` (UUID) |
+| 7 Chart (Secret, saída 5432, migração na partida com trava) | ✅ |
+| Achado | O smoke test mostrou o processo **morrendo** num restart do Postgres (evento `error` do pool sem tratamento) → corrigido e coberto por teste |
+| 5 Sincronização no front | ⏳ junto com a F2.3 |
+
+**Decisão de segurança:** em produção a API de projetos fica **desligada** (sem `TENANT_PADRAO`) até o login da F2.3. Sem autenticação, qualquer pessoa leria e alteraria projetos com dados pessoais de clientes (LGPD). O serviço sobe com o banco migrado e a saúde verificada; a sincronização do editor entra junto com o login.
+
 ### Gate de saída da F2.2
 Projeto criado num navegador abre em outro; conflito de revisão tratado; RLS comprovada no CI; nenhuma credencial fora do Secret; demais projetos da VPS intactos depois do reinício do Postgres.
