@@ -1,6 +1,6 @@
 // Adaptador HTTP para o projeto-svc (contrato 1.3.0, obterProjeto), repassando o access token do usuário.
 import type { ItemCatalogoCentavos, ProjetoNormalizado } from "@esquadro/core";
-import { OrcamentoAdulterado, type FonteProjetos, type OrcamentoEmitido } from "../../application/exportacao";
+import { FonteRecusou, OrcamentoAdulterado, type BaseProducao, type FonteProjetos, type OrcamentoEmitido } from "../../application/exportacao";
 
 export class FonteIndisponivel extends Error {}
 
@@ -48,5 +48,30 @@ export function criarFonteProjetoSvc(base: string, f: typeof fetch = fetch): Fon
       }
       return (await r.json()) as OrcamentoEmitido;
     },
+    async baseProducao(id, authorization) {
+      let r: Response;
+      try {
+        r = await f(`${base}/v1/ordens/${encodeURIComponent(id)}/base-producao`, { headers: { authorization, accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+      } catch (e) {
+        throw new FonteIndisponivel(`projeto-svc inacessível: ${e instanceof Error ? e.message : e}`);
+      }
+      if (r.status === 404) return null;
+      // Credencial ou papel recusados lá: repassa o mesmo status ao usuário (não é falha do serviço).
+      if (r.status === 401 || r.status === 403) throw new FonteRecusou(r.status);
+      if (!r.ok) throw new FonteIndisponivel(`base de produção respondeu ${r.status}`);
+      const j = (await r.json()) as BaseProducao;
+      if (!baseValida(j)) throw new FonteIndisponivel("base de produção fora do formato esperado");
+      return j;
+    },
   };
+}
+
+/** Conferência mínima do formato antes de calcular (resposta fora do contrato vira 502, não arquivo errado). */
+function baseValida(j: unknown): j is BaseProducao {
+  const b = j as Partial<BaseProducao> | null;
+  const s = b?.projeto?.settings as Record<string, unknown> | undefined;
+  return !!b && typeof b.ordemId === "string" && typeof b.codigo === "string" && Number.isInteger(b.projetoRev)
+    && !!b.projeto && typeof b.projeto.id === "string" && typeof b.projeto.name === "string" && Array.isArray(b.projeto.modules)
+    && !!s && ["sheetL", "sheetW", "kerf", "trim", "perdaFita"].every((k) => typeof s[k] === "number" && Number.isFinite(s[k]))
+    && Array.isArray(b.itens) && b.itens.every((i) => !!i && typeof i.ref === "string");
 }

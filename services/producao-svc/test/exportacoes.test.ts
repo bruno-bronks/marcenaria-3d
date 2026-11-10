@@ -7,13 +7,14 @@ import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import type { webcrypto } from "node:crypto";
 import {
   CATALOGO_BASE, buscarItem, catalogoEfetivo, congelarOrcamento, consolidar, criarModulo, itemDeCentavos, itemParaCentavos, normalizarProjeto,
-  type ItemCatalogoCentavos, type ProjetoNormalizado,
+  type ItemCatalogoCentavos, type ProjetoNormalizado, type SnapshotOrcamento,
 } from "@esquadro/core";
 import { autenticadorOidc } from "@esquadro/identidade";
 import type { FastifyInstance } from "fastify";
 import { criarApp } from "../src/app";
 import { lerConfig } from "../src/config";
-import { criarServicoExportacao, type FonteProjetos, type OrcamentoEmitido } from "../src/application/exportacao";
+import { FonteRecusou, criarServicoExportacao, type BaseProducao, type FonteProjetos, type OrcamentoEmitido } from "../src/application/exportacao";
+import { FonteIndisponivel, criarFonteProjetoSvc } from "../src/adapters/out/projeto-svc";
 import { exportarDxf } from "../src/exportadores/dxf";
 import { COLUNAS_CSV } from "../src/exportadores/csv";
 import { qrSvg } from "../src/exportadores/etiquetas";
@@ -36,10 +37,21 @@ function projetoDemo(extra: Partial<ProjetoNormalizado> = {}): ProjetoNormalizad
 const projetos = new Map<string, { rev: number; projeto: ProjetoNormalizado }>();
 let catalogoDaEmpresa: ItemCatalogoCentavos[] = [];
 const orcamentos = new Map<string, OrcamentoEmitido>();
+/** Bases de produção (ordens) como o projeto-svc as devolve; `recusas` simula 401/403 vindos de lá. */
+const bases = new Map<string, BaseProducao>();
+const recusas = new Map<string, 401 | 403>();
+/** Quantas vezes cada leitura da fonte foi feita (a ordem não pode ler projeto vivo nem catálogo atual). */
+const leituras = { obter: 0, catalogo: 0, base: 0 };
 const fonte: FonteProjetos = {
-  obter: async (pid) => projetos.get(pid) ?? null,
-  catalogo: async () => catalogoDaEmpresa,
+  obter: async (pid) => { leituras.obter++; return projetos.get(pid) ?? null; },
+  catalogo: async () => { leituras.catalogo++; return catalogoDaEmpresa; },
   orcamento: async (oid) => orcamentos.get(oid) ?? null,
+  baseProducao: async (oid) => {
+    leituras.base++;
+    const recusa = recusas.get(oid);
+    if (recusa) throw new FonteRecusou(recusa);
+    return bases.get(oid) ?? null;
+  },
 };
 
 let app: FastifyInstance;
@@ -385,5 +397,247 @@ describe("proposta e WhatsApp de uma versão de orçamento emitida (F3.1, SPEC-0
 
   it("papel produção com orcamentoId: 403 (podeExportarComercial)", async () => {
     for (const tipo of ["proposta", "whatsapp"]) expect((await baixarOrc(tipo, ORC, ["producao"])).statusCode).toBe(403);
+  });
+});
+
+describe("arquivos de produção de uma ordem de produção (F3.3, ADR-0019)", () => {
+  const ORDEM = "3c1e9a40-5b6d-4e7f-8a9b-0c1d2e3f4a5b";
+  const OUTRA = "00000000-0000-4000-8000-0000000000aa";
+  /** Marcador de preço: se aparecer em algum arquivo, preço vazou. */
+  const PRECO_ESPIAO = 98765.43;
+
+  /** Monta a base como o projeto-svc (repositorio.ts → baseProducao): projeto sem client, settings técnicos, itens sem preço. */
+  function baseDe(s: SnapshotOrcamento, ordemId: string, codigo: string): BaseProducao {
+    const { client: _c, settings: _s, ...tecnico } = s.projeto;
+    const c = s.config;
+    return {
+      ordemId, codigo, projetoRev: s.projetoRev,
+      projeto: { ...tecnico, settings: { sheetL: c.sheetL, sheetW: c.sheetW, kerf: c.kerf, trim: c.trim, chargeMode: c.chargeMode, perdaFita: c.perdaFita } },
+      itens: s.itens.map(({ ref, nome, fab, tipo, cor, tex }) => ({ ref, nome, fab, tipo, cor, tex })),
+    };
+  }
+  const baixarOrdem = async (tipo: string, ordemId: string, papeis = ["producao"], extra: Record<string, string | number | boolean> = {}) => {
+    const qs = new URLSearchParams(Object.entries({ ordemId, ...extra }).map(([a, b]): [string, string] => [a, String(b)]));
+    return app.inject({ method: "GET", url: `/v1/exportacoes/${tipo}?${qs}`, headers: { authorization: await assinar(papeis) } });
+  };
+  const NOMES = { csv: "lista-de-corte.csv", dxf: "plano-de-corte.dxf", etiquetas: "etiquetas.html" } as const;
+  let pecasDaOrdem: string[] = [];
+
+  beforeAll(() => {
+    projetos.set("op-proj", { rev: 5, projeto: projetoDemo({ id: "op-proj", name: "Cozinha Aprovada" }) });
+    const { rev, projeto } = projetos.get("op-proj")!;
+    const r = congelarOrcamento(projeto, rev, catalogoEfetivo([]), Date.parse("2026-10-20T12:00:00Z"));
+    if (!r.ok) throw new Error(`emissão falhou: ${JSON.stringify(r)}`);
+    bases.set(ORDEM, baseDe(r.snapshot, ORDEM, "OP-0007"));
+    pecasDaOrdem = consolidar(projeto).parts.map((p) => p.code);
+  });
+
+  it("CSV, DXF e etiquetas por ordemId: 200, nome com o código da ordem, revisão congelada e cabeçalho x-ordem-codigo", async () => {
+    for (const tipo of ["csv", "dxf", "etiquetas"] as const) {
+      const r = await baixarOrdem(tipo, ORDEM);
+      expect(r.statusCode).toBe(200);
+      expect(r.headers["content-disposition"]).toContain(`filename="OP-0007-cozinha-aprovada-${NOMES[tipo]}"`);
+      expect(r.headers["x-projeto-rev"]).toBe("5");
+      expect(r.headers["x-ordem-codigo"]).toBe("OP-0007");
+    }
+    const csv = (await baixarOrdem("csv", ORDEM)).body.replace(/^﻿/, "").split("\r\n").filter(Boolean);
+    expect(csv[0]!.split(";")).toEqual([...COLUNAS_CSV]);
+    expect(csv).toHaveLength(pecasDaOrdem.length + 1);
+    // Todo material resolvido pelos itens da base (nome preenchido em todas as linhas).
+    const nomes = new Map(bases.get(ORDEM)!.itens.map((i) => [i.ref, i.nome]));
+    for (const l of csv.slice(1)) {
+      const c = l.split(";");
+      expect(c[7]).toBe(nomes.get(c[6]!));
+      expect(c[7]).not.toBe("");
+    }
+    const dxf = (await baixarOrdem("dxf", ORDEM)).body;
+    expect(dxf.trimEnd().endsWith("0\r\nEOF")).toBe(true);
+    expect(/[^\x09\x0a\x0d\x20-\x7e]/.test(dxf)).toBe(false);
+    const etq = (await baixarOrdem("etiquetas", ORDEM, ["producao"], { formato: "termica" })).body;
+    expect(etq).toContain("@page{size:100mm 50mm");
+    expect(etq).toContain("<title>Etiquetas — OP-0007 · Cozinha Aprovada (r5)</title>");
+    const qrs = [...etq.matchAll(/<svg class="qr"[\s\S]*?<\/svg>/g)].map((m) => m[0]);
+    expect(qrs).toHaveLength(pecasDaOrdem.length);
+    expect(decodificarQrSvg(qrs[0]!)).toBe(`${APP_URL}/p/op-proj/${pecasDaOrdem[0]}?r=5`);
+    for (const pessoal of ["Maria", "99999", "Rua A"]) expect(etq).not.toContain(pessoal);
+  });
+
+  it("dono e projetista também geram; leitura não (403)", async () => {
+    for (const papel of ["dono", "projetista"]) expect((await baixarOrdem("csv", ORDEM, [papel])).statusCode).toBe(200);
+    expect((await baixarOrdem("csv", ORDEM, ["leitura"])).statusCode).toBe(403);
+  });
+
+  it("proposta e WhatsApp por ordemId: 422 com detalhe claro, sem consultar o projeto-svc", async () => {
+    const antes = leituras.base;
+    for (const tipo of ["proposta", "whatsapp"]) {
+      const r = await baixarOrdem(tipo, ORDEM, ["dono"]);
+      expect(r.statusCode).toBe(422);
+      expect(r.json()).toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
+      expect(r.json().detail).toContain("ordemId só vale para os arquivos de produção (csv, dxf, etiquetas)");
+    }
+    expect(leituras.base).toBe(antes);
+  });
+
+  it("ordemId junto com outra origem, ou fora do formato uuid: 422", async () => {
+    expect((await baixarOrdem("csv", ORDEM, ["dono"], { projetoId: "op-proj", rev: 5 })).statusCode).toBe(422);
+    expect((await baixarOrdem("csv", ORDEM, ["dono"], { projetoId: "op-proj" })).statusCode).toBe(422);
+    expect((await baixarOrdem("csv", ORDEM, ["dono"], { rev: 5 })).statusCode).toBe(422);
+    expect((await baixarOrdem("csv", ORDEM, ["dono"], { orcamentoId: "7b0c1d2e-3f40-4a5b-8c6d-7e8f90a1b2c3" })).statusCode).toBe(422);
+    for (const ruim of ["nao-e-uuid", "../../v1/projetos", `${ORDEM}x`]) {
+      const r = await baixarOrdem("csv", ruim, ["dono"]);
+      expect(r.statusCode).toBe(422);
+      expect(r.json()).toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
+    }
+  });
+
+  it("ordem inexistente (ou de outra empresa — o RLS esconde): 404 ORDEM_NAO_ENCONTRADA repassado", async () => {
+    const r = await baixarOrdem("csv", OUTRA);
+    expect(r.statusCode).toBe(404);
+    expect(r.json()).toMatchObject({ codigo: "ORDEM_NAO_ENCONTRADA", status: 404 });
+    expect(r.headers["content-type"]).toContain("application/problem+json");
+    expect(r.headers["content-disposition"]).toBeUndefined();
+  });
+
+  it("401 e 403 do projeto-svc são repassados com o mesmo status (problem+json)", async () => {
+    const R401 = "00000000-0000-4000-8000-000000000401", R403 = "00000000-0000-4000-8000-000000000403";
+    recusas.set(R401, 401);
+    recusas.set(R403, 403);
+    try {
+      const a = await baixarOrdem("dxf", R401);
+      expect(a.statusCode).toBe(401);
+      expect(a.json()).toMatchObject({ codigo: "NAO_AUTENTICADO" });
+      expect(a.headers["www-authenticate"]).toContain("Bearer");
+      const b = await baixarOrdem("dxf", R403);
+      expect(b.statusCode).toBe(403);
+      expect(b.json()).toMatchObject({ codigo: "SEM_PERMISSAO" });
+    } finally {
+      recusas.clear();
+    }
+  });
+
+  it("sem token: 401 antes de consultar o projeto-svc", async () => {
+    const antes = leituras.base;
+    expect((await app.inject({ method: "GET", url: `/v1/exportacoes/csv?ordemId=${ORDEM}` })).statusCode).toBe(401);
+    expect(leituras.base).toBe(antes);
+  });
+
+  it("determinismo: SHA-256 igual entre execuções e depois de mudar o projeto vivo e o catálogo da empresa", async () => {
+    const tipos = [["csv", {}], ["csv", { agrupar: true }], ["dxf", {}], ["etiquetas", {}], ["etiquetas", { formato: "termica" }]] as const;
+    const gerarTodos = async () => {
+      const hashes: string[] = [];
+      for (const [tipo, extra] of tipos) {
+        const r = await baixarOrdem(tipo, ORDEM, ["producao"], extra);
+        expect(r.statusCode).toBe(200);
+        hashes.push(sha(r.body));
+      }
+      return hashes;
+    };
+    const antes = await gerarTodos();
+    expect(await gerarTodos()).toEqual(antes);
+
+    const original = projetos.get("op-proj")!;
+    const ref = original.projeto.modules[0]!.mat;
+    const base = buscarItem(CATALOGO_BASE, ref)!;
+    catalogoDaEmpresa = [itemParaCentavos({ ...base, nome: "MDF Trocado Depois", tex: base.tex === "madeira" ? "liso" : "madeira" })];
+    const mudado = projetoDemo({ id: "op-proj", name: "Cozinha Mexida", settings: { ...projetoDemo().settings, sheetL: 2200, kerf: 6 } });
+    mudado.modules.pop();
+    projetos.set("op-proj", { rev: 6, projeto: mudado });
+    const lidas = { obter: leituras.obter, catalogo: leituras.catalogo };
+    try {
+      // Sanidade: o projeto vivo mudou de verdade (o CSV pela revisão atual sai diferente).
+      const vivo = await baixar("csv", {}, ["producao"], "op-proj");
+      expect(vivo.statusCode).toBe(200);
+      expect(vivo.body).toContain("MDF Trocado Depois");
+      const depois = await gerarTodos();
+      expect(depois).toEqual(antes);
+      // A ordem não lê projeto vivo nem catálogo atual: só as leituras do CSV de sanidade acima.
+      expect(leituras.obter - lidas.obter).toBe(1);
+      expect(leituras.catalogo - lidas.catalogo).toBe(1);
+    } finally {
+      catalogoDaEmpresa = [];
+      projetos.set("op-proj", original);
+    }
+  });
+
+  it("nenhum preço vaza: nem os da base, nem um preço que o projeto-svc mandasse por engano", async () => {
+    const legitima = bases.get(ORDEM)!;
+    expect(JSON.stringify(legitima)).not.toMatch(/"(precos|preco|fita|margem|impostos|moM2|frete|instalacao)"/);
+    // Defesa em profundidade: base “suja”, com preços, cliente e configuração comercial. Nada disso pode chegar ao arquivo.
+    const SUJA = "00000000-0000-4000-8000-00000000beef";
+    const suja = structuredClone(legitima) as BaseProducao & { projeto: { client?: unknown; settings: Record<string, unknown> } };
+    suja.ordemId = SUJA;
+    suja.projeto.client = { name: "Maria Silva", phone: "(11) 99999-0000", addr: "Rua A, 1" };
+    Object.assign(suja.projeto.settings, { margem: PRECO_ESPIAO, frete: PRECO_ESPIAO, instalacao: PRECO_ESPIAO, moM2: PRECO_ESPIAO });
+    suja.itens = suja.itens.map((i) => ({ ...i, precos: { 18: PRECO_ESPIAO * 100, 15: PRECO_ESPIAO * 100 }, preco: PRECO_ESPIAO * 100, fita: PRECO_ESPIAO * 100 }));
+    bases.set(SUJA, suja);
+    try {
+      for (const [tipo, extra] of [["csv", {}], ["csv", { agrupar: true }], ["dxf", {}], ["etiquetas", {}]] as const) {
+        const limpo = (await baixarOrdem(tipo, ORDEM, ["producao"], extra)).body;
+        const r = await baixarOrdem(tipo, SUJA, ["producao"], extra);
+        expect(r.statusCode).toBe(200);
+        for (const corpo of [limpo, r.body]) {
+          expect(corpo).not.toMatch(/R\$|BRL/);
+          expect(corpo).not.toMatch(/98765|9876543/);
+          for (const pessoal of ["Maria", "99999", "Rua A"]) expect(corpo).not.toContain(pessoal);
+        }
+        expect(sha(r.body)).toBe(sha(limpo));   // o que vem além do técnico é ignorado
+      }
+    } finally {
+      bases.delete(SUJA);
+    }
+  });
+
+  it("base com peça maior que a chapa: 422 PRODUCAO_PLANO_COM_SOBRA", async () => {
+    const SOBRA = "00000000-0000-4000-8000-00000000505a";
+    const b = structuredClone(bases.get(ORDEM)!);
+    b.ordemId = SOBRA;
+    b.projeto.settings = { ...b.projeto.settings, sheetL: 600, sheetW: 400 };
+    bases.set(SOBRA, b);
+    try {
+      const r = await baixarOrdem("csv", SOBRA);
+      expect(r.statusCode).toBe(422);
+      expect(r.json()).toMatchObject({ codigo: "PRODUCAO_PLANO_COM_SOBRA" });
+    } finally {
+      bases.delete(SOBRA);
+    }
+  });
+});
+
+describe("adaptador do projeto-svc: base de produção", () => {
+  const ID = "3c1e9a40-5b6d-4e7f-8a9b-0c1d2e3f4a5b";
+  const TOKEN = "Bearer abc";
+  const BASE_OK: BaseProducao = {
+    ordemId: ID, codigo: "OP-0001", projetoRev: 3,
+    projeto: {
+      id: "p1", name: "P", room: { w: 1, d: 1, h: 1, wallR: false, floor: "x" }, modules: [],
+      settings: { sheetL: 2750, sheetW: 1830, kerf: 4, trim: 10, chargeMode: "inteira", perdaFita: 10 },
+    },
+    itens: [{ ref: "DTX-BRD", nome: "Branco", fab: "Duratex", tipo: "chapa", cor: "#fff", tex: "liso" }],
+  };
+  const comResposta = (status: number, corpo: unknown) => {
+    const pedidos: { url: string; authorization: string | null }[] = [];
+    const f = (async (url: string | URL, init?: RequestInit) => {
+      pedidos.push({ url: String(url), authorization: new Headers(init?.headers).get("authorization") });
+      return new Response(JSON.stringify(corpo), { status, headers: { "content-type": status < 400 ? "application/json" : "application/problem+json" } });
+    }) as typeof fetch;
+    return { fonte: criarFonteProjetoSvc("http://projeto-svc", f), pedidos };
+  };
+
+  it("chama /v1/ordens/{id}/base-producao repassando o Authorization do usuário", async () => {
+    const { fonte: fo, pedidos } = comResposta(200, BASE_OK);
+    expect(await fo.baseProducao(ID, TOKEN)).toEqual(BASE_OK);
+    expect(pedidos).toEqual([{ url: `http://projeto-svc/v1/ordens/${ID}/base-producao`, authorization: TOKEN }]);
+  });
+
+  it("404 → null; 401/403 → FonteRecusou com o status; 500 ou corpo fora do formato → FonteIndisponivel", async () => {
+    expect(await comResposta(404, { codigo: "ORDEM_NAO_ENCONTRADA" }).fonte.baseProducao(ID, TOKEN)).toBeNull();
+    for (const status of [401, 403] as const) {
+      const e = await comResposta(status, { codigo: "x" }).fonte.baseProducao(ID, TOKEN).catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(FonteRecusou);
+      expect((e as FonteRecusou).status).toBe(status);
+    }
+    await expect(comResposta(500, {}).fonte.baseProducao(ID, TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    await expect(comResposta(200, { ...BASE_OK, projeto: { ...BASE_OK.projeto, modules: "x" } }).fonte.baseProducao(ID, TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    await expect(comResposta(200, { ...BASE_OK, projeto: { ...BASE_OK.projeto, settings: { sheetL: "2750" } } }).fonte.baseProducao(ID, TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
   });
 });

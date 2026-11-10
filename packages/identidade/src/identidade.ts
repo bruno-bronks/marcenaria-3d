@@ -46,3 +46,6 @@ export const podeExportarProducao = (id: Identidade) => id.papeis.some((p) => p 
 export const podeExportarComercial = (id: Identidade) => id.papeis.some((p) => p === "dono" || p === "projetista");
 /** SPEC-007 R5: catálogo e preços da empresa — dono e projetista alteram; os demais papéis só consultam. */
 export const podeEditarCatalogo = (id: Identidade) => id.papeis.includes("dono") || id.papeis.includes("projetista");
+/** ADR-0019: ordens de produção — dono, projetista e produção veem; só dono e produção mudam o status. */
+export const podeVerOrdens = (id: Identidade) => podeExportarProducao(id);
+export const podeAtualizarOrdem = (id: Identidade) => id.papeis.includes("dono") || id.papeis.includes("producao");

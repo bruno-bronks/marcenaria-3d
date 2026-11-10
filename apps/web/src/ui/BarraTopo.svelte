@@ -9,9 +9,14 @@
   import type { ResumoRemoto } from "../lib/nuvem";
   import StatusNuvem from "./StatusNuvem.svelte";
 
-  let { editor, tema, aoTrocarTema, avisar, conta, sync }: {
+  import { podeVerOrdens } from "../lib/ordens";
+
+  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirProducao }: {
     editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void; conta: EstadoConta; sync?: Sincronizador;
+    aoAbrirProducao?: () => void;
   } = $props();
+  /** Ordens de produção: só com login (não na demonstração) e para quem tem papel de ver a fila. */
+  const veProducao = $derived(!!aoAbrirProducao && conta.estado !== "carregando" && !!conta.estado?.autenticado && podeVerOrdens(conta.estado.papeis));
   let soNaNuvem = $state<ResumoRemoto[]>([]);
   let carregandoNuvem = $state(false);
   let dlgEntrar: HTMLDialogElement;
@@ -85,6 +90,7 @@
   <button class="btn ghost" type="button" disabled={!editor.podeRefazer} onclick={() => editor.refazer()} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">↷</button>
   <span class="sp"></span>
   <button class="btn" type="button" onclick={irParaDocumentos} title="Orçamento, lista de material, plano de corte, arquivos e etiquetas">Documentos</button>
+  {#if veProducao}<button class="btn" type="button" onclick={aoAbrirProducao} title="Fila de ordens de produção das propostas aprovadas">Produção</button>{/if}
   <button class="btn" type="button" onclick={abrirNovo}>Novo</button>
   <button class="btn" type="button" onclick={abrirLista}>Projetos</button>
   <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>

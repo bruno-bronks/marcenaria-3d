@@ -65,8 +65,21 @@
 | projeto-svc: gerar link, ver e decidir sem login, aprovação + outbox na mesma transação | ✅ 13 testes com Postgres real (5 aprovações simultâneas → 1 evento e 1 mensagem) |
 | BFF: IP do cliente calculado pelo próprio BFF (valor forjado pelo navegador é descartado) | ✅ |
 | Editor: "Enviar ao cliente" (link + WhatsApp com mensagem pronta) | ✅ |
-| Página pública `/p/o/<token>` (3D em modo leitura, aprovar/pedir ajuste) | em andamento (executor-complexo) |
+| Página pública `/p/o/<token>` (3D em modo leitura, aprovar/pedir ajuste) | ✅ (executor-complexo) |
 | Contrato OpenAPI 1.6.0; AsyncAPI `OrcamentoAprovado` | ✅ |
 | Achado | Na autenticação do projeto-svc, a leitura e a validação do corpo rodavam **antes** do login: POST anônimo recebia 422 em vez de 401, e o servidor processava até 3 MB sem autenticação. A autenticação foi para o `onRequest`. |
 | Achado | Todo deploy derrubava requisições por 1–2 s (502): com 1 réplica, o pod antigo fechava antes de sair da rota. Entrou um `preStop` com espera de 5 s (ação nativa; a imagem é distroless) e um teste de simulação no cluster. |
 | Achado | A outbox gravava `total`/`aprovadoEmMs` **sem `projetoRev`**, divergindo do contrato AsyncAPI (que também exigia `projetoId` como UUID por engano). Produtor alinhado e teste campo a campo. |
+
+## 5. F3.3 — Ordem de produção ([ADR-0019](../04-arquitetura/adr/ADR-0019-ordem-de-producao-outbox.md))
+
+| Tarefa | Estado |
+|---|---|
+| Migração 5: esquema `producao` (ordem + trilha de eventos, RLS, só o status é atualizável), `public.outbox_pendentes` (SECURITY DEFINER), tentativas e último erro na outbox | ✅ |
+| Identidade: `podeVerOrdens` (dono, projetista, produção) e `podeAtualizarOrdem` (dono, produção) | ✅ |
+| projeto-svc: consumidor da outbox (5 s, advisory lock, uma transação por mensagem sob o RLS da empresa, 10 tentativas) | ✅ |
+| projeto-svc: rotas `/v1/ordens`, status com máquina de estados, `base-producao` sem preços | ✅ testes com Postgres real (rodam no CI) |
+| producao-svc: CSV, DXF e etiquetas por `?ordemId=` a partir da base (cópia só dos campos técnicos) | ✅ 11 testes (executor-complexo): SHA-256 igual após mudar projeto vivo e catálogo; base "suja" com preço não vaza |
+| Editor: painel Produção (fila por status, avançar, baixar arquivos) | ✅ 29 testes unitários + 3 E2E com axe (executor-medio) |
+| Contrato OpenAPI 1.7.0; AsyncAPI `OrdemCriada` alinhado (`projetoId` não é UUID; `codigo`, `versao`) | ✅ |
+| Pendência consciente | `OrdemCriada` ainda não é publicada: não há consumidor. Entra quando houver NATS ou notificação ao cliente. |

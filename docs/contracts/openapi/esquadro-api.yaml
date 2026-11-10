@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.6.0
+  version: 1.7.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -32,6 +32,8 @@ tags:
     description: Catálogo e conectores (SPEC-004)
   - name: orcamentos
     description: Orçamentos (SPEC-003)
+  - name: producao
+    description: Ordens de produção (ADR-0019)
   - name: exportacoes
     description: Arquivos de produção (SPEC-005)
   - name: ia
@@ -739,6 +741,138 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problema'
 
+  /v1/ordens:
+    get:
+      tags: [producao]
+      operationId: listarOrdens
+      summary: Fila de ordens de produção da empresa (até 200, mais recentes primeiro)
+      description: Ordens nascem sozinhas quando o cliente aprova uma versão (ADR-0019). Papéis dono, projetista e producao.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/StatusOrdem'
+      responses:
+        '200':
+          description: Ordens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ResumoOrdem'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/ordens/{ordemId}:
+    get:
+      tags: [producao]
+      operationId: obterOrdem
+      summary: Ordem com a trilha de mudanças de status
+      parameters:
+        - name: ordemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ordem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdemCompleta'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
+  /v1/ordens/{ordemId}/status:
+    post:
+      tags: [producao]
+      operationId: mudarStatusOrdem
+      summary: Avança ou cancela a ordem
+      description: >-
+        a_fazer → em_producao → pronta → entregue; cancelada a partir de qualquer status, menos entregue.
+        Papéis dono e producao (projetista só consulta).
+      parameters:
+        - name: ordemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status:
+                  $ref: '#/components/schemas/StatusOrdem'
+      responses:
+        '200':
+          description: Ordem atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumoOrdem'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: Transição não permitida (ORDEM_TRANSICAO_INVALIDA); o detail lista os próximos passos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/ordens/{ordemId}/base-producao:
+    get:
+      tags: [producao]
+      operationId: obterBaseProducao
+      summary: Base técnica da ordem para os arquivos de produção, SEM preços nem dados do cliente
+      description: Projeto congelado da versão aprovada e materiais só com dados técnicos (SPEC-005 R1, R4a).
+      parameters:
+        - name: ordemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Base de produção
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BaseProducao'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
   /v1/projetos/{projetoId}/orcamentos:
     parameters:
       - $ref: '#/components/parameters/ProjetoId'
@@ -826,7 +960,15 @@ paths:
           in: query
           description: >-
             Só para proposta e whatsapp — gera a partir da versão emitida (foto imutável, data e validade da emissão).
-            Exclusivo com projetoId+rev.
+            Exclusivo com projetoId+rev e com ordemId.
+          schema:
+            type: string
+            format: uuid
+        - name: ordemId
+          in: query
+          description: >-
+            Só para csv, dxf e etiquetas — gera a partir da base de produção congelada da ordem (ADR-0019), sem preços
+            nem dados do cliente, e não do projeto vivo nem do catálogo atual. Informe exatamente uma origem.
           schema:
             type: string
             format: uuid
@@ -851,6 +993,15 @@ paths:
               schema:
                 type: string
               example: attachment; filename="cozinha-silva-dxf-r42.dxf"
+            x-projeto-rev:
+              description: Revisão do projeto usada (na ordem, a revisão congelada da versão aprovada).
+              schema:
+                type: integer
+            x-ordem-codigo:
+              description: Só com ordemId. Código da ordem, também no início do nome do arquivo.
+              schema:
+                type: string
+                pattern: '^OP-[0-9]{1,10}$'
           content:
             text/csv:
               schema:
@@ -877,7 +1028,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problema'
         '422':
-          description: Plano de corte com peça maior que a chapa (PRODUCAO_PLANO_COM_SOBRA, SPEC-005 R2).
+          description: >-
+            Plano de corte com peça maior que a chapa (PRODUCAO_PLANO_COM_SOBRA, SPEC-005 R2), ou origem inválida
+            (REQUISICAO_INVALIDA: nenhuma ou mais de uma origem; orcamentoId fora de proposta/whatsapp; ordemId fora de csv/dxf/etiquetas).
           content:
             application/problem+json:
               schema:
@@ -1924,3 +2077,128 @@ components:
           oneOf:
             - $ref: '#/components/schemas/Problema'
             - type: 'null'
+
+    StatusOrdem:
+      type: string
+      enum: [a_fazer, em_producao, pronta, entregue, cancelada]
+    ResumoOrdem:
+      type: object
+      required: [id, numero, codigo, status, projetoId, projeto, versao, projetoRev, criadaEm, atualizadaEm]
+      properties:
+        id:
+          type: string
+          format: uuid
+        numero:
+          type: integer
+          minimum: 1
+        codigo:
+          type: string
+          pattern: '^OP-[0-9]{4,}$'
+          examples: [OP-0001]
+        status:
+          $ref: '#/components/schemas/StatusOrdem'
+        projetoId:
+          type: string
+          pattern: '^[A-Za-z0-9_.-]{1,64}$'
+        projeto:
+          type: string
+          description: Nome do projeto na versão aprovada.
+        versao:
+          type: integer
+          minimum: 1
+        projetoRev:
+          type: integer
+          minimum: 1
+        criadaEm:
+          type: string
+          format: date-time
+        atualizadaEm:
+          type: string
+          format: date-time
+    OrdemCompleta:
+      allOf:
+        - $ref: '#/components/schemas/ResumoOrdem'
+        - type: object
+          required: [eventos]
+          properties:
+            eventos:
+              type: array
+              items:
+                type: object
+                required: [de, para, em, autor]
+                properties:
+                  de:
+                    oneOf:
+                      - $ref: '#/components/schemas/StatusOrdem'
+                      - type: 'null'
+                  para:
+                    $ref: '#/components/schemas/StatusOrdem'
+                  em:
+                    type: string
+                    format: date-time
+                  autor:
+                    type: string
+                    description: Sujeito do token, ou "sistema" na criação.
+    BaseProducao:
+      type: object
+      description: Só o técnico. Nenhum campo de preço, margem ou dado do cliente.
+      required: [ordemId, codigo, projetoRev, projeto, itens]
+      properties:
+        ordemId:
+          type: string
+          format: uuid
+        codigo:
+          type: string
+          pattern: '^OP-[0-9]{4,}$'
+        projetoRev:
+          type: integer
+          minimum: 1
+        projeto:
+          type: object
+          description: Projeto normalizado da versão aprovada, sem client; settings reduzido aos parâmetros de corte.
+          required: [id, name, modules, settings]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            modules:
+              type: array
+              items:
+                $ref: '#/components/schemas/Modulo'
+            settings:
+              type: object
+              additionalProperties: false
+              required: [sheetL, sheetW, kerf, trim, chargeMode, perdaFita]
+              properties:
+                sheetL:
+                  $ref: '#/components/schemas/Mm'
+                sheetW:
+                  $ref: '#/components/schemas/Mm'
+                kerf:
+                  $ref: '#/components/schemas/Mm'
+                trim:
+                  $ref: '#/components/schemas/Mm'
+                chargeMode:
+                  type: string
+                perdaFita:
+                  type: number
+        itens:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ref, nome, tipo]
+            properties:
+              ref:
+                $ref: '#/components/schemas/Ref'
+              nome:
+                type: string
+              fab:
+                type: string
+              tipo:
+                $ref: '#/components/schemas/TipoItem'
+              cor:
+                type: string
+              tex:
+                type: string

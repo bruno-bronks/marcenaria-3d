@@ -7,6 +7,9 @@ import type { RepositorioProjetos } from "./application/projetos";
 import { criarRepositorioCatalogo, type RepositorioCatalogo } from "./modulos/catalogo/repositorio";
 import { criarRepositorioComercial, type RepositorioComercial } from "./modulos/comercial/repositorio";
 import { criarRepositorioLinkPublico, type RepositorioLinkPublico } from "./modulos/comercial/link-publico";
+import { criarRepositorioProducao, type RepositorioProducao } from "./modulos/producao/repositorio";
+import { iniciarConsumidor } from "./modulos/producao/consumidor-outbox";
+import { tratadoresOutbox } from "./modulos/producao/tratadores";
 import { autenticadorFixo, autenticadorOidc, type Autenticador } from "@esquadro/identidade";
 
 const config = lerConfig(process.env);
@@ -15,6 +18,8 @@ let projetos: RepositorioProjetos | undefined;
 let catalogo: RepositorioCatalogo | undefined;
 let comercial: RepositorioComercial | undefined;
 let linkPublico: RepositorioLinkPublico | undefined;
+let producao: RepositorioProducao | undefined;
+let pararConsumidor: () => Promise<void> = async () => {};
 // Produção: OIDC. Desenvolvimento: TENANT_PADRAO. Sem nenhum dos dois, a API de projetos fica desligada.
 const autenticar: Autenticador | undefined = config.oidc
   ? autenticadorOidc(config.oidc)
@@ -31,10 +36,18 @@ if (config.urlBanco) {
   verificacoes.push(() => repo.verificar());
   encerrarBanco = () => pool.end();
   // A API de projetos só é servida com autenticação: sem ela, qualquer pessoa leria e alteraria projetos (LGPD).
-  if (autenticar) { projetos = repo; catalogo = criarRepositorioCatalogo(pool); comercial = criarRepositorioComercial(pool); linkPublico = criarRepositorioLinkPublico(pool); }
+  if (autenticar) { projetos = repo; catalogo = criarRepositorioCatalogo(pool); comercial = criarRepositorioComercial(pool); linkPublico = criarRepositorioLinkPublico(pool); producao = criarRepositorioProducao(pool); }
+  // Consumidor da outbox (ADR-0019): aprovação vira ordem de produção. Roda mesmo sem API (as mensagens não podem esperar o login).
+  const repoProducao = producao ?? criarRepositorioProducao(pool);
+  const consumidor = iniciarConsumidor(pool, tratadoresOutbox(repoProducao), {
+    info: (o, m) => console.log(JSON.stringify({ level: 30, servico: "projeto-svc", msg: m, ...o })),
+    warn: (o, m) => console.log(JSON.stringify({ level: 40, servico: "projeto-svc", msg: m, ...o })),
+    error: (o, m) => console.log(JSON.stringify({ level: 50, servico: "projeto-svc", msg: m, ...o })),
+  });
+  pararConsumidor = () => consumidor.parar();
 }
 
-const app = criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, autenticar });
+const app = criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, autenticar });
 
 let encerrando = false;
 async function encerrar(sinal: string) {
@@ -44,6 +57,7 @@ async function encerrar(sinal: string) {
   const limite = setTimeout(() => { app.log.error("encerramento excedeu o limite; saindo"); process.exit(1); }, config.tempoEncerramentoMs);
   limite.unref();
   await app.close();
+  await pararConsumidor();
   await encerrarBanco();
   process.exit(0);
 }

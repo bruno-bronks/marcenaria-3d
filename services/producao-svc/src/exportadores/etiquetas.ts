@@ -62,15 +62,16 @@ export function exportarEtiquetas(ctx: Contexto, formato: FormatoEtiqueta = "a4"
     ? `@page{size:A4;margin:0}.g{display:grid;grid-template-columns:repeat(3,70mm);grid-auto-rows:37.125mm}.etq{width:70mm;height:37.125mm;padding:2mm;grid-template-columns:22mm 1fr}`
     : `@page{size:100mm 50mm;margin:0}.etq{width:100mm;height:50mm;padding:3mm;grid-template-columns:30mm 1fr;break-after:page}.etq:last-child{break-after:auto}`;
   const qrMm = a4 ? 22 : 30;
+  const ordem = ctx.ordem ? `${esc(ctx.ordem.codigo)} · ` : "";
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
-    + `<title>Etiquetas — ${esc(ctx.projeto.name)} (r${ctx.rev})</title><style>`
+    + `<title>Etiquetas — ${ordem}${esc(ctx.projeto.name)} (r${ctx.rev})</title><style>`
     + `*{box-sizing:border-box}body{margin:0;font:9pt/1.2 Arial,Helvetica,sans-serif;color:#000;background:#fff}`
     + `.etq{display:grid;gap:2mm;overflow:hidden;break-inside:avoid;border:0.2mm dashed #999}`
     + `.info{display:grid;align-content:start;gap:0.4mm;min-width:0}.info div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
     + `.cod b{font-size:12pt}.med{font-weight:700}.fx{display:flex;align-items:center;gap:1.5mm}.ops{font-size:8pt}`
     + `@media screen{body{background:#eee;padding:8mm}.g,.etq{background:#fff}.aviso{font:11pt Arial;margin:0 0 6mm}}@media print{.aviso{display:none}.etq{border-color:#ccc}}`
     + css + `</style></head><body>`
-    + `<p class="aviso">${ctx.resultado.parts.length} etiquetas · ${esc(ctx.projeto.name)} · revisão ${ctx.rev}. Use Imprimir (Ctrl+P), papel ${a4 ? "A4, margens nenhuma" : "100 × 50 mm"}, escala 100%.</p>`
+    + `<p class="aviso">${ordem}${ctx.resultado.parts.length} etiquetas · ${esc(ctx.projeto.name)} · revisão ${ctx.rev}. Use Imprimir (Ctrl+P), papel ${a4 ? "A4, margens nenhuma" : "100 × 50 mm"}, escala 100%.</p>`
     + `<main class="g">${ctx.resultado.parts.map((p) => etiqueta(ctx, p, qrMm)).join("")}</main></body></html>`;
   return { conteudo: html, tipoMime: "text/html; charset=utf-8", extensao: "html", inline: true };
 }

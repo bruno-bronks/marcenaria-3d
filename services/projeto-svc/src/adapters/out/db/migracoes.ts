@@ -215,4 +215,64 @@ GRANT SELECT, INSERT ON public.outbox TO esquadro_app;
 GRANT UPDATE (publicado_em) ON public.outbox TO esquadro_app;
 `,
   },
+  {
+    versao: 5,
+    nome: "ordem de produção e consumidor da outbox (ADR-0019)",
+    sql: `
+-- Consumidor da outbox: tentativas e último erro; mensagem com 10 falhas para de ser tentada (intervenção).
+ALTER TABLE public.outbox ADD COLUMN tentativas integer NOT NULL DEFAULT 0, ADD COLUMN ultimo_erro text;
+GRANT UPDATE (tentativas, ultimo_erro) ON public.outbox TO esquadro_app;
+CREATE POLICY consumidor ON public.outbox FOR SELECT TO esquadro_dono USING (true);
+
+-- Único ponto que lê a outbox de TODAS as empresas: devolve só o necessário para despachar.
+CREATE FUNCTION public.outbox_pendentes(p_limite integer)
+  RETURNS TABLE (tenant_id uuid, id bigint, assunto text, dados jsonb, tentativas integer)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+    SELECT o.tenant_id, o.id, o.assunto, o.dados, o.tentativas FROM public.outbox o
+    WHERE o.publicado_em IS NULL AND o.tentativas < 10 ORDER BY o.id LIMIT p_limite
+  $f$;
+REVOKE ALL ON FUNCTION public.outbox_pendentes(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.outbox_pendentes(integer) TO esquadro_app;
+
+CREATE SCHEMA producao;
+GRANT USAGE ON SCHEMA producao TO esquadro_app;
+
+CREATE TABLE producao.ordem (
+  tenant_id     uuid        NOT NULL,
+  id            uuid        NOT NULL,
+  numero        integer     NOT NULL CHECK (numero >= 1),
+  orcamento_id  uuid        NOT NULL,
+  projeto_id    text        NOT NULL,
+  projeto_rev   integer     NOT NULL,
+  versao        integer     NOT NULL,
+  status        text        NOT NULL CHECK (status IN ('a_fazer', 'em_producao', 'pronta', 'entregue', 'cancelada')),
+  criada_em     timestamptz NOT NULL DEFAULT now(),
+  atualizada_em timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (tenant_id, id),
+  UNIQUE (tenant_id, orcamento_id),   -- idempotência: uma ordem por versão aprovada
+  UNIQUE (tenant_id, numero),
+  FOREIGN KEY (tenant_id, orcamento_id) REFERENCES comercial.orcamento (tenant_id, id)
+);
+CREATE TABLE producao.ordem_evento (
+  tenant_id uuid        NOT NULL,
+  id        bigint      GENERATED ALWAYS AS IDENTITY,
+  ordem_id  uuid        NOT NULL,
+  de        text,
+  para      text        NOT NULL,
+  em        timestamptz NOT NULL DEFAULT now(),
+  autor     text        NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, ordem_id) REFERENCES producao.ordem (tenant_id, id)
+);
+ALTER TABLE producao.ordem        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE producao.ordem        FORCE  ROW LEVEL SECURITY;
+ALTER TABLE producao.ordem_evento ENABLE ROW LEVEL SECURITY;
+ALTER TABLE producao.ordem_evento FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON producao.ordem        TO esquadro_app USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+CREATE POLICY isolamento ON producao.ordem_evento TO esquadro_app USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+GRANT SELECT, INSERT ON producao.ordem TO esquadro_app;
+GRANT UPDATE (status, atualizada_em) ON producao.ordem TO esquadro_app;   -- só o status muda; o resto é imutável
+GRANT SELECT, INSERT ON producao.ordem_evento TO esquadro_app;
+`,
+  },
 ];

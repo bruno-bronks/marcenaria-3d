@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import {
-  TokenInvalido, autenticadorFixo, autenticadorOidc, podeEditarCatalogo, podeEscreverProjetos, podeExportarComercial, podeExportarProducao,
+  TokenInvalido, autenticadorFixo, autenticadorOidc, podeAtualizarOrdem, podeEditarCatalogo, podeVerOrdens, podeEscreverProjetos, podeExportarComercial, podeExportarProducao,
   podeLerProjetos, tenantDaOrganizacao, type Identidade, type Papel,
 } from "../src";
 
@@ -75,6 +75,13 @@ describe("regras de papel", () => {
     const id = com(...papeis);
     expect([podeLerProjetos(id), podeEscreverProjetos(id), podeExportarProducao(id), podeExportarComercial(id), podeEditarCatalogo(id)])
       .toEqual([ler, escrever, producao, comercial, catalogo]);
+  });
+
+  it.each([
+    [["dono"], true, true], [["projetista"], true, false], [["producao"], true, true], [["leitura"], false, false], [[], false, false],
+  ] as [Papel[], boolean, boolean][])("ordens (ADR-0019) %j → ver %s, mudar status %s", (papeis, ver, mudar) => {
+    const id = com(...papeis);
+    expect([podeVerOrdens(id), podeAtualizarOrdem(id)]).toEqual([ver, mudar]);
   });
 
   it("autenticadorFixo (desenvolvimento): dono do tenant informado", async () => {

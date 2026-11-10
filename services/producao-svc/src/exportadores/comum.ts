@@ -10,6 +10,8 @@ export interface Contexto {
   appUrl: string;
   /** Presente quando o arquivo sai de uma versão de orçamento emitida (F3.1): datas e versão vêm da foto, não do relógio. */
   orcamento?: { versao: number; emitidoEm: Date; validoAte: Date };
+  /** Presente quando o arquivo sai de uma ordem de produção (F3.3, ADR-0019): o código aparece no arquivo. */
+  ordem?: { codigo: string };
 }
 
 export interface Arquivo { conteudo: string; tipoMime: string; extensao: string; /** inline = abre no navegador para imprimir */ inline?: boolean }

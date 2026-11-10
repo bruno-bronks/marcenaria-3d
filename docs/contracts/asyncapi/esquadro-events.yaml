@@ -125,7 +125,7 @@ operations:
     action: receive
     channel:
       $ref: '#/channels/orcamentoAprovado'
-    summary: producao-svc cria a ordem de produção (saga)
+    summary: módulo producao do projeto-svc cria a ordem de produção, idempotente por orcamentoId (ADR-0019)
   publicarOrdemCriada:
     action: send
     channel:
@@ -354,19 +354,26 @@ components:
         - $ref: '#/components/messageTraits/CloudEvent'
       payload:
         type: object
-        required: [ordemId, orcamentoId, projetoId, projetoRev]
+        required: [ordemId, codigo, orcamentoId, projetoId, projetoRev, versao]
         properties:
           ordemId:
             type: string
             format: uuid
+          codigo:
+            type: string
+            pattern: '^OP-[0-9]{4,}$'
           orcamentoId:
             type: string
             format: uuid
           projetoId:
             type: string
-            format: uuid
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
           projetoRev:
             type: integer
+            minimum: 1
+          versao:
+            type: integer
+            minimum: 1
 
     OrdemBloqueada:
       name: OrdemBloqueada

@@ -1,8 +1,9 @@
 // Caso de uso: gerar um arquivo a partir do projeto salvo no servidor (SPEC-005 R1 — fonte única) ou, para proposta e
-// WhatsApp, a partir de uma versão de orçamento emitida (F3.1, SPEC-003 R13/R14), que é uma foto imutável.
+// WhatsApp, a partir de uma versão de orçamento emitida (F3.1, SPEC-003 R13/R14), que é uma foto imutável, ou, para os
+// arquivos de produção, a partir de uma ordem de produção (F3.3, ADR-0019): a base técnica congelada, sem preços.
 import {
-  buscarItem, catalogoEfetivo, consolidar, itemDeCentavos, verificarOrcamento,
-  type ItemCatalogoCentavos, type ProjetoNormalizado, type SnapshotOrcamento,
+  CONFIG_PADRAO, buscarItem, catalogoEfetivo, consolidar, itemDeCentavos, verificarOrcamento,
+  type ConfigProjeto, type ItemCatalogo, type ItemCatalogoCentavos, type ProjetoNormalizado, type SnapshotOrcamento,
 } from "@esquadro/core";
 import { podeExportarComercial, podeExportarProducao, type Identidade } from "@esquadro/identidade";
 import { nomeArquivo, slug, type Arquivo, type Contexto } from "../exportadores/comum";
@@ -24,6 +25,30 @@ export interface OrcamentoEmitido {
   validoAte?: string;
 }
 
+/** Campos da configuração que a base de produção traz: só os técnicos (chapa, serra, refilo, fita). */
+export const CONFIG_TECNICA = ["sheetL", "sheetW", "kerf", "trim", "chargeMode", "perdaFita"] as const;
+type CampoTecnico = (typeof CONFIG_TECNICA)[number];
+/** Campos de item que a base de produção traz: nada de preço. */
+type CampoItemTecnico = "ref" | "nome" | "fab" | "tipo" | "cor" | "tex";
+
+/**
+ * Base de produção como o projeto-svc devolve em `GET /v1/ordens/{id}/base-producao` (ADR-0019): projeto congelado da
+ * versão aprovada, sem `client` e com `settings` só técnicos, e os itens usados sem preços.
+ */
+export interface BaseProducao {
+  ordemId: string;
+  /** Código legível da ordem, por empresa (`OP-0001`). */
+  codigo: string;
+  projetoRev: number;
+  projeto: Omit<ProjetoNormalizado, "client" | "settings"> & { settings: Pick<ConfigProjeto, CampoTecnico> };
+  itens: Pick<ItemCatalogoCentavos, CampoItemTecnico>[];
+}
+
+/** O projeto-svc recusou a credencial (401) ou o papel (403); repassado ao usuário com o mesmo status. */
+export class FonteRecusou extends Error {
+  constructor(readonly status: 401 | 403) { super(`projeto-svc respondeu ${status}`); }
+}
+
 /** Porta de saída: lê o projeto no projeto-svc com a credencial do usuário (o RLS de lá isola as empresas). */
 export interface FonteProjetos {
   obter(id: string, authorization: string): Promise<{ rev: number; projeto: ProjetoNormalizado } | null>;
@@ -31,6 +56,8 @@ export interface FonteProjetos {
   catalogo(authorization: string): Promise<ItemCatalogoCentavos[]>;
   /** Orçamento emitido (foto imutável); `null` se não existe ou é de outra empresa. */
   orcamento(id: string, authorization: string): Promise<OrcamentoEmitido | null>;
+  /** Base técnica de uma ordem de produção (sem preços); `null` se não existe ou é de outra empresa. */
+  baseProducao(id: string, authorization: string): Promise<BaseProducao | null>;
 }
 
 /** O projeto-svc recusou entregar a foto porque o hash dela não confere. */
@@ -40,23 +67,57 @@ export const TIPOS = ["csv", "dxf", "etiquetas", "proposta", "whatsapp"] as cons
 export type TipoExportacao = (typeof TIPOS)[number];
 /** Tipos que aceitam `orcamentoId` (versão emitida) como origem. */
 export const COMERCIAIS: readonly TipoExportacao[] = ["proposta", "whatsapp"];
-/** Arquivos de produção exigem plano sem sobra (SPEC-005 R2). */
-const EXIGEM_PLANO: readonly TipoExportacao[] = ["csv", "dxf", "etiquetas"];
+/** Tipos de produção: aceitam `ordemId` (ordem de produção) como origem e exigem plano sem sobra (SPEC-005 R2). */
+export const DE_PRODUCAO: readonly TipoExportacao[] = ["csv", "dxf", "etiquetas"];
+const EXIGEM_PLANO = DE_PRODUCAO;
 const NOME_TIPO: Record<TipoExportacao, string> = { csv: "lista-de-corte", dxf: "plano-de-corte", etiquetas: "etiquetas", proposta: "proposta", whatsapp: "whatsapp" };
 
 export type Resultado =
-  | { ok: true; arquivo: Arquivo; nome: string; rev: number; versao?: number }
-  | { ok: false; erro: "sem-permissao" | "nao-encontrado" | "orcamento-nao-encontrado" | "orcamento-integridade" | "revisao-diferente" | "plano-com-sobra"; revAtual?: number; pecas?: string[] };
+  | { ok: true; arquivo: Arquivo; nome: string; rev: number; versao?: number; ordem?: string }
+  | {
+    ok: false;
+    erro: "nao-autenticado" | "sem-permissao" | "nao-encontrado" | "orcamento-nao-encontrado" | "orcamento-integridade" | "ordem-nao-encontrada" | "revisao-diferente" | "plano-com-sobra";
+    revAtual?: number; pecas?: string[];
+  };
 
-/** Origem do arquivo: o projeto vivo numa revisão OU uma versão de orçamento emitida (só proposta e WhatsApp). */
+/**
+ * Origem do arquivo, exatamente uma: o projeto vivo numa revisão, uma versão de orçamento emitida (só proposta e
+ * WhatsApp) ou uma ordem de produção (só CSV, DXF e etiquetas).
+ */
 export type Origem =
-  | { projetoId: string; rev: number; orcamentoId?: undefined }
-  | { orcamentoId: string; projetoId?: undefined; rev?: undefined };
+  | { projetoId: string; rev: number; orcamentoId?: undefined; ordemId?: undefined }
+  | { orcamentoId: string; projetoId?: undefined; rev?: undefined; ordemId?: undefined }
+  | { ordemId: string; projetoId?: undefined; rev?: undefined; orcamentoId?: undefined };
 
 export type Pedido = Origem & {
   tipo: TipoExportacao; authorization: string; identidade: Identidade;
   agrupar?: boolean; formato?: FormatoEtiqueta;
 };
+
+/** Código da ordem só entra no nome do arquivo se tiver o formato esperado (o cabeçalho Content-Disposition é sensível). */
+const CODIGO_ORDEM = /^OP-\d{1,10}$/;
+
+/**
+ * Projeto e catálogo de trabalho a partir da base de produção. Copia SÓ os campos técnicos (defesa em profundidade: se o
+ * projeto-svc um dia mandar preço ou cliente, nada disso chega aos exportadores). A configuração comercial que o cálculo
+ * exige fica com os padrões do core e os itens ficam sem preço (custo 0): nenhum desses valores sai nos arquivos de produção.
+ */
+function projetoDaBase(b: BaseProducao): { projeto: ProjetoNormalizado; itens: ItemCatalogo[] } {
+  const tecnica = Object.fromEntries(CONFIG_TECNICA.map((k) => [k, b.projeto.settings[k]])) as Pick<ConfigProjeto, CampoTecnico>;
+  const { id, name, room, modules } = b.projeto;
+  const projeto: ProjetoNormalizado = { id, name, room, modules, settings: { ...CONFIG_PADRAO, ...tecnica }, client: { name: "", phone: "", addr: "" } };
+  const itens: ItemCatalogo[] = b.itens.map(({ ref, nome, fab, tipo, cor, tex }) => ({ ref, nome, fab, tipo, cor, ...(tex !== undefined ? { tex } : {}) }));
+  return { projeto, itens };
+}
+
+function arquivoDeProducao(ctx: Contexto, p: Pedido): Arquivo {
+  switch (p.tipo) {
+    case "csv": return exportarCsv(ctx, { agrupar: p.agrupar });
+    case "dxf": return exportarDxf(ctx);
+    case "etiquetas": return exportarEtiquetas(ctx, p.formato);
+    default: throw new Error(`${p.tipo} não é arquivo de produção`);
+  }
+}
 
 export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: string; agora?: () => Date }) {
   async function doOrcamento(p: Pedido & { orcamentoId: string }): Promise<Resultado> {
@@ -83,6 +144,28 @@ export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: str
     return { ok: true, arquivo, nome: `${slug(s.projeto.name)}-${NOME_TIPO[p.tipo]}-v${o.versao}.${arquivo.extensao}`, rev: s.projetoRev, versao: o.versao };
   }
 
+  async function daOrdem(p: Pedido & { ordemId: string }): Promise<Resultado> {
+    let b: BaseProducao | null;
+    try { b = await deps.fonte.baseProducao(p.ordemId, p.authorization); }
+    catch (e) { if (e instanceof FonteRecusou) return { ok: false, erro: e.status === 401 ? "nao-autenticado" : "sem-permissao" }; throw e; }
+    if (!b) return { ok: false, erro: "ordem-nao-encontrada" };
+    if (b.ordemId !== p.ordemId) throw new Error(`base de produção de outra ordem: pedida ${p.ordemId}, recebida ${b.ordemId}`);
+
+    // Só a base congelada: projeto vivo e catálogo atual da empresa NÃO entram (ADR-0019 §4).
+    const { projeto, itens } = projetoDaBase(b);
+    const resultado = consolidar(projeto, { catalogo: itens });
+    if (resultado.temSobra) return { ok: false, erro: "plano-com-sobra", pecas: resultado.cut.flatMap((g) => g.resultado.over.map((o) => o.part.code)) };
+
+    const codigo = CODIGO_ORDEM.test(b.codigo) ? b.codigo : null;
+    const ctx: Contexto = {
+      projeto, rev: b.projetoRev, resultado, appUrl: deps.appUrl, item: (ref) => buscarItem(itens, ref),
+      ...(codigo ? { ordem: { codigo } } : {}),
+    };
+    const arquivo = arquivoDeProducao(ctx, p);
+    const nome = `${codigo ?? "ordem"}-${slug(projeto.name)}-${NOME_TIPO[p.tipo]}.${arquivo.extensao}`;
+    return { ok: true, arquivo, nome, rev: b.projetoRev, ...(codigo ? { ordem: codigo } : {}) };
+  }
+
   return async function gerar(p: Pedido): Promise<Resultado> {
     const comercial = COMERCIAIS.includes(p.tipo);
     const permitido = comercial ? podeExportarComercial(p.identidade) : podeExportarProducao(p.identidade);
@@ -91,6 +174,10 @@ export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: str
     if (p.orcamentoId !== undefined) {
       if (!comercial) throw new Error(`orcamentoId não se aplica a ${p.tipo}`);   // a rota já barra com 422
       return doOrcamento(p as Pedido & { orcamentoId: string });
+    }
+    if (p.ordemId !== undefined) {
+      if (!DE_PRODUCAO.includes(p.tipo)) throw new Error(`ordemId não se aplica a ${p.tipo}`);   // a rota já barra com 422
+      return daOrdem(p as Pedido & { ordemId: string });
     }
 
     const atual = await deps.fonte.obter(p.projetoId, p.authorization);
@@ -106,15 +193,9 @@ export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: str
     }
 
     const ctx: Contexto = { projeto: atual.projeto, rev: atual.rev, resultado, appUrl: deps.appUrl, item: (ref) => buscarItem(catalogo, ref) };
-    const arquivo = ((): Arquivo => {
-      switch (p.tipo) {
-        case "csv": return exportarCsv(ctx, { agrupar: p.agrupar });
-        case "dxf": return exportarDxf(ctx);
-        case "etiquetas": return exportarEtiquetas(ctx, p.formato);
-        case "proposta": return exportarProposta(ctx, (deps.agora ?? (() => new Date()))());
-        case "whatsapp": return exportarWhatsapp(ctx);
-      }
-    })();
+    const arquivo = p.tipo === "proposta" ? exportarProposta(ctx, (deps.agora ?? (() => new Date()))())
+      : p.tipo === "whatsapp" ? exportarWhatsapp(ctx)
+      : arquivoDeProducao(ctx, p);
     return { ok: true, arquivo, nome: nomeArquivo(atual.projeto.name, NOME_TIPO[p.tipo], atual.rev, arquivo.extensao), rev: atual.rev };
   };
 }

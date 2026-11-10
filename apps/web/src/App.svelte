@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
+  import PainelProducao from "./ui/PainelProducao.svelte";
   import type { Editor } from "./lib/editor.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
   import type { Conta } from "./lib/conta.svelte";
@@ -21,6 +22,18 @@
   let aviso = $state<string | null>(null);
   let timerAviso: ReturnType<typeof setTimeout> | undefined;
 
+  let producaoAberta = $state(false);
+
+  /** O painel Produção fica abaixo dos Documentos: abre, rola até ele e põe o foco lá. */
+  async function abrirProducao() {
+    producaoAberta = true;
+    await tick();
+    const alvo = document.getElementById("producao");
+    if (!alvo) return;
+    const suave = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    alvo.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
+    alvo.focus({ preventScroll: true });
+  }
   function avisar(msg: string) { aviso = msg; clearTimeout(timerAviso); timerAviso = setTimeout(() => (aviso = null), 2600); }
   function trocarTema() { tema = tema === "dark" ? "light" : "dark"; aoTrocarTema(tema); }
   $effect(() => { document.documentElement.dataset.theme = tema; });
@@ -56,7 +69,7 @@
 
 <svelte:window onkeydown={atalhos} />
 
-<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} />
+<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} />
 <main class="ws">
   <aside class="panel left" aria-label="Montagem do projeto">
     <div class="ptabs" role="tablist" aria-label="Painéis">
@@ -72,4 +85,5 @@
   <aside class="panel right" aria-label="Propriedades"><Inspetor {editor} /></aside>
 </main>
 <Documentos {editor} {conta} {sync} {avisar} />
+{#if producaoAberta && conta.autenticado}<PainelProducao {conta} {avisar} aoFechar={() => (producaoAberta = false)} />{/if}
 <div class="toast" class:show={!!aviso} role="status" aria-live="polite">{aviso ?? ""}</div>
