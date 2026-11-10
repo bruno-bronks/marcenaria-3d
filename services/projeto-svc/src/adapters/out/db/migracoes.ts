@@ -275,4 +275,39 @@ GRANT UPDATE (status, atualizada_em) ON producao.ordem TO esquadro_app;   -- só
 GRANT SELECT, INSERT ON producao.ordem_evento TO esquadro_app;
 `,
   },
+  {
+    versao: 6,
+    nome: "perfil da empresa e configuração comercial padrão (SPEC-007 R24–R26, ADR-0020 §8)",
+    sql: `
+-- Uma linha por empresa, criada no primeiro salvamento (upsert). Sem linha, a leitura devolve o padrão.
+CREATE SCHEMA empresa;
+GRANT USAGE ON SCHEMA empresa TO esquadro_app;
+
+CREATE TABLE empresa.perfil (
+  tenant_id     uuid        PRIMARY KEY,
+  nome          text        NOT NULL DEFAULT '' CHECK (length(nome) <= 80),
+  razao_social  text        CHECK (length(razao_social) <= 120),
+  documento     text        CHECK (documento ~ '^([0-9]{11}|[0-9]{14})$'),
+  telefone      text        CHECK (length(telefone) <= 30),
+  email         text        CHECK (length(email) <= 120),
+  endereco      text        CHECK (length(endereco) <= 200),
+  cor           text        CHECK (cor ~ '^#[0-9a-f]{6}$'),
+  config        jsonb       CHECK (config IS NULL OR jsonb_typeof(config) = 'object'),
+  -- logo: os quatro campos andam juntos (todos nulos ou todos preenchidos)
+  logo          bytea       CHECK (octet_length(logo) BETWEEN 1 AND 262144),
+  logo_tipo     text        CHECK (logo_tipo IN ('image/png', 'image/jpeg', 'image/webp')),
+  logo_hash     text        CHECK (logo_hash ~ '^[0-9a-f]{64}$'),
+  logo_largura  integer     CHECK (logo_largura BETWEEN 1 AND 1024),
+  logo_altura   integer     CHECK (logo_altura BETWEEN 1 AND 1024),
+  atualizada_em timestamptz NOT NULL DEFAULT now(),
+  CHECK (num_nulls(logo, logo_tipo, logo_hash, logo_largura, logo_altura) IN (0, 5))
+);
+ALTER TABLE empresa.perfil ENABLE ROW LEVEL SECURITY;
+ALTER TABLE empresa.perfil FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON empresa.perfil TO esquadro_app
+  USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+-- Sem DELETE: remover a logo é UPDATE para nulo; o perfil acompanha a empresa.
+GRANT SELECT, INSERT, UPDATE ON empresa.perfil TO esquadro_app;
+`,
+  },
 ];

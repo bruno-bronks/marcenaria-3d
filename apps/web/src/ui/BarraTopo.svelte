@@ -11,12 +11,19 @@
 
   import { podeVerOrdens } from "../lib/ordens";
 
-  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirProducao }: {
+  import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
+
+  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirProducao, aoAbrirEmpresa, empresa }: {
     editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void; conta: EstadoConta; sync?: Sincronizador;
     aoAbrirProducao?: () => void;
+    aoAbrirEmpresa?: () => void;
+    /** Empresa da sessão: o padrão comercial dela vale para os projetos novos. */
+    empresa?: EmpresaSessao;
   } = $props();
   /** Ordens de produção: só com login (não na demonstração) e para quem tem papel de ver a fila. */
   const veProducao = $derived(!!aoAbrirProducao && conta.estado !== "carregando" && !!conta.estado?.autenticado && podeVerOrdens(conta.estado.papeis));
+  /** Empresa (perfil, logo e padrão comercial): só com login; todos os papéis veem, só o dono edita. */
+  const veEmpresa = $derived(!!aoAbrirEmpresa && conta.autenticado);
   let soNaNuvem = $state<ResumoRemoto[]>([]);
   let carregandoNuvem = $state(false);
   let dlgEntrar: HTMLDialogElement;
@@ -51,7 +58,13 @@
     projetos = await editor.listarProjetos();
   }
   async function abrirNovo() { novoNome = `Projeto ${(await editor.listarProjetos()).length + 1}`; dlgNovo.showModal(); }
-  function criar() { editor.novoProjeto({ nome: novoNome.trim() || "Projeto", base: novoBase }); dlgNovo.close(); avisar("Projeto criado"); }
+  function criar() {
+    // Padrão da empresa só com login e com a empresa já carregada; sem rede ou na demonstração vale o padrão do sistema.
+    const config = conta.autenticado ? empresa?.configPadrao ?? null : null;
+    editor.novoProjeto({ nome: novoNome.trim() || "Projeto", base: novoBase, config });
+    dlgNovo.close();
+    avisar(config ? "Projeto criado com o padrão da empresa" : "Projeto criado");
+  }
 
   function exportar() {
     if (conta.demonstracao) { dlgEntrar.showModal(); return; }   // meio-termo: exportar pede login (offline segue liberado)
@@ -91,6 +104,7 @@
   <span class="sp"></span>
   <button class="btn" type="button" onclick={irParaDocumentos} title="Orçamento, lista de material, plano de corte, arquivos e etiquetas">Documentos</button>
   {#if veProducao}<button class="btn" type="button" onclick={aoAbrirProducao} title="Fila de ordens de produção das propostas aprovadas">Produção</button>{/if}
+  {#if veEmpresa}<button class="btn" type="button" onclick={aoAbrirEmpresa} title="Perfil, logo e padrão comercial da empresa">Empresa</button>{/if}
   <button class="btn" type="button" onclick={abrirNovo}>Novo</button>
   <button class="btn" type="button" onclick={abrirLista}>Projetos</button>
   <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>

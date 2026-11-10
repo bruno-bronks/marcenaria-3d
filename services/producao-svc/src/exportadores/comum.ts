@@ -1,6 +1,26 @@
 // Utilidades dos exportadores: nada aqui depende de data/hora (SPEC-005 R5 — mesmo projeto e revisão → mesmo arquivo).
 import type { ConfigProjeto, ItemCatalogo, PecaConsolidada, ProjetoNormalizado, ResultadoProjeto } from "@esquadro/core";
 
+/** Tipos de imagem aceitos para a logo (contrato `Empresa.logo.tipo`; SVG fica de fora de propósito). */
+export const TIPOS_LOGO = ["image/png", "image/jpeg", "image/webp"] as const;
+/** Tamanho máximo da logo, em bytes (contrato: 256 KB). */
+export const LOGO_BYTES_MAX = 262144;
+/** Cor principal da empresa: só entra em CSS se casar exatamente com isto (nada de injeção de CSS). */
+export const COR_EMPRESA = /^#[0-9a-fA-F]{6}$/;
+
+/** Identidade da empresa na proposta (SPEC-007 R26): apresentação, vem do perfil atual. Os textos chegam crus; quem monta HTML escapa. */
+export interface IdentidadeEmpresa {
+  nome: string;
+  /** Só dígitos: 11 = CPF, 14 = CNPJ. */
+  documento: string | null;
+  telefone: string | null;
+  email: string | null;
+  endereco: string | null;
+  /** `#RRGGBB` ou null. */
+  cor: string | null;
+  logo: { tipo: string; base64: string } | null;
+}
+
 export interface Contexto {
   projeto: ProjetoNormalizado;
   rev: number;
@@ -12,6 +32,8 @@ export interface Contexto {
   orcamento?: { versao: number; emitidoEm: Date; validoAte: Date };
   /** Presente quando o arquivo sai de uma ordem de produção (F3.3, ADR-0019): o código aparece no arquivo. */
   ordem?: { codigo: string };
+  /** Identidade da empresa (proposta e WhatsApp). Ausente = arquivo sem identidade, idêntico ao de antes da F3.4b. */
+  empresa?: IdentidadeEmpresa;
 }
 
 export interface Arquivo { conteudo: string; tipoMime: string; extensao: string; /** inline = abre no navegador para imprimir */ inline?: boolean }

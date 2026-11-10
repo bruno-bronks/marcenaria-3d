@@ -88,7 +88,7 @@ export function criarApp({ config, autenticar, gerar }: Dependencias): FastifyIn
         return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar");
       }
 
-      const r: Resultado = await gerar({ ...origem, tipo, agrupar, formato, identidade, authorization: req.headers.authorization! });
+      const r: Resultado = await gerar({ ...origem, tipo, agrupar, formato, identidade, authorization: req.headers.authorization!, log: req.log });
       if (!r.ok) {
         switch (r.erro) {
           case "nao-autenticado":   // o projeto-svc recusou a credencial (ex.: sessão revogada entre as duas verificações)

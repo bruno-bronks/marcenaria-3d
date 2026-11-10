@@ -6,11 +6,24 @@
   import VersoesOrcamento from "./VersoesOrcamento.svelte";
   import type { Conta } from "../lib/conta.svelte";
   import type { Sincronizador } from "../lib/sincronizador.svelte";
+  import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
+  import { camposDoPadrao } from "../lib/empresa";
 
-  let { editor, conta, sync, avisar }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void } = $props();
+  let { editor, conta, sync, avisar, empresa }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void; empresa?: EmpresaSessao } = $props();
   const R = $derived(editor.resultado);
   const S = $derived(editor.projeto.settings);
   const nomeModulo = (id: string) => editor.projeto.modules.find((m) => m.id === id);
+  /** Padrão comercial da empresa (SPEC-007 R25): só com login e depois de carregado. */
+  const padrao = $derived(conta?.autenticado && empresa?.configPadrao ? camposDoPadrao(empresa.configPadrao) : null);
+  /** Uma única operação do editor: entra no desfazer e na sincronização como qualquer ajuste. */
+  function usarPadraoDaEmpresa() {
+    if (!padrao) return;
+    const mudam = (Object.keys(padrao) as (keyof ConfigProjeto)[]).filter((k) => S[k] !== padrao[k]);
+    if (!mudam.length) { avisar?.("Este projeto já usa o padrão da empresa."); return; }
+    if (!confirm("Substituir as condições comerciais e a chapa deste projeto pelo padrão da empresa? Você pode desfazer logo depois (Ctrl+Z).")) return;
+    const r = editor.alterarConfig(padrao);
+    avisar?.(r.ok ? "Padrão da empresa aplicado ao projeto" : "Não foi possível aplicar o padrão da empresa.");
+  }
   const ajustes: [keyof ConfigProjeto, string, string, number][] = [
     ["moM2", "Mão de obra", "R$/m²", 1], ["margem", "Margem de lucro", "%", 1], ["impostos", "Impostos", "%", 0.5],
     ["instalacao", "Instalação", "R$", 10], ["frete", "Frete", "R$", 10], ["descontoVista", "Desconto à vista", "%", 0.5],
@@ -36,7 +49,10 @@
           </tbody>
         </table>
       </div>
-      <h3 class="sub">Ajustes comerciais</h3>
+      <div class="sub-linha">
+        <h3 class="sub">Ajustes comerciais</h3>
+        {#if padrao}<button class="btn sm" type="button" onclick={usarPadraoDaEmpresa} title="Copia o padrão comercial da empresa para este projeto">Usar o padrão da empresa</button>{/if}
+      </div>
       <div class="settings">
         {#each ajustes as [chave, rotulo, unidade, passo] (chave)}
           <CampoNumero {rotulo} {unidade} {passo} min={0} valor={Number(S[chave])} aoAlterar={(v) => editor.alterarConfig({ [chave]: v })} />
@@ -62,6 +78,8 @@
 
 <style>
   .sub { margin: 16px 0 6px; font-size: 17px; }
+  .sub-linha { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .sub-linha .sub { margin-right: auto; }
   .big { font-family: "Barlow Condensed", sans-serif; font-size: 34px; font-weight: 700; }
   .n { text-align: right; font-variant-numeric: tabular-nums; }
 </style>

@@ -6,6 +6,7 @@ import {
 } from "@esquadro/editor-estado";
 import { criarAgendador, type Resumo } from "./calculo";
 import { projetoExemplo, projetoVazio } from "./exemplo";
+import { aplicarPadraoEmpresa } from "./empresa";
 import type { Armazem, ResumoProjeto } from "./persistencia";
 
 export interface DependenciasEditor {
@@ -196,9 +197,11 @@ export function criarEditor(deps: DependenciasEditor) {
 
     // ---------- arquivo de projetos ----------
     listarProjetos: (): Promise<ResumoProjeto[]> => enfileirar(async () => {}).then(() => armazem.listar()),
-    novoProjeto(opts: { nome?: string; base?: "vazio" | "exemplo" } = {}) {
+    /** `config`: padrão comercial da empresa (SPEC-007 R25), aplicado só ao projeto novo. */
+    novoProjeto(opts: { nome?: string; base?: "vazio" | "exemplo"; config?: Partial<ConfigProjeto> | null } = {}) {
       void salvarAgora();
-      const p = opts.base === "exemplo" ? { ...projetoExemplo(gerarId), name: opts.nome ?? "Cozinha — exemplo" } : projetoVazio(gerarId, opts.nome ?? "Novo projeto");
+      const base = opts.base === "exemplo" ? { ...projetoExemplo(gerarId), name: opts.nome ?? "Cozinha — exemplo" } : projetoVazio(gerarId, opts.nome ?? "Novo projeto");
+      const p = opts.config ? { ...base, settings: aplicarPadraoEmpresa(base.settings, opts.config) } : base;
       // abertura síncrona no estado; gravação na fila
       persistidos = 0; desdeCompactacao = 0;
       selecao = { moduloId: null, pecaKey: null };

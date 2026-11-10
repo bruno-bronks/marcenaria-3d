@@ -26,4 +26,8 @@ export {
   congelarOrcamento, verificarOrcamento, hashOrcamento, FORMATO_ORCAMENTO,
   type SnapshotOrcamento, type ResultadoCongelamento, type LinhaChapaOrcamento, type LinhaFerragemOrcamento,
 } from "./orcamento/congelar";
-export { visaoDoCliente, type VisaoCliente } from "./orcamento/visao-cliente";
+export { visaoDoCliente, type VisaoCliente, type EmpresaNaProposta } from "./orcamento/visao-cliente";
+export {
+  validarDocumento, contrasteComBranco, corComContraste, inspecionarImagem, logoDentroDosLimites,
+  CONTRASTE_MINIMO, LOGO_MAX_BYTES, LOGO_MAX_LADO, type InfoImagem, type TipoImagem,
+} from "./empresa/perfil";

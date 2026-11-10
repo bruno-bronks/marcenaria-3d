@@ -18,6 +18,7 @@ import { criarRepositorioLinkPublico } from "../src/modulos/comercial/link-publi
 import { criarRepositorioProducao } from "../src/modulos/producao/repositorio";
 import { processarOutbox } from "../src/modulos/producao/consumidor-outbox";
 import { tratadoresOutbox } from "../src/modulos/producao/tratadores";
+import { criarRepositorioEmpresa } from "../src/modulos/empresa/repositorio";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO = "398864433880760367";
 const ORG_A = "398856000000000501", ORG_B = "398856000000000502";
@@ -29,7 +30,10 @@ let app: FastifyInstance;
 let token: (org: string) => Promise<string>;
 const rotas = new Set<string>();
 /** Recursos da empresa A que a B tenta alcançar. */
-const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "" };
+const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "" };
+/** PNG mínimo (só o cabeçalho que o servidor lê). */
+const png = (w: number, h: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
+  0, 0, w >> 8, w & 255, 0, 0, h >> 8, h & 255, 8, 6, 0, 0, 0, 0, 0, 0, 0]);
 
 beforeAll(async () => {
   await migrar(inject("urlDono"));
@@ -46,7 +50,7 @@ beforeAll(async () => {
   app = criarApp({
     config, verificacoes: [],
     projetos: criarRepositorioProjetos(pool), catalogo: criarRepositorioCatalogo(pool),
-    comercial: criarRepositorioComercial(pool), linkPublico: criarRepositorioLinkPublico(pool), producao,
+    comercial: criarRepositorioComercial(pool), linkPublico: criarRepositorioLinkPublico(pool), producao, empresa: criarRepositorioEmpresa(pool),
     autenticar: autenticadorOidc({ ...config.oidc!, chaves: createLocalJWKSet({ keys: [jwk] }) }),
     aoRegistrarRota: (m, url) => rotas.add(`${m} ${url}`),
   });
@@ -69,6 +73,12 @@ beforeAll(async () => {
   await processarOutbox(pool, tratadoresOutbox(producao), { info: () => {}, warn: () => {}, error: () => {} });
   const lista = (await app.inject({ method: "GET", url: "/v1/ordens", headers: { authorization: auth } })).json().itens as { id: string; projetoId: string }[];
   A.ordem = lista.find((x) => x.projetoId === A.projeto)!.id;
+  // Perfil, padrão comercial e logo da A.
+  expect((await app.inject({ method: "PUT", url: "/v1/empresa", headers: { authorization: auth }, payload: { nome: "Empresa da A", documento: "11222333000181" } })).statusCode).toBe(200);
+  expect((await app.inject({ method: "PUT", url: "/v1/empresa/config-comercial", headers: { authorization: auth }, payload: { margem: 33 } })).statusCode).toBe(200);
+  const lg = await app.inject({ method: "PUT", url: "/v1/empresa/logo", headers: { authorization: auth, "content-type": "image/png" }, payload: png(40, 20) });
+  expect(lg.statusCode).toBe(200);
+  A.logoHash = lg.json().logo.hash;
 });
 afterAll(async () => { await app.close(); await pool.end(); });
 
@@ -82,6 +92,17 @@ const naoEncontrado = (r: LightMyRequestResponse) => {
 const projetoDaAIntacto = async () => {
   const r = await pedir(await token(ORG_A), "GET", `/v1/projetos/${A.projeto}`);
   expect(r.json()).toMatchObject({ rev: A.rev, projeto: { name: "Projeto da A" } });
+};
+const empresaDaA = async () => (await pedir(await token(ORG_A), "GET", "/v1/empresa")).json();
+const logoDaAIntacta = async () => {
+  const r = await pedir(await token(ORG_A), "GET", "/v1/empresa/logo");
+  expect(r.statusCode).toBe(200);
+  expect(r.headers.etag).toBe(`"${A.logoHash}"`);
+};
+const semDadosDaEmpresaA = (corpo: string) => {
+  expect(corpo).not.toContain("Empresa da A");
+  expect(corpo).not.toContain("11222333000181");
+  expect(corpo).not.toContain(A.logoHash);
 };
 const precoDaA = async () =>
   ((await pedir(await token(ORG_A), "GET", "/v1/catalogo/itens")).json().itens as { ref: string; precos?: Record<string, number> }[])
@@ -130,7 +151,9 @@ const CASOS: [rota: string, caso: Caso][] = [
   // Rotas públicas: sem login, escopo = o token do link (ADR-0018). A credencial da B não amplia nada; token desconhecido → 404.
   ["GET /v1/publico/propostas/:token", async (b) => {
     naoEncontrado(await pedir(b, "GET", `/v1/publico/propostas/${"x".repeat(43)}`));
-    expect((await pedir(b, "GET", `/v1/publico/propostas/${A.tokenPublico}`)).json().projeto).toBe("Projeto da A");   // só quem tem o link vê
+    const v = (await pedir(b, "GET", `/v1/publico/propostas/${A.tokenPublico}`)).json();
+    expect(v.projeto).toBe("Projeto da A");   // só quem tem o link vê
+    expect(v.empresa.nome).toBe("Empresa da A");   // e a empresa é a dona do orçamento, nunca a de quem pede
   }],
   ["POST /v1/publico/propostas/:token/decisao", async (b) => naoEncontrado(await pedir(b, "POST", `/v1/publico/propostas/${"y".repeat(43)}/decisao`, { decisao: "aprovar" }))],
 
@@ -140,6 +163,47 @@ const CASOS: [rota: string, caso: Caso][] = [
   ["POST /v1/ordens/:id/status", async (b) => {
     naoEncontrado(await pedir(b, "POST", `/v1/ordens/${A.ordem}/status`, { status: "cancelada" }));
     expect((await pedir(await token(ORG_A), "GET", `/v1/ordens/${A.ordem}`)).json().status).toBe("a_fazer");
+  }],
+
+  // Perfil da empresa (SPEC-007 R24–R26): a empresa vem só do token; a B lê e altera apenas o próprio perfil.
+  ["GET /v1/empresa", async (b) => {
+    const r = await pedir(b, "GET", "/v1/empresa");
+    expect(r.statusCode).toBe(200);
+    semDadosDaEmpresaA(r.body);
+    expect(r.json().configComercial.margem).not.toBe(33);
+  }],
+  ["GET /v1/empresa/logo", async (b) => {
+    const r = await pedir(b, "GET", "/v1/empresa/logo");
+    expect(r.statusCode).toBe(404);   // a B não tem logo; a da A não aparece
+    expect(r.headers.etag).toBeUndefined();
+  }],
+  ["PUT /v1/empresa", async (b) => {
+    const r = await pedir(b, "PUT", "/v1/empresa", { nome: "Empresa da B", tenant_id: tenantDaOrganizacao(ORG_A) });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().perfil.nome).toBe("Empresa da B");
+    expect((await empresaDaA()).perfil).toMatchObject({ nome: "Empresa da A", documento: "11222333000181" });
+  }],
+  ["PUT /v1/empresa/config-comercial", async (b) => {
+    expect((await pedir(b, "PUT", "/v1/empresa/config-comercial", { margem: 99 })).statusCode).toBe(200);
+    expect((await empresaDaA()).configComercial.margem).toBe(33);
+  }],
+  ["PUT /v1/empresa/logo", async (b) => {
+    const r = await app.inject({ method: "PUT", url: "/v1/empresa/logo", headers: { authorization: b, "content-type": "image/png" }, payload: png(80, 80) });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().logo.hash).not.toBe(A.logoHash);
+    await logoDaAIntacta();
+  }],
+  // Logo pública: só pelo token; com o link da A sai a logo da A, mesmo que quem peça seja a B (que agora tem logo própria).
+  ["GET /v1/publico/propostas/:token/logo", async (b) => {
+    naoEncontrado(await pedir(b, "GET", `/v1/publico/propostas/${"w".repeat(43)}/logo`));
+    const r = await pedir(b, "GET", `/v1/publico/propostas/${A.tokenPublico}/logo`);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers.etag).toBe(`"${A.logoHash}"`);
+  }],
+  ["DELETE /v1/empresa/logo", async (b) => {
+    expect((await pedir(b, "DELETE", "/v1/empresa/logo")).statusCode).toBe(204);
+    await logoDaAIntacta();
+    expect((await empresaDaA()).logo.hash).toBe(A.logoHash);
   }],
 
   ["POST /v1/projetos", async (b) => {   // por último: a B cria um projeto com o MESMO id; é outro registro, o da A não muda

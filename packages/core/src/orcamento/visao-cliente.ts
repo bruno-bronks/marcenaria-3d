@@ -1,10 +1,22 @@
 // O que o CLIENTE FINAL vê pelo link público (ADR-0018). Lista de permitidos, não de proibidos: um campo novo na foto
 // nunca vaza por acidente. Fica de fora: custo, margem, impostos, mão de obra, preços de chapas e ferragens,
-// telefone e endereço do cliente.
+// telefone e endereço do cliente. Da empresa (SPEC-007 R26) vão só os dados de apresentação, do perfil ATUAL.
 import type { Ambiente, Modulo } from "../tipos";
 import type { SnapshotOrcamento } from "./congelar";
 
+/** O que a página pública mostra da empresa (SPEC-007 R26). Apresentação, não condição comercial. */
+export interface EmpresaNaProposta {
+  nome: string;
+  telefone: string | null;
+  email: string | null;
+  documento: string | null;
+  cor: string | null;
+  /** Há logo em /v1/publico/propostas/{token}/logo. */
+  logo: boolean;
+}
+
 export interface VisaoCliente {
+  empresa: EmpresaNaProposta;
   projeto: string;
   cliente: string;
   versao: number;
@@ -19,12 +31,18 @@ export interface VisaoCliente {
   cena: { ambiente: Ambiente; modulos: Modulo[]; materiais: Record<string, { cor: string; tex: string }> };
 }
 
-export function visaoDoCliente(s: SnapshotOrcamento, versao: number, status: string): VisaoCliente {
+/** Campo a campo: um dado novo no perfil (endereço, razão social, logo em bytes…) não vaza por acidente. */
+const empresaPublica = (e: EmpresaNaProposta): EmpresaNaProposta => ({
+  nome: e.nome, telefone: e.telefone ?? null, email: e.email ?? null, documento: e.documento ?? null, cor: e.cor ?? null, logo: e.logo === true,
+});
+
+export function visaoDoCliente(s: SnapshotOrcamento, versao: number, status: string, empresa: EmpresaNaProposta): VisaoCliente {
   const valor = new Map(s.resultado.perMod.map((p) => [p.moduloId, p.valor]));
   const materiais: VisaoCliente["cena"]["materiais"] = {};
   for (const i of s.itens) materiais[i.ref] = { cor: i.cor, tex: i.tex ?? "liso" };
   const r = s.projeto.room;
   return {
+    empresa: empresaPublica(empresa),
     projeto: s.projeto.name,
     cliente: s.projeto.client?.name ?? "",
     versao,

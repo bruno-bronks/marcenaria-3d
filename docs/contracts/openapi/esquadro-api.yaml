@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.7.0
+  version: 1.8.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -32,6 +32,8 @@ tags:
     description: Catálogo e conectores (SPEC-004)
   - name: orcamentos
     description: Orçamentos (SPEC-003)
+  - name: empresa
+    description: Perfil da empresa e configuração comercial padrão (SPEC-007 R24–R26)
   - name: producao
     description: Ordens de produção (ADR-0019)
   - name: exportacoes
@@ -740,6 +742,232 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problema'
+
+  /v1/empresa:
+    get:
+      tags: [empresa]
+      operationId: obterEmpresa
+      summary: Perfil e configuração comercial padrão da empresa do usuário
+      description: Todos os papéis leem. Empresa sem perfil salvo recebe o padrão (nome vazio e a configuração do sistema).
+      responses:
+        '200':
+          description: Empresa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+    put:
+      tags: [empresa]
+      operationId: salvarPerfilEmpresa
+      summary: Salva o perfil (só o dono)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PerfilEmpresaEntrada'
+      responses:
+        '200':
+          description: Empresa atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '422':
+          description: >-
+            Campo inválido: REQUISICAO_INVALIDA, EMPRESA_DOCUMENTO_INVALIDO (CNPJ/CPF com dígito verificador errado)
+            ou EMPRESA_COR_SEM_CONTRASTE (contraste com texto branco abaixo de 4,5:1).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+
+  /v1/empresa/config-comercial:
+    put:
+      tags: [empresa]
+      operationId: salvarConfigPadraoEmpresa
+      summary: Salva a configuração comercial padrão dos projetos novos (só o dono)
+      description: Projetos existentes não mudam (SPEC-007 R25).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigComercial'
+      responses:
+        '200':
+          description: Empresa atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/empresa/logo:
+    get:
+      tags: [empresa]
+      operationId: obterLogoEmpresa
+      summary: Imagem da logo (PNG, JPEG ou WebP)
+      description: >-
+        Servida com X-Content-Type-Options nosniff e Content-Security-Policy "default-src 'none'". O cliente usa
+        `?v=<hash>` (de Empresa.logo.hash) para invalidar o cache quando a logo muda.
+      parameters:
+        - name: v
+          in: query
+          description: Hash da logo, só para invalidar cache (ignorado pelo servidor).
+          schema:
+            type: string
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Logo
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                examples: ['private, max-age=300']
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Não mudou (If-None-Match igual ao ETag).
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          description: Empresa sem logo (EMPRESA_LOGO_NAO_ENCONTRADA).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+    put:
+      tags: [empresa]
+      operationId: enviarLogoEmpresa
+      summary: Envia a logo (só o dono)
+      description: PNG, JPEG ou WebP, até 256 KB e 1024 px no maior lado; o tipo é conferido pelo conteúdo. SVG é recusado.
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Empresa atualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Empresa'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '413':
+          description: Arquivo maior que 256 KB (EMPRESA_LOGO_GRANDE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '415':
+          description: Tipo não aceito, inclusive SVG (EMPRESA_LOGO_TIPO).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '422':
+          description: Conteúdo não confere com o tipo, ou imagem acima de 1024 px (EMPRESA_LOGO_INVALIDA).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+    delete:
+      tags: [empresa]
+      operationId: removerLogoEmpresa
+      summary: Remove a logo (só o dono)
+      responses:
+        '204':
+          description: Removida
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+
+  /v1/publico/propostas/{token}/logo:
+    get:
+      tags: [orcamentos]
+      operationId: obterLogoProposta
+      summary: Logo da empresa na página pública da proposta (sem login)
+      description: Mesmos cabeçalhos de segurança e cache da logo da empresa. Link revogado ou desconhecido → 404.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/TokenPublico'
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+      responses:
+        '304':
+          description: Não mudou.
+        '200':
+          description: Logo
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
 
   /v1/ordens:
     get:
@@ -1876,6 +2104,8 @@ components:
 
     ConfigComercial:
       type: object
+      additionalProperties: false
+      description: Configuração do projeto (chapa, serra, custos e condições). Na empresa, é o padrão dos projetos novos (RF-033).
       properties:
         sheetL:
           type: integer
@@ -1897,11 +2127,17 @@ components:
           type: number
           default: 10
         moM2:
-          $ref: '#/components/schemas/Centavos'
+          type: number
+          minimum: 0
+          description: Em reais, como no documento do projeto.
         instalacao:
-          $ref: '#/components/schemas/Centavos'
+          type: number
+          minimum: 0
+          description: Em reais, como no documento do projeto.
         frete:
-          $ref: '#/components/schemas/Centavos'
+          type: number
+          minimum: 0
+          description: Em reais, como no documento do projeto.
         margem:
           type: number
           minimum: 0
@@ -1968,9 +2204,11 @@ components:
     VisaoCliente:
       type: object
       description: O que o cliente final vê (ADR-0018). Valores em centavos.
-      required: [projeto, cliente, versao, status, emitidoEmMs, validoAteMs, modulos, total, vista, parcela, parcelas, cena]
+      required: [projeto, cliente, versao, status, emitidoEmMs, validoAteMs, modulos, total, vista, parcela, parcelas, cena, empresa]
       additionalProperties: false
       properties:
+        empresa:
+          $ref: '#/components/schemas/EmpresaNaProposta'
         projeto:
           type: string
         cliente:
@@ -2202,3 +2440,90 @@ components:
                 type: string
               tex:
                 type: string
+
+    PerfilEmpresaEntrada:
+      type: object
+      additionalProperties: false
+      required: [nome]
+      properties:
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Nome que aparece na proposta.
+        razaoSocial:
+          type: [string, 'null']
+          maxLength: 120
+        documento:
+          type: [string, 'null']
+          maxLength: 20
+          description: >-
+            CPF (11 dígitos) ou CNPJ (14); o servidor aceita pontuação e devolve só os dígitos. Dígitos verificadores
+            conferidos (EMPRESA_DOCUMENTO_INVALIDO).
+        telefone:
+          type: [string, 'null']
+          maxLength: 30
+        email:
+          type: [string, 'null']
+          format: email
+          maxLength: 120
+        endereco:
+          type: [string, 'null']
+          maxLength: 200
+        cor:
+          type: [string, 'null']
+          pattern: '^#[0-9a-fA-F]{6}$'
+          description: Cor principal; contraste com texto branco de pelo menos 4,5:1.
+    Empresa:
+      type: object
+      required: [perfil, configComercial, logo, atualizadaEm]
+      properties:
+        perfil:
+          $ref: '#/components/schemas/PerfilEmpresaEntrada'
+        configComercial:
+          $ref: '#/components/schemas/ConfigComercial'
+        logo:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [tipo, bytes, largura, altura, hash]
+              properties:
+                tipo:
+                  type: string
+                  enum: [image/png, image/jpeg, image/webp]
+                bytes:
+                  type: integer
+                  maximum: 262144
+                largura:
+                  type: integer
+                  maximum: 1024
+                altura:
+                  type: integer
+                  maximum: 1024
+                hash:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                  description: SHA-256 do arquivo; use em `?v=` para invalidar cache.
+        atualizadaEm:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    EmpresaNaProposta:
+      type: object
+      description: O que a página pública mostra da empresa (SPEC-007 R26).
+      required: [nome, cor, logo]
+      properties:
+        nome:
+          type: string
+        telefone:
+          type: [string, 'null']
+        email:
+          type: [string, 'null']
+        documento:
+          type: [string, 'null']
+        cor:
+          type: [string, 'null']
+        logo:
+          type: boolean
+          description: Se há logo em /v1/publico/propostas/{token}/logo.

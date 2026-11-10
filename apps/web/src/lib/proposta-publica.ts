@@ -1,8 +1,9 @@
 // Cliente da página pública da proposta (F3.2, ADR-0018): o cliente final abre o link sem login.
 // Mesma origem pelo BFF; sem cookie de sessão (credentials: "omit") — o token do link é a única credencial.
-import type { VisaoCliente } from "@esquadro/core";
+import type { EmpresaNaProposta, VisaoCliente } from "@esquadro/core";
+import { COR_HEX, formatarDocumento, soDigitos } from "./empresa";
 
-export type { VisaoCliente };
+export type { VisaoCliente, EmpresaNaProposta };
 export type Decisao = "aprovar" | "ajuste";
 export type StatusDecidido = "aprovado" | "ajuste_pedido";
 
@@ -15,6 +16,19 @@ export const ROTA_PROPOSTA = /^\/p\/o\/([A-Za-z0-9_-]{43})$/;
 export function tokenDaRota(caminho: string): string | null {
   return ROTA_PROPOSTA.exec(caminho)?.[1] ?? null;
 }
+
+/** Cor de destaque da empresa: só #RRGGBB entra na página (vira uma custom property, nunca texto de estilo solto). */
+export const corDestaque = (e: Pick<EmpresaNaProposta, "cor"> | null | undefined): string | null =>
+  typeof e?.cor === "string" && COR_HEX.test(e.cor) ? e.cor : null;
+
+/** Documento (CPF/CNPJ) com máscara; null se não houver o que mostrar. */
+export function documentoNaProposta(e: Pick<EmpresaNaProposta, "documento"> | null | undefined): string | null {
+  const d = typeof e?.documento === "string" ? soDigitos(e.documento) : "";
+  return d.length === 11 || d.length === 14 ? formatarDocumento(d) : null;
+}
+
+/** Imagem da logo na página pública (mesma origem; o token do link é a credencial). */
+export const urlLogoProposta = (token: string) => `/v1/publico/propostas/${token}/logo`;
 
 export type MotivoErroProposta = "nao-encontrada" | "ja-decidida" | "indisponivel" | "sem-rede" | "servidor";
 

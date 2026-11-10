@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import PainelProducao from "./ui/PainelProducao.svelte";
+  import PainelEmpresa from "./ui/PainelEmpresa.svelte";
+  import { criarEmpresaSessao, type EmpresaSessao } from "./lib/empresa-sessao.svelte";
   import type { Editor } from "./lib/editor.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
   import type { Conta } from "./lib/conta.svelte";
@@ -14,8 +16,10 @@
   import PainelCatalogo from "./ui/PainelCatalogo.svelte";
   import PainelModulos from "./ui/PainelModulos.svelte";
 
-  let { editor, conta, sync, catalogoNuvem, temaInicial, aoTrocarTema }: {
+  let { editor, conta, sync, catalogoNuvem, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao() }: {
     editor: Editor; conta: Conta; sync: Sincronizador; catalogoNuvem?: CatalogoNuvem; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
+    /** Empresa da sessão (perfil e padrão comercial); injetável para os testes. */
+    empresa?: EmpresaSessao;
   } = $props();
   let tema = $state(untrack(() => temaInicial));   // só o valor inicial: depois o tema é do App
   let aba = $state<"mod" | "cat" | "amb">("mod");
@@ -23,17 +27,25 @@
   let timerAviso: ReturnType<typeof setTimeout> | undefined;
 
   let producaoAberta = $state(false);
+  let empresaAberta = $state(false);
 
-  /** O painel Produção fica abaixo dos Documentos: abre, rola até ele e põe o foco lá. */
-  async function abrirProducao() {
-    producaoAberta = true;
+  /** Os painéis Produção e Empresa ficam abaixo dos Documentos: abre, rola até o painel e põe o foco lá. */
+  async function irPara(id: string) {
     await tick();
-    const alvo = document.getElementById("producao");
+    const alvo = document.getElementById(id);
     if (!alvo) return;
     const suave = !matchMedia("(prefers-reduced-motion: reduce)").matches;
     alvo.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
     alvo.focus({ preventScroll: true });
   }
+  function abrirProducao() { producaoAberta = true; return irPara("producao"); }
+  function abrirEmpresa() { empresaAberta = true; return irPara("empresa"); }
+  // Empresa da sessão: lida ao entrar (o padrão comercial vale para projetos novos); descartada ao sair.
+  $effect(() => {
+    const e = conta.estado;
+    if (e === "carregando") return;
+    untrack(() => { if (e?.autenticado) void empresa.carregar(); else if (e) { empresa.limpar(); empresaAberta = false; } });
+  });
   function avisar(msg: string) { aviso = msg; clearTimeout(timerAviso); timerAviso = setTimeout(() => (aviso = null), 2600); }
   function trocarTema() { tema = tema === "dark" ? "light" : "dark"; aoTrocarTema(tema); }
   $effect(() => { document.documentElement.dataset.theme = tema; });
@@ -69,7 +81,7 @@
 
 <svelte:window onkeydown={atalhos} />
 
-<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} />
+<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} {empresa} />
 <main class="ws">
   <aside class="panel left" aria-label="Montagem do projeto">
     <div class="ptabs" role="tablist" aria-label="Painéis">
@@ -84,6 +96,7 @@
   <Palco {editor} {tema} />
   <aside class="panel right" aria-label="Propriedades"><Inspetor {editor} /></aside>
 </main>
-<Documentos {editor} {conta} {sync} {avisar} />
+<Documentos {editor} {conta} {sync} {avisar} {empresa} />
 {#if producaoAberta && conta.autenticado}<PainelProducao {conta} {avisar} aoFechar={() => (producaoAberta = false)} />{/if}
+{#if empresaAberta && conta.autenticado}<PainelEmpresa {conta} {empresa} {avisar} aoFechar={() => (empresaAberta = false)} />{/if}
 <div class="toast" class:show={!!aviso} role="status" aria-live="polite">{aviso ?? ""}</div>

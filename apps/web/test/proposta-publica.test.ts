@@ -11,6 +11,7 @@ const URL_PROPOSTA = `/v1/publico/propostas/${TOKEN}`;
 
 function visao(over: Partial<VisaoCliente> = {}): VisaoCliente {
   return {
+    empresa: { nome: "Marcenaria Silva", telefone: null, email: null, documento: null, cor: null, logo: false },
     projeto: "Cozinha Silva", cliente: "Maria Silva", versao: 2, status: "enviado",
     emitidoEmMs: Date.UTC(2026, 10, 1, 12), validoAteMs: Date.UTC(2026, 10, 16, 12),
     modulos: [

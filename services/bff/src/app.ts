@@ -15,7 +15,7 @@ const MARGEM_RENOVACAO_S = 30;
 const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CABECALHOS_IDA = ["content-type", "accept", "if-match", "if-none-match", "x-request-id"];
 const CABECALHOS_VOLTA = ["content-type", "etag", "location", "www-authenticate", "retry-after",
-  "content-disposition", "content-security-policy", "x-projeto-rev"];   // arquivos do producao-svc (ADR-0017)
+  "content-disposition", "content-security-policy", "x-projeto-rev", "x-ordem-codigo"];   // arquivos do producao-svc (ADR-0017, ADR-0019)
 const CLAIM_ORG = "urn:zitadel:iam:user:resourceowner:id";
 
 export interface Dependencias { config: Config; oidc: ClienteOidc; fetchUpstream?: typeof fetch; agora?: () => number }

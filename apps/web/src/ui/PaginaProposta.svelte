@@ -6,7 +6,10 @@
   import type { ProjetoEditor } from "@esquadro/editor-estado";
   import type { Cena } from "../viewer/cena";
   import { brl, medidas, n1 } from "../lib/formato";
-  import { criarApiPropostaPublica, ErroProposta, MENSAGENS, type ApiPropostaPublica, type Decisao, type VisaoCliente } from "../lib/proposta-publica";
+  import {
+    corDestaque, criarApiPropostaPublica, documentoNaProposta, ErroProposta, MENSAGENS, urlLogoProposta,
+    type ApiPropostaPublica, type Decisao, type VisaoCliente,
+  } from "../lib/proposta-publica";
 
   let { token, api = criarApiPropostaPublica(), carregarCena = () => import("../viewer/cena") }: {
     token: string;
@@ -45,6 +48,12 @@
     cancelado: { titulo: "Proposta cancelada", texto: "Esta proposta foi cancelada pela marcenaria e não pode mais ser respondida.", tom: "alerta" },
   };
   const aviso = $derived(proposta ? AVISOS[proposta.status] ?? null : null);
+  // Identidade da empresa (SPEC-007 R26): logo, nome, contatos e cor de destaque; sem empresa, a aparência de sempre.
+  const empresa = $derived(proposta?.empresa?.nome?.trim() ? proposta.empresa : null);
+  const destaque = $derived(corDestaque(empresa));
+  const documento = $derived(documentoNaProposta(empresa));
+  let logoFalhou = $state(false);
+  const mostraLogo = $derived(!!empresa?.logo && !logoFalhou);
   const podeDecidir = $derived(!!proposta && (proposta.status === "emitido" || proposta.status === "enviado"));
 
   async function carregar() {
@@ -134,8 +143,15 @@
   }
 </script>
 
-<div class="pp">
+<div class="pp" style:--pp-destaque={destaque}>
   <header class="pp-top">
+    {#if empresa}
+      <div class="pp-empresa">
+        {#if mostraLogo}<img class="pp-logo" src={urlLogoProposta(token)} alt="" onerror={() => (logoFalhou = true)} />{/if}
+        <span class="pp-empresa-nome">{empresa.nome}</span>
+      </div>
+      <span class="pp-sp"></span>
+    {/if}
     <span class="pp-marca" aria-hidden="true">
       <svg viewBox="0 0 26 26" width="22" height="22"><path d="M3 3h6v14h14v6H3z" fill="var(--pencil)" stroke="var(--ink)" stroke-width="1.4" /></svg>
       Esquadro 3D
@@ -213,6 +229,17 @@
       </div>
     {/if}
   </main>
+
+  {#if empresa && (documento || empresa.telefone || empresa.email)}
+    <footer class="pp-rodape" aria-label="Contato da empresa">
+      <strong>{empresa.nome}</strong>
+      <dl class="pp-contato">
+        {#if documento}<div><dt>CPF/CNPJ</dt><dd>{documento}</dd></div>{/if}
+        {#if empresa.telefone}<div><dt>Telefone</dt><dd>{empresa.telefone}</dd></div>{/if}
+        {#if empresa.email}<div><dt>E-mail</dt><dd>{empresa.email}</dd></div>{/if}
+      </dl>
+    </footer>
+  {/if}
 </div>
 
 <dialog bind:this={dialogo} class="pp-dialogo" aria-labelledby="pp-dlg-titulo" oncancel={(e) => { if (enviando) e.preventDefault(); }} onclose={() => { pedindo = null; }}>
@@ -245,7 +272,12 @@
 
 <style>
   .pp { min-height: 100vh; background: var(--bg); color: var(--ink); }
-  .pp-top { display: flex; align-items: center; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .pp-top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--surface); border-bottom: 4px solid var(--pp-destaque, var(--line)); }
+  .pp-sp { flex: 1; }
+  .pp-empresa { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .pp-logo { display: block; max-height: 48px; max-width: min(40vw, 220px); width: auto; height: auto; object-fit: contain; }
+  .pp-empresa-nome { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; }
+  .pp-empresa ~ .pp-marca { font-size: 16px; color: var(--muted); }
   .pp-marca { display: inline-flex; align-items: center; gap: 8px; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 20px; }
   .pp-main { max-width: 1180px; margin: 0 auto; padding: 16px 14px 40px; }
   .pp-carregando { color: var(--muted); text-align: center; padding: 20vh 0; }
@@ -273,14 +305,14 @@
   .pp-cartao { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px; }
   .pp-cartao h2 { font-size: 20px; margin-bottom: 6px; }
   .pp-valores p { margin: 2px 0; }
-  .pp-total { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 38px; line-height: 1.1; }
+  .pp-total { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 38px; line-height: 1.1; color: var(--pp-destaque, inherit); }
   .pp-condicoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 0; }
   .pp-condicoes div { border-top: 1px solid var(--line); padding-top: 6px; }
   .pp-condicoes dt { font-size: 13px; color: var(--muted); }
   .pp-condicoes dd { margin: 0; font-weight: 600; }
   .pp-botoes { display: flex; flex-direction: column; gap: 10px; }
   .pp-btn { min-height: 48px; padding: 10px 16px; border-radius: 6px; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); font-weight: 600; font-size: 16px; cursor: pointer; }
-  .pp-btn.pri { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .pp-btn.pri { background: var(--pp-destaque, var(--ok)); border-color: var(--pp-destaque, var(--ok)); color: #fff; }
   .pp-btn:hover:not([disabled]) { filter: brightness(1.06); }
   .pp-btn[disabled] { opacity: .6; cursor: not-allowed; }
   .pp-lista { list-style: none; margin: 0; padding: 0; }
@@ -290,6 +322,12 @@
   .pp-medidas { grid-column: 1; font-size: 13px; color: var(--muted); }
   .pp-valor { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 600; white-space: nowrap; }
   .pp-nota { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .pp-rodape { max-width: 1180px; margin: 0 auto; padding: 14px 14px 32px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  .pp-rodape strong { color: var(--ink); }
+  .pp-contato { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 0; }
+  .pp-contato div { display: flex; gap: 6px; }
+  .pp-contato dt { font-weight: 600; }
+  .pp-contato dd { margin: 0; overflow-wrap: anywhere; }
   .pp-dialogo { width: min(520px, calc(100vw - 24px)); border: 1px solid var(--line); border-radius: 8px; padding: 18px; background: var(--surface); color: var(--ink); }
   .pp-dialogo::backdrop { background: rgba(28, 38, 40, .55); }
   .pp-dialogo h2 { font-size: 22px; }

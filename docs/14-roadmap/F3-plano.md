@@ -98,7 +98,7 @@
 | Passo | Entrega | Depende de configuração externa |
 |---|---|---|
 | F3.4a | Teste de isolamento cobrindo **todas** as rotas registradas (R7); ajuste visual do painel Produção | não — ✅ 22 rotas, teste falha se uma rota nova ficar sem caso |
-| F3.4b | Perfil da empresa (logo, cor, CNPJ/CPF) e configuração comercial padrão (R24–R26); proposta e página do cliente com a identidade | não |
+| F3.4b | Perfil da empresa (logo, cor, CNPJ/CPF) e configuração comercial padrão (R24–R26); proposta e página do cliente com a identidade | não — ✅ migração 6; 82 testes no core, 77 no projeto-svc, 17 no producao-svc, 65 + 7 E2E na web |
 | F3.4c | `cadastro-svc` e tela pública de cadastro (R18–R22) | Brevo + DNS, Turnstile, usuário de máquina no Zitadel |
 | F3.4d | Tela de equipe: convidar, alterar papéis, remover (R23) | a mesma credencial da F3.4c |
 

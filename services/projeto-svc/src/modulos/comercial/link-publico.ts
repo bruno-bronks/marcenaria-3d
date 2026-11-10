@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { visaoDoCliente, type SnapshotOrcamento, type VisaoCliente } from "@esquadro/core";
 import { comTenant } from "../../adapters/out/db/pool";
+import { empresaNaProposta, lerLogoDaEmpresa, type ArquivoLogo } from "../empresa/repositorio";
 
 export type Decisao = "aprovar" | "ajuste";
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -32,7 +33,10 @@ export type ResultadoDecisao =
 export interface RepositorioLinkPublico {
   /** Gera um link novo (revoga os anteriores) e marca a versão como "enviado". Devolve o token em claro UMA vez. */
   criar(tenant: string, orcamentoId: string, autor: string, agoraMs: number): Promise<{ ok: true; token: string } | { ok: false; erro: "nao-encontrado" | "indisponivel"; status?: string }>;
+  /** Visão do cliente com a identidade ATUAL da empresa dona do orçamento (SPEC-007 R26). */
   ver(token: string, agoraMs: number): Promise<VisaoCliente | null>;
+  /** Logo da empresa dona do orçamento do link; null se o link não vale ou se não há logo. */
+  logo(token: string): Promise<ArquivoLogo | null>;
   decidir(token: string, decisao: Decisao, quem: { nome?: string; comentario?: string; ip?: string }, agoraMs: number): Promise<ResultadoDecisao>;
 }
 
@@ -65,8 +69,13 @@ export function criarRepositorioLinkPublico(pool: pg.Pool): RepositorioLinkPubli
       if (!alvo) return null;
       return comTenant(pool, alvo.tenant, async (c) => {
         const l = (await c.query<LinhaStatus>(STATUS_SQL, [alvo.orcamentoId])).rows[0];
-        return l ? visaoDoCliente(l.snapshot, l.versao, statusAtual(l, agoraMs)) : null;
+        return l ? visaoDoCliente(l.snapshot, l.versao, statusAtual(l, agoraMs), await empresaNaProposta(c)) : null;
       });
+    },
+
+    async logo(token) {
+      const alvo = await resolver(token);
+      return alvo ? comTenant(pool, alvo.tenant, lerLogoDaEmpresa) : null;
     },
 
     async decidir(token, decisao, quem, agoraMs) {

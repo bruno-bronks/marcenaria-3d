@@ -9,16 +9,17 @@ import {
   CATALOGO_BASE, buscarItem, catalogoEfetivo, congelarOrcamento, consolidar, criarModulo, itemDeCentavos, itemParaCentavos, normalizarProjeto,
   type ItemCatalogoCentavos, type ProjetoNormalizado, type SnapshotOrcamento,
 } from "@esquadro/core";
-import { autenticadorOidc } from "@esquadro/identidade";
+import { autenticadorOidc, type Identidade } from "@esquadro/identidade";
 import type { FastifyInstance } from "fastify";
 import { criarApp } from "../src/app";
 import { lerConfig } from "../src/config";
-import { FonteRecusou, criarServicoExportacao, type BaseProducao, type FonteProjetos, type OrcamentoEmitido } from "../src/application/exportacao";
+import { FonteRecusou, criarServicoExportacao, type BaseProducao, type EmpresaLida, type FonteProjetos, type LogoLida, type OrcamentoEmitido } from "../src/application/exportacao";
 import { FonteIndisponivel, criarFonteProjetoSvc } from "../src/adapters/out/projeto-svc";
 import { exportarDxf } from "../src/exportadores/dxf";
 import { COLUNAS_CSV } from "../src/exportadores/csv";
 import { qrSvg } from "../src/exportadores/etiquetas";
 import { brl, type Contexto } from "../src/exportadores/comum";
+import { exportarProposta, formatarDocumento } from "../src/exportadores/comercial";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO_ZITADEL = "398864433880760367", ORG = "398856000000000001";
 const APP_URL = "https://marcenaria.exemplo.com";
@@ -42,6 +43,10 @@ const bases = new Map<string, BaseProducao>();
 const recusas = new Map<string, 401 | 403>();
 /** Quantas vezes cada leitura da fonte foi feita (a ordem não pode ler projeto vivo nem catálogo atual). */
 const leituras = { obter: 0, catalogo: 0, base: 0 };
+/** Empresa simulada (`GET /v1/empresa`): `null` = sem empresa; `Error` = projeto-svc falhou. A logo só é lida se `temLogo`. */
+let empresaSimulada: EmpresaLida | null | Error = null;
+let logoSimulada: LogoLida | null | Error = null;
+const leiturasEmpresa = { empresa: 0, logo: 0 };
 const fonte: FonteProjetos = {
   obter: async (pid) => { leituras.obter++; return projetos.get(pid) ?? null; },
   catalogo: async () => { leituras.catalogo++; return catalogoDaEmpresa; },
@@ -52,6 +57,8 @@ const fonte: FonteProjetos = {
     if (recusa) throw new FonteRecusou(recusa);
     return bases.get(oid) ?? null;
   },
+  empresa: async () => { leiturasEmpresa.empresa++; if (empresaSimulada instanceof Error) throw empresaSimulada; return empresaSimulada; },
+  logoEmpresa: async () => { leiturasEmpresa.logo++; if (logoSimulada instanceof Error) throw logoSimulada; return logoSimulada; },
 };
 
 let app: FastifyInstance;
@@ -639,5 +646,338 @@ describe("adaptador do projeto-svc: base de produção", () => {
     await expect(comResposta(500, {}).fonte.baseProducao(ID, TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
     await expect(comResposta(200, { ...BASE_OK, projeto: { ...BASE_OK.projeto, modules: "x" } }).fonte.baseProducao(ID, TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
     await expect(comResposta(200, { ...BASE_OK, projeto: { ...BASE_OK.projeto, settings: { sheetL: "2750" } } }).fonte.baseProducao(ID, TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+  });
+});
+
+describe("identidade da empresa na proposta (F3.4b, SPEC-007 R26)", () => {
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+  const PNG_B64 = PNG.toString("base64");
+  const completa = (extra: Partial<EmpresaLida["perfil"]> = {}): EmpresaLida => ({
+    perfil: { nome: "Marcenaria Pinho & Filhos", documento: "11222333000181", telefone: "(11) 3333-4444", email: "contato@pinho.com.br", endereco: "Rua das Acácias, 100 — Campinas/SP", cor: "#1A5C3B", ...extra },
+    temLogo: true, avisos: [],
+  });
+  const limpar = () => { empresaSimulada = null; logoSimulada = null; };
+  const semEmpresa = async (tipo: string) => { limpar(); return baixar(tipo, {}, ["dono"]); };
+  afterAll(limpar);
+
+  /** Mesma empresa, agora numa versão de orçamento emitida (origem orcamentoId). */
+  const ORC_ID = "7b0c1d2e-3f40-4a5b-8c6d-7e8f90a1b9f9";
+  async function baixarOrc(tipo = "proposta") {
+    return app.inject({ method: "GET", url: `/v1/exportacoes/${tipo}?orcamentoId=${ORC_ID}`, headers: { authorization: await assinar(["dono"]) } });
+  }
+  function emitirParaEmpresa() {
+    const { rev, projeto } = projetos.get("cozinha-1")!;
+    const c = congelarOrcamento(projeto, rev, catalogoEfetivo([]), Date.parse("2026-10-01T13:00:00Z"));
+    if (!c.ok) throw new Error("emissão falhou");
+    orcamentos.set(ORC_ID, { id: ORC_ID, projetoId: "cozinha-1", versao: 3, projetoRev: rev, status: "emitido", hash: c.hash, snapshot: c.snapshot });
+    return c;
+  }
+
+  it("empresa completa: logo embutida (data URI), nome, CNPJ formatado, telefone, e-mail, endereço e cor principal", async () => {
+    empresaSimulada = completa();
+    logoSimulada = { tipo: "image/png", bytes: PNG };
+    try {
+      const r = await baixar("proposta", {}, ["dono"]);
+      expect(r.statusCode).toBe(200);
+      expect(r.body).toContain(`<img src="data:image/png;base64,${PNG_B64}" alt="Logo de Marcenaria Pinho &amp; Filhos">`);
+      expect(r.body).toContain('<b class="emp">Marcenaria Pinho &amp; Filhos</b>');
+      expect(r.body).toContain("CNPJ 11.222.333/0001-81");
+      expect(r.body).toContain("(11) 3333-4444");
+      expect(r.body).toContain("contato@pinho.com.br");
+      expect(r.body).toContain("Rua das Acácias, 100 — Campinas/SP");
+      expect(r.body).toContain("border-bottom:4px solid #1A5C3B");
+      expect(r.body).toContain("h2{border-bottom-color:#1A5C3B}");
+      expect(r.body).toContain("<div>Marcenaria Pinho &amp; Filhos</div><div>Maria Silva</div>");   // assinatura da empresa
+      // Continua a proposta de sempre: cliente, itens e total.
+      expect(r.body).toContain("Maria Silva");
+      expect((r.body.match(/<tr><td>/g) ?? []).length).toBe(4);
+      // A CSP continua bloqueando scripts e rede; só imagem embutida (data:) é permitida.
+      expect(r.headers["content-security-policy"]).toBe("default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox allow-modals");
+    } finally { limpar(); }
+  });
+
+  it("CPF 000.000.000-00 e CNPJ 00.000.000/0000-00; documento fora de 11/14 dígitos não aparece", async () => {
+    expect(formatarDocumento("52998224725")).toBe("CPF 529.982.247-25");
+    expect(formatarDocumento("11222333000181")).toBe("CNPJ 11.222.333/0001-81");
+    for (const ruim of ["123", "1122233300018x", "<b>", "", null]) expect(formatarDocumento(ruim)).toBeNull();
+    empresaSimulada = completa({ documento: "52998224725" });
+    try { expect((await baixar("proposta", {}, ["dono"])).body).toContain("CPF 529.982.247-25"); } finally { limpar(); }
+  });
+
+  it("sem cor: cabeçalho com o amarelo da proposta padrão e títulos como antes; sem logo: sem <img>", async () => {
+    empresaSimulada = { ...completa({ cor: null }), temLogo: false };
+    try {
+      const r = await baixar("proposta", {}, ["dono"]);
+      expect(r.body).toContain("border-bottom:4px solid #F2B705");
+      expect(r.body).not.toContain("h1{color:");
+      expect(r.body).not.toContain("<img");
+    } finally { limpar(); }
+  });
+
+  it("a logo só é buscada quando o perfil diz que há uma", async () => {
+    empresaSimulada = { ...completa(), temLogo: false };
+    logoSimulada = { tipo: "image/png", bytes: PNG };
+    const antes = leiturasEmpresa.logo;
+    try {
+      expect((await baixar("proposta", {}, ["dono"])).body).not.toContain("<img");
+      expect(leiturasEmpresa.logo).toBe(antes);
+    } finally { limpar(); }
+  });
+
+  it("nome com <script> e aspas, e demais campos hostis: escapados em texto e em atributo (as duas origens)", async () => {
+    empresaSimulada = completa({
+      nome: '<script>alert(1)</script>"><img src=x onerror=alert(2)>', email: '"><svg onload=alert(3)>@x.com',
+      telefone: "<b>1</b>", endereco: "<style>*{display:none}</style>",
+    });
+    logoSimulada = { tipo: "image/png", bytes: PNG };
+    emitirParaEmpresa();
+    try {
+      for (const r of [await baixar("proposta", {}, ["dono"]), await baixarOrc()]) {
+        expect(r.statusCode).toBe(200);
+        expect(r.body).not.toMatch(/<script/i);
+        expect(r.body).not.toContain("<img src=x");
+        expect(r.body).not.toContain("<svg");
+        expect(r.body).not.toContain("<b>1</b>");
+        expect(r.body).not.toContain("<style>*{");
+        expect(r.body).toContain("&lt;script&gt;alert(1)&lt;/script&gt;&quot;&gt;&lt;img src=x onerror=alert(2)&gt;");
+        expect(r.body).toContain('alt="Logo de &lt;script&gt;alert(1)&lt;/script&gt;&quot;&gt;&lt;img src=x onerror=alert(2)&gt;"');   // atributo: aspas viram &quot;
+        expect(r.headers["content-security-policy"]).toContain("default-src 'none'");
+        expect(r.headers["content-security-policy"]).toContain("sandbox");
+      }
+    } finally { limpar(); orcamentos.delete(ORC_ID); }
+  });
+
+  it("cor maliciosa é ignorada: nada entra no CSS e o resto da identidade sai", async () => {
+    for (const cor of ["red;}body{display:none", "#12345", "#1234567", "#GGGGGG", "#1A5C3B;}body{display:none", "#1A5C3B\n", "url(x)"]) {
+      empresaSimulada = completa({ cor });
+      logoSimulada = { tipo: "image/png", bytes: PNG };
+      try {
+        const r = await baixar("proposta", {}, ["dono"]);
+        expect(r.statusCode).toBe(200);
+        expect(r.body).not.toContain("body{display:none");
+        expect(r.body).not.toContain("red;");
+        expect(r.body).not.toContain("url(x)");
+        expect(r.body).not.toContain("h1{color:");
+        expect(r.body).toContain("border-bottom:4px solid #F2B705");   // fallback
+        expect(r.body).toContain("CNPJ 11.222.333/0001-81");
+      } finally { limpar(); }
+    }
+  });
+
+  it("logo com tipo fora da lista (SVG, GIF, texto) ou base64 inválido é ignorada; o resto da identidade sai", async () => {
+    empresaSimulada = completa();
+    try {
+      for (const tipo of ["image/svg+xml", "image/gif", 'image/png" onerror="x', "text/html"]) {
+        logoSimulada = { tipo, bytes: PNG };
+        const r = await baixar("proposta", {}, ["dono"]);
+        expect(r.statusCode).toBe(200);
+        expect(r.body).not.toContain("<img");
+        expect(r.body).not.toContain("data:");
+        expect(r.body).toContain("Marcenaria Pinho &amp; Filhos");
+      }
+    } finally { limpar(); }
+    // Direto no exportador: base64 com caracteres fora do alfabeto também não entra.
+    const { projeto } = projetos.get("cozinha-1")!;
+    const ctx: Contexto = {
+      projeto, rev: 42, resultado: consolidar(projeto), appUrl: APP_URL, item: (ref) => buscarItem(CATALOGO_BASE, ref),
+      empresa: { nome: "X", documento: null, telefone: null, email: null, endereco: null, cor: null, logo: { tipo: "image/png", base64: 'AAAA"onerror="x' } },
+    };
+    expect(exportarProposta(ctx, new Date("2026-11-09T15:00:00Z")).conteudo).not.toContain("<img");
+  });
+
+  it("empresa indisponível (erro ou null): proposta sai ok, igual à de sempre, e o aviso é registrado só na falha", async () => {
+    const avisos: { obj: object; msg: string }[] = [];
+    const gerar = criarServicoExportacao({ fonte, appUrl: APP_URL, agora: () => new Date("2026-11-09T15:00:00Z") });
+    const pedido = {
+      projetoId: "cozinha-1", rev: 42, tipo: "proposta" as const, authorization: "Bearer t",
+      identidade: { tenant: ORG, sujeito: "u1", papeis: ["dono"] } as Identidade,
+      log: { warn: (obj: object, msg: string) => { avisos.push({ obj, msg }); } },
+    };
+
+    limpar();
+    const referencia = await gerar(pedido);
+    expect(referencia.ok).toBe(true);
+    expect(avisos).toHaveLength(0);   // sem empresa (null) não é falha: nada a avisar
+
+    empresaSimulada = new Error("projeto-svc respondeu 500");
+    const falhou = await gerar(pedido);
+    expect(falhou.ok).toBe(true);
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]!.msg).toContain("empresa.indisponivel");
+    expect(JSON.stringify(avisos[0]!.obj)).toContain("respondeu 500");
+    if (referencia.ok && falhou.ok) expect(falhou.arquivo.conteudo).toBe(referencia.arquivo.conteudo);
+
+    // Logo falhando: a empresa sai, a logo não, e há aviso próprio.
+    empresaSimulada = completa();
+    logoSimulada = new Error("logo respondeu 500");
+    const semLogo = await gerar(pedido);
+    expect(semLogo.ok).toBe(true);
+    expect(avisos.at(-1)!.msg).toContain("empresa.logo_indisponivel");
+    if (semLogo.ok) {
+      expect(semLogo.arquivo.conteudo).toContain("CNPJ 11.222.333/0001-81");
+      expect(semLogo.arquivo.conteudo).not.toContain("<img");
+    }
+
+    // Campos descartados pelo adaptador (cor inválida etc.) também viram aviso, e a proposta sai.
+    empresaSimulada = { ...completa({ cor: null }), temLogo: false, avisos: ["cor fora do formato #RRGGBB"] };
+    expect((await gerar(pedido)).ok).toBe(true);
+    expect(avisos.at(-1)!.msg).toContain("empresa.campos_descartados");
+    limpar();
+  });
+
+  it("pela rota, com projeto-svc falhando na empresa (500 ou 404): 200 sem identidade, igual à saída sem empresa", async () => {
+    const sem = await semEmpresa("proposta");
+    emitirParaEmpresa();
+    const semOrc = await baixarOrc();
+    try {
+      for (const falha of [new FonteIndisponivel("empresa respondeu 500"), new FonteIndisponivel("projeto-svc inacessível: fetch failed")]) {
+        empresaSimulada = falha;
+        const r = await baixar("proposta", {}, ["dono"]);
+        expect(r.statusCode).toBe(200);
+        expect(r.body).not.toContain('class="id"');
+        expect(sha(r.body)).toBe(sha(sem.body));
+        const o = await baixarOrc();
+        expect(o.statusCode).toBe(200);
+        expect(sha(o.body)).toBe(sha(semOrc.body));
+      }
+      limpar();   // 404 do adaptador = null
+      expect(sha((await baixar("proposta", {}, ["dono"])).body)).toBe(sha(sem.body));
+    } finally { limpar(); orcamentos.delete(ORC_ID); }
+  });
+
+  it("sem empresa, ou com empresa sem nada preenchido: saída idêntica à anterior (sem cabeçalho nem CSS novo)", async () => {
+    const sem = await semEmpresa("proposta");
+    expect(sem.body).not.toContain('class="id"');
+    expect(sem.body).not.toContain("<header");
+    expect(sem.body).toContain("<div>Marcenaria</div>");
+    empresaSimulada = { perfil: { nome: "", documento: null, telefone: null, email: null, endereco: null, cor: null }, temLogo: false, avisos: [] };
+    try {
+      expect(sha((await baixar("proposta", {}, ["dono"])).body)).toBe(sha(sem.body));
+    } finally { limpar(); }
+  });
+
+  it("versão emitida: identidade do perfil ATUAL; preços e condições só da foto", async () => {
+    const c = emitirParaEmpresa();
+    try {
+      limpar();
+      const antes = await baixarOrc();
+      expect(antes.statusCode).toBe(200);
+      expect(antes.body).not.toContain('class="id"');
+      empresaSimulada = completa({ nome: "Nome Novo Ltda" });
+      logoSimulada = { tipo: "image/png", bytes: PNG };
+      const depois = await baixarOrc();
+      expect(depois.statusCode).toBe(200);
+      expect(depois.body).toContain("Nome Novo Ltda");
+      expect(depois.body).toContain(`data:image/png;base64,${PNG_B64}`);
+      expect(depois.body).toContain("CNPJ 11.222.333/0001-81");
+      expect(depois.body).toContain("Orçamento v3 · Emitida em 01/10/2026");
+      expect(depois.body).toContain(`<p class="tot">${brl(c.snapshot.resultado.total / 100)}</p>`);
+      // Tirando só o bloco de identidade (cabeçalho, CSS e assinatura), é a mesma proposta de antes.
+      const semBloco = depois.body
+        .replace(/<header class="id">[\s\S]*?<\/header>/, "")
+        .replace("<div>Nome Novo Ltda</div>", "<div>Marcenaria</div>")
+        .replace(/\.id\{[\s\S]*?print-color-adjust:exact\}\}(?=<\/style>)/, "");
+      expect(semBloco).toBe(antes.body);
+    } finally { limpar(); orcamentos.delete(ORC_ID); }
+  });
+
+  it("WhatsApp: assina com o nome da empresa (sem ler a imagem); sem empresa, igual a antes", async () => {
+    const sem = await semEmpresa("whatsapp");
+    empresaSimulada = completa({ nome: "Pinho  &\nFilhos" });
+    logoSimulada = { tipo: "image/png", bytes: PNG };
+    const antes = leiturasEmpresa.logo;
+    try {
+      const r = await baixar("whatsapp", {}, ["dono"]);
+      expect(r.statusCode).toBe(200);
+      expect(r.body).toBe(`${sem.body}\n— Pinho & Filhos`);
+      expect(leiturasEmpresa.logo).toBe(antes);
+    } finally { limpar(); }
+  });
+
+  it("arquivos de produção não consultam a empresa", async () => {
+    empresaSimulada = completa();
+    const antes = leiturasEmpresa.empresa;
+    try {
+      for (const tipo of ["csv", "dxf", "etiquetas"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(200);
+      expect(leiturasEmpresa.empresa).toBe(antes);
+    } finally { limpar(); }
+  });
+});
+
+describe("adaptador do projeto-svc: empresa e logo (F3.4b)", () => {
+  const TOKEN = "Bearer abc";
+  const PERFIL = { nome: "Pinho", razaoSocial: null, documento: "11222333000181", telefone: "(11) 3333-4444", email: "a@b.com", endereco: "Rua A", cor: "#1A5C3B" };
+  const LOGO = { tipo: "image/png", bytes: 68, largura: 1, altura: 1, hash: "a".repeat(64) };
+  const EMPRESA = { perfil: PERFIL, configComercial: {}, logo: LOGO, atualizadaEm: null };
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const servidor = (resposta: (url: string) => Response) => {
+    const pedidos: { url: string; authorization: string | null }[] = [];
+    const f = (async (url: string | URL, init?: RequestInit) => {
+      pedidos.push({ url: String(url), authorization: new Headers(init?.headers).get("authorization") });
+      return resposta(String(url));
+    }) as typeof fetch;
+    return { fonte: criarFonteProjetoSvc("http://projeto-svc", f), pedidos };
+  };
+  const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
+  const empresaCom = (perfil: Record<string, unknown>, logo: unknown = LOGO) => json({ ...EMPRESA, perfil: { ...PERFIL, ...perfil }, logo });
+
+  it("chama /v1/empresa e /v1/empresa/logo repassando o Authorization e devolve só o necessário", async () => {
+    const { fonte: fo, pedidos } = servidor((u) => u.endsWith("/logo") ? new Response(PNG, { status: 200, headers: { "content-type": "image/png" } }) : json(EMPRESA));
+    expect(await fo.empresa(TOKEN)).toEqual({
+      perfil: { nome: "Pinho", documento: "11222333000181", telefone: "(11) 3333-4444", email: "a@b.com", endereco: "Rua A", cor: "#1A5C3B" },
+      temLogo: true, avisos: [],
+    });
+    const logo = await fo.logoEmpresa(TOKEN);
+    expect(logo?.tipo).toBe("image/png");
+    expect([...logo!.bytes]).toEqual([...PNG]);
+    expect(pedidos).toEqual([
+      { url: "http://projeto-svc/v1/empresa", authorization: TOKEN },
+      { url: "http://projeto-svc/v1/empresa/logo", authorization: TOKEN },
+    ]);
+  });
+
+  it("empresa sem perfil salvo (nome vazio, campos null, sem logo) é lida sem avisos", async () => {
+    const { fonte: fo } = servidor(() => json({ perfil: { nome: "" }, configComercial: {}, logo: null, atualizadaEm: null }));
+    expect(await fo.empresa(TOKEN)).toEqual({
+      perfil: { nome: "", documento: null, telefone: null, email: null, endereco: null, cor: null }, temLogo: false, avisos: [],
+    });
+  });
+
+  it("404 → null; 401/403/500 e corpo fora do formato → FonteIndisponivel (a proposta sai sem identidade)", async () => {
+    expect(await servidor(() => json({ codigo: "x" }, 404)).fonte.empresa(TOKEN)).toBeNull();
+    expect(await servidor(() => json({ codigo: "x" }, 404)).fonte.logoEmpresa(TOKEN)).toBeNull();
+    for (const status of [401, 403, 500]) {
+      await expect(servidor(() => json({ codigo: "x" }, status)).fonte.empresa(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+      await expect(servidor(() => json({ codigo: "x" }, status)).fonte.logoEmpresa(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    }
+    const ruins = [{}, { perfil: null }, { perfil: {} }, { perfil: { nome: 7 } }, { perfil: { nome: "x".repeat(81) } }, { perfil: { nome: "A", telefone: 5 } }, { perfil: { nome: "A", endereco: "x".repeat(201) } }, "texto", null];
+    for (const ruim of ruins) {
+      await expect(servidor(() => json(ruim)).fonte.empresa(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    }
+    await expect(servidor(() => new Response("não é json", { status: 200 })).fonte.empresa(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    const caido = criarFonteProjetoSvc("http://projeto-svc", (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch);
+    await expect(caido.empresa(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    await expect(caido.logoEmpresa(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+  });
+
+  it("cor, documento e logo fora do formato são descartados com aviso; o resto do perfil segue", async () => {
+    const r = await servidor(() => empresaCom({ cor: "red;}body{display:none", documento: "12345" }, { ...LOGO, tipo: "image/svg+xml" })).fonte.empresa(TOKEN);
+    expect(r!.perfil).toMatchObject({ nome: "Pinho", cor: null, documento: null, telefone: "(11) 3333-4444" });
+    expect(r!.temLogo).toBe(false);
+    expect(r!.avisos).toHaveLength(3);
+    for (const logo of [{ ...LOGO, bytes: 262145 }, { ...LOGO, bytes: "68" }, { ...LOGO, tipo: "image/gif" }, "logo"]) {
+      expect((await servidor(() => empresaCom({}, logo)).fonte.empresa(TOKEN))!.temLogo).toBe(false);
+    }
+    expect((await servidor(() => empresaCom({}, { ...LOGO, bytes: 262144 })).fonte.empresa(TOKEN))!.temLogo).toBe(true);
+  });
+
+  it("logo: tipo fora da lista, vazia ou acima de 256 KB → FonteIndisponivel; webp e jpeg passam", async () => {
+    const logo = (tipo: string | null, corpo: Uint8Array) => servidor(() => new Response(corpo, { status: 200, headers: tipo ? { "content-type": tipo } : {} })).fonte.logoEmpresa(TOKEN);
+    for (const tipo of ["image/svg+xml", "image/gif", "text/html"]) await expect(logo(tipo, PNG)).rejects.toBeInstanceOf(FonteIndisponivel);
+    await expect(logo("image/png", new Uint8Array(0))).rejects.toBeInstanceOf(FonteIndisponivel);
+    await expect(logo("image/png", new Uint8Array(262145))).rejects.toBeInstanceOf(FonteIndisponivel);
+    expect((await logo("image/png", new Uint8Array(262144)))!.bytes).toHaveLength(262144);
+    expect((await logo("image/webp", PNG))!.tipo).toBe("image/webp");
+    expect((await logo("image/jpeg; charset=binary", PNG))!.tipo).toBe("image/jpeg");
   });
 });

@@ -1,6 +1,7 @@
 // Adaptador HTTP para o projeto-svc (contrato 1.3.0, obterProjeto), repassando o access token do usuário.
 import type { ItemCatalogoCentavos, ProjetoNormalizado } from "@esquadro/core";
-import { FonteRecusou, OrcamentoAdulterado, type BaseProducao, type FonteProjetos, type OrcamentoEmitido } from "../../application/exportacao";
+import { FonteRecusou, OrcamentoAdulterado, type BaseProducao, type EmpresaLida, type FonteProjetos, type LogoLida, type OrcamentoEmitido } from "../../application/exportacao";
+import { COR_EMPRESA, LOGO_BYTES_MAX, TIPOS_LOGO } from "../../exportadores/comum";
 
 export class FonteIndisponivel extends Error {}
 
@@ -63,7 +64,74 @@ export function criarFonteProjetoSvc(base: string, f: typeof fetch = fetch): Fon
       if (!baseValida(j)) throw new FonteIndisponivel("base de produção fora do formato esperado");
       return j;
     },
+    async empresa(authorization) {
+      const r = await pedirEmpresa(`${base}/v1/empresa`, authorization, "application/json");
+      if (r.status === 404) return null;
+      if (!r.ok) throw new FonteIndisponivel(`empresa respondeu ${r.status}`);
+      return lerEmpresa(await r.json().catch(() => null));
+    },
+    async logoEmpresa(authorization) {
+      const r = await pedirEmpresa(`${base}/v1/empresa/logo`, authorization, TIPOS_LOGO.join(", "));
+      if (r.status === 404) return null;
+      if (!r.ok) throw new FonteIndisponivel(`logo respondeu ${r.status}`);
+      const tipo = (r.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+      if (!(TIPOS_LOGO as readonly string[]).includes(tipo)) throw new FonteIndisponivel(`logo com tipo fora da lista: ${tipo || "(sem tipo)"}`);
+      if (Number(r.headers.get("content-length") ?? 0) > LOGO_BYTES_MAX) throw new FonteIndisponivel("logo maior que 256 KB");
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      if (bytes.length === 0 || bytes.length > LOGO_BYTES_MAX) throw new FonteIndisponivel(`logo com ${bytes.length} bytes (aceito: 1 a ${LOGO_BYTES_MAX})`);
+      return { tipo, bytes } satisfies LogoLida;
+    },
   };
+
+  /** A identidade é opcional na proposta: prazo curto, para a falha dela não atrasar o arquivo. */
+  async function pedirEmpresa(url: string, authorization: string, accept: string): Promise<Response> {
+    try { return await f(url, { headers: { authorization, accept }, signal: AbortSignal.timeout(5_000) }); }
+    catch (e) { throw new FonteIndisponivel(`projeto-svc inacessível: ${e instanceof Error ? e.message : e}`); }
+  }
+}
+
+/** Texto opcional do perfil: string aparada (vazia vira null), ausente/null vira null; outro tipo ou acima do limite é formato inválido. */
+function textoOpcional(v: unknown, max: number, campo: string): string | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string" || v.length > max) throw new FonteIndisponivel(`empresa fora do formato esperado (${campo})`);
+  return v.trim() || null;
+}
+
+/**
+ * Valida `GET /v1/empresa` (contrato `Empresa`). Estrutura errada (perfil sem nome, texto de outro tipo ou grande demais)
+ * recusa a resposta toda. Cor, documento e logo fora do formato são descartados um a um, com aviso, e o resto segue.
+ */
+function lerEmpresa(j: unknown): EmpresaLida {
+  const e = j as { perfil?: Record<string, unknown> | null; logo?: unknown } | null;
+  const p = e?.perfil;
+  if (!e || typeof e !== "object" || !p || typeof p !== "object" || typeof p.nome !== "string" || p.nome.length > 80) {
+    throw new FonteIndisponivel("empresa fora do formato esperado");
+  }
+  const avisos: string[] = [];
+  const perfil = {
+    nome: p.nome.trim(),
+    telefone: textoOpcional(p.telefone, 30, "telefone"),
+    email: textoOpcional(p.email, 120, "email"),
+    endereco: textoOpcional(p.endereco, 200, "endereco"),
+    documento: null as string | null,
+    cor: null as string | null,
+  };
+  if (p.documento !== undefined && p.documento !== null) {
+    if (typeof p.documento === "string" && /^(\d{11}|\d{14})$/.test(p.documento)) perfil.documento = p.documento;
+    else avisos.push("documento fora do formato (11 ou 14 dígitos)");
+  }
+  if (p.cor !== undefined && p.cor !== null) {
+    if (typeof p.cor === "string" && COR_EMPRESA.test(p.cor)) perfil.cor = p.cor;
+    else avisos.push("cor fora do formato #RRGGBB");
+  }
+  let temLogo = false;
+  if (e.logo !== undefined && e.logo !== null) {
+    const l = e.logo as { tipo?: unknown; bytes?: unknown };
+    if (typeof l === "object" && typeof l.tipo === "string" && (TIPOS_LOGO as readonly string[]).includes(l.tipo)
+      && Number.isInteger(l.bytes) && (l.bytes as number) > 0 && (l.bytes as number) <= LOGO_BYTES_MAX) temLogo = true;
+    else avisos.push("logo fora do formato (tipo png/jpeg/webp, até 256 KB)");
+  }
+  return { perfil, temLogo, avisos };
 }
 
 /** Conferência mínima do formato antes de calcular (resposta fora do contrato vira 502, não arquivo errado). */

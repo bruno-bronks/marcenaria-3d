@@ -29,7 +29,7 @@ function env(extra: Record<string, string> = {}) {
 beforeAll(async () => {
   idp = await subirIdp();
   upstream = await subirUpstream();
-  producao = await subirUpstream({ "x-servico": "producao", "content-disposition": 'attachment; filename="a-r1.csv"', "content-security-policy": "sandbox", "x-projeto-rev": "1" });
+  producao = await subirUpstream({ "x-servico": "producao", "content-disposition": 'attachment; filename="a-r1.csv"', "content-security-policy": "sandbox", "x-projeto-rev": "1", "x-ordem-codigo": "OP-0001" });
   config = lerConfig(env());
   app = criarApp({ config, oidc: criarClienteOidc({ ...config.oidc, redirectUri: `${APP}/auth/callback` }), agora: () => relogio });
 });
@@ -210,6 +210,7 @@ describe("proxy /v1", () => {
     expect(r.headers["content-disposition"]).toBe('attachment; filename="a-r1.csv"');
     expect(r.headers["content-security-policy"]).toBe("sandbox");
     expect(r.headers["x-projeto-rev"]).toBe("1");
+    expect(r.headers["x-ordem-codigo"]).toBe("OP-0001");
     const outro = await app.inject({ method: "GET", url: "/v1/exportacoesx", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
     expect(outro.json().servico).toBe("projeto");   // prefixo parecido não desvia para a produção
   });

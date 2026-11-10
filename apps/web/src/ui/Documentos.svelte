@@ -7,7 +7,9 @@
   import type { Conta } from "../lib/conta.svelte";
   import type { Sincronizador } from "../lib/sincronizador.svelte";
 
-  let { editor, conta, sync, avisar }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void } = $props();
+  import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
+
+  let { editor, conta, sync, avisar, empresa }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void; empresa?: EmpresaSessao } = $props();
   const abas = [["orc", "Orçamento"], ["mat", "Lista de material"], ["corte", "Plano de corte"], ["arq", "Arquivos e etiquetas"], ["ia", "Assistente IA"]] as const;
   let aba = $state<(typeof abas)[number][0]>("orc");
 </script>
@@ -19,7 +21,7 @@
     {/each}
   </div>
   <div class="dpane" role="tabpanel" id="painel-{aba}" aria-labelledby="aba-{aba}">
-    {#if aba === "orc"}<Orcamento {editor} {conta} {sync} {avisar} />
+    {#if aba === "orc"}<Orcamento {editor} {conta} {sync} {avisar} {empresa} />
     {:else if aba === "mat"}<ListaMaterial {editor} />
     {:else if aba === "corte"}<PlanoCorte {editor} />
     {:else if aba === "arq"}{#if conta && sync}<Arquivos {conta} {sync} />{:else}<p class="hint">Os arquivos de produção são gerados no servidor.</p>{/if}

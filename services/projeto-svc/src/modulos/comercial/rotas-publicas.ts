@@ -3,6 +3,7 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { TokenInvalido, podeExportarComercial, type Autenticador, type Identidade } from "@esquadro/identidade";
 import type { Decisao, RepositorioLinkPublico } from "./link-publico";
+import { permitirCacheDaLogo, responderLogo } from "../empresa/http-logo";
 
 type Problema = (reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) => FastifyReply;
 const UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
@@ -45,6 +46,17 @@ export function registrarRotasPublicas(raiz: FastifyInstance, deps: { repo: Repo
   }, async (req, reply) => {
     const v = await repo.ver(req.params.token, agora());
     return v ?? naoEncontrado(reply);
+  });
+
+  // Logo da empresa na página pública (R26): o escopo é o token, como nas outras rotas anônimas.
+  raiz.register(async (pub) => {
+    permitirCacheDaLogo(pub);
+    pub.get<{ Params: { token: string } }>("/v1/publico/propostas/:token/logo", {
+      schema: { params: { type: "object", required: ["token"], properties: { token: { type: "string", pattern: TOKEN } } } },
+    }, async (req, reply) => {
+      const l = await repo.logo(req.params.token);
+      return l ? responderLogo(req, reply, l) : naoEncontrado(reply);
+    });
   });
 
   raiz.post<{ Params: { token: string }; Body: { decisao: Decisao; nome?: string; comentario?: string } }>("/v1/publico/propostas/:token/decisao", {

@@ -6,7 +6,7 @@ import {
   type ConfigProjeto, type ItemCatalogo, type ItemCatalogoCentavos, type ProjetoNormalizado, type SnapshotOrcamento,
 } from "@esquadro/core";
 import { podeExportarComercial, podeExportarProducao, type Identidade } from "@esquadro/identidade";
-import { nomeArquivo, slug, type Arquivo, type Contexto } from "../exportadores/comum";
+import { nomeArquivo, slug, type Arquivo, type Contexto, type IdentidadeEmpresa } from "../exportadores/comum";
 import { exportarCsv } from "../exportadores/csv";
 import { exportarDxf } from "../exportadores/dxf";
 import { exportarEtiquetas, type FormatoEtiqueta } from "../exportadores/etiquetas";
@@ -44,6 +44,13 @@ export interface BaseProducao {
   itens: Pick<ItemCatalogoCentavos, CampoItemTecnico>[];
 }
 
+/** Perfil da empresa já validado pelo adaptador (`GET /v1/empresa`): textos aparados ou null, cor e documento no formato do contrato. */
+export type PerfilEmpresa = Omit<IdentidadeEmpresa, "logo">;
+/** Empresa lida do projeto-svc: perfil, se há logo válida a buscar e avisos de campos descartados por estarem fora do formato. */
+export interface EmpresaLida { perfil: PerfilEmpresa; temLogo: boolean; avisos: string[] }
+/** Logo como o projeto-svc a entrega (`GET /v1/empresa/logo`): tipo na lista aceita e até 256 KB. */
+export interface LogoLida { tipo: string; bytes: Uint8Array }
+
 /** O projeto-svc recusou a credencial (401) ou o papel (403); repassado ao usuário com o mesmo status. */
 export class FonteRecusou extends Error {
   constructor(readonly status: 401 | 403) { super(`projeto-svc respondeu ${status}`); }
@@ -58,6 +65,10 @@ export interface FonteProjetos {
   orcamento(id: string, authorization: string): Promise<OrcamentoEmitido | null>;
   /** Base técnica de uma ordem de produção (sem preços); `null` se não existe ou é de outra empresa. */
   baseProducao(id: string, authorization: string): Promise<BaseProducao | null>;
+  /** Identidade da empresa (F3.4b); `null` se não há. Lança se o projeto-svc falha ou responde fora do formato. */
+  empresa(authorization: string): Promise<EmpresaLida | null>;
+  /** Imagem da logo da empresa; `null` se não há. */
+  logoEmpresa(authorization: string): Promise<LogoLida | null>;
 }
 
 /** O projeto-svc recusou entregar a foto porque o hash dela não confere. */
@@ -92,6 +103,8 @@ export type Origem =
 export type Pedido = Origem & {
   tipo: TipoExportacao; authorization: string; identidade: Identidade;
   agrupar?: boolean; formato?: FormatoEtiqueta;
+  /** Onde registrar avisos (ex.: identidade da empresa indisponível). */
+  log?: { warn(obj: object, msg: string): void };
 };
 
 /** Código da ordem só entra no nome do arquivo se tiver o formato esperado (o cabeçalho Content-Disposition é sensível). */
@@ -120,6 +133,31 @@ function arquivoDeProducao(ctx: Contexto, p: Pedido): Arquivo {
 }
 
 export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: string; agora?: () => Date }) {
+  /**
+   * Identidade da empresa para proposta e WhatsApp (SPEC-007 R26): perfil ATUAL, mesmo numa versão emitida. Falha em ler
+   * a empresa ou a logo nunca impede o arquivo: sai sem a parte que faltou e registra aviso.
+   */
+  async function identidadeDaEmpresa(p: Pedido, comLogo: boolean): Promise<IdentidadeEmpresa | undefined> {
+    let lida: EmpresaLida | null;
+    try { lida = await deps.fonte.empresa(p.authorization); }
+    catch (e) {
+      p.log?.warn({ err: e instanceof Error ? e.message : String(e) }, "empresa.indisponivel: arquivo gerado sem a identidade da empresa");
+      return undefined;
+    }
+    if (!lida) return undefined;
+    if (lida.avisos.length) p.log?.warn({ avisos: lida.avisos }, "empresa.campos_descartados: campos fora do formato ignorados");
+    let logo: IdentidadeEmpresa["logo"] = null;
+    if (comLogo && lida.temLogo) {
+      try {
+        const l = await deps.fonte.logoEmpresa(p.authorization);
+        if (l) logo = { tipo: l.tipo, base64: Buffer.from(l.bytes).toString("base64") };
+      } catch (e) {
+        p.log?.warn({ err: e instanceof Error ? e.message : String(e) }, "empresa.logo_indisponivel: proposta gerada sem a logo");
+      }
+    }
+    return { ...lida.perfil, logo };
+  }
+
   async function doOrcamento(p: Pedido & { orcamentoId: string }): Promise<Resultado> {
     let o: OrcamentoEmitido | null;
     try { o = await deps.fonte.orcamento(p.orcamentoId, p.authorization); }
@@ -136,9 +174,12 @@ export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: str
     const s = o.snapshot;
     const itens = s.itens.map(itemDeCentavos);
     const resultado = consolidar(s.projeto, { catalogo: itens });
+    // Identidade é apresentação (R26): vem do perfil atual; preços e condições seguem só da foto.
+    const empresa = await identidadeDaEmpresa(p, p.tipo === "proposta");
     const ctx: Contexto = {
       projeto: s.projeto, rev: s.projetoRev, resultado, appUrl: deps.appUrl, item: (ref) => buscarItem(itens, ref),
       orcamento: { versao: o.versao, emitidoEm: new Date(s.emitidoEmMs), validoAte: new Date(s.validoAteMs) },
+      ...(empresa ? { empresa } : {}),
     };
     const arquivo = p.tipo === "proposta" ? exportarProposta(ctx, ctx.orcamento!.emitidoEm) : exportarWhatsapp(ctx);
     return { ok: true, arquivo, nome: `${slug(s.projeto.name)}-${NOME_TIPO[p.tipo]}-v${o.versao}.${arquivo.extensao}`, rev: s.projetoRev, versao: o.versao };
@@ -192,7 +233,11 @@ export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: str
       return { ok: false, erro: "plano-com-sobra", pecas };
     }
 
-    const ctx: Contexto = { projeto: atual.projeto, rev: atual.rev, resultado, appUrl: deps.appUrl, item: (ref) => buscarItem(catalogo, ref) };
+    const empresa = comercial ? await identidadeDaEmpresa(p, p.tipo === "proposta") : undefined;
+    const ctx: Contexto = {
+      projeto: atual.projeto, rev: atual.rev, resultado, appUrl: deps.appUrl, item: (ref) => buscarItem(catalogo, ref),
+      ...(empresa ? { empresa } : {}),
+    };
     const arquivo = p.tipo === "proposta" ? exportarProposta(ctx, (deps.agora ?? (() => new Date()))())
       : p.tipo === "whatsapp" ? exportarWhatsapp(ctx)
       : arquivoDeProducao(ctx, p);
