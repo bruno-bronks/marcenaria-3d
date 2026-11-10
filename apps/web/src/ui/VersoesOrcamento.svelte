@@ -15,7 +15,7 @@
   let emitindo = $state(false);
   let erro = $state<{ mensagem: string; refs?: string[] } | null>(null);
   let envio = $state<{ id: string; versao: number; url: string } | null>(null);
-  const mensagemWhats = (v: number, url: string) => `Olá! Segue a sua proposta (versão ${v}). Você pode ver o projeto em 3D e aprovar por aqui: ${url}`;
+  const mensagemWhats = (v: number, url: string) => `Olá! Segue a sua proposta (versão ${v}). Veja o projeto em 3D e aprove por aqui: ${url}`;
 
   const papeis = $derived(conta.estado && conta.estado !== "carregando" && conta.estado.autenticado ? conta.estado.papeis ?? [] : []);
   const comercial = $derived(papeis.some((p) => p === "dono" || p === "projetista"));
@@ -55,11 +55,32 @@
     await carregar(projetoId);
   }
 
+  /** Texto do WhatsApp = resumo da versão + link de aprovação (quando a versão ainda pode ser aprovada). */
+  function textoWhatsapp(resumo: string, link: string | null) {
+    return link ? `${resumo}\n\nVeja o projeto em 3D e aprove por aqui: ${link}` : resumo;
+  }
+
   async function whatsapp(o: ResumoOrcamento) {
-    const r = await orcamentos.whatsapp(o.id);
-    if (!r.ok) { erro = r; return; }
-    try { await navigator.clipboard.writeText(r.texto); avisar(`Resumo do orçamento v${o.versao} copiado. Cole no WhatsApp.`); }
-    catch { window.open(`https://wa.me/?text=${encodeURIComponent(r.texto)}`, "_blank", "noopener"); }
+    erro = null;
+    const aprovavel = o.status === "emitido" || o.status === "enviado";
+    if (o.status === "enviado" && !confirm("Enviar de novo gera um link novo; o link enviado antes deixa de funcionar. Continuar?")) return;
+    // A aba abre JÁ no clique (depois de um await o navegador bloqueia como pop-up); o endereço vem em seguida.
+    const aba = window.open("", "_blank");
+    const resumo = await orcamentos.whatsapp(o.id);
+    if (!resumo.ok) { aba?.close(); erro = resumo; return; }
+    let link: string | null = null;
+    if (aprovavel) {
+      const r = await orcamentos.gerarLink(o.id);
+      if (!r.ok) { aba?.close(); erro = r; return; }
+      link = r.url;
+      envio = { id: o.id, versao: o.versao, url: r.url };
+    }
+    const texto = textoWhatsapp(resumo.texto, link);
+    const destino = `https://wa.me/?text=${encodeURIComponent(texto)}`;
+    if (aba) { aba.opener = null; aba.location.href = destino; } else location.assign(destino);
+    try { await navigator.clipboard.writeText(texto); } catch { /* sem permissão de área de transferência: o WhatsApp já abriu */ }
+    avisar(link ? `WhatsApp aberto com o resumo e o link de aprovação da v${o.versao}.` : `WhatsApp aberto com o resumo da v${o.versao}.`);
+    if (aprovavel) await carregar(projetoId);
   }
 </script>
 
@@ -94,7 +115,7 @@
               <button class="btn sm pri" type="button" title="Gera o link para o cliente ver em 3D e aprovar pelo celular" onclick={() => enviarAoCliente(o)}>Enviar ao cliente</button>
             {:else}<span></span>{/if}
             <button class="btn sm" type="button" onclick={() => abrirProposta(o)}>Abrir proposta</button>
-            <button class="btn sm ghost" type="button" onclick={() => whatsapp(o)}>WhatsApp</button>
+            <button class="btn sm ghost" type="button" title={o.status === "emitido" || o.status === "enviado" ? "Resumo + link para o cliente ver em 3D e aprovar" : "Resumo da versão"} onclick={() => whatsapp(o)}>WhatsApp</button>
           </li>
         {/each}
       </ul>

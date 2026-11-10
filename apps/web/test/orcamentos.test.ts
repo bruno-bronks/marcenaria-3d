@@ -87,6 +87,41 @@ describe("painel Orçamentos emitidos", () => {
     expect(whats.rel).toContain("noopener");
   });
 
+  it("WhatsApp de versão aprovável: resumo + link de aprovação na mensagem", async () => {
+    const c = conta(["dono"]); await c.carregar();
+    const caminho = "/p/o/" + "B".repeat(43);
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/link") && init?.method === "POST") return resp(201, { token: "t", caminho });
+      if (url.startsWith("/v1/exportacoes/whatsapp")) return new Response("*Cozinha* · Orçamento v1\n*Total: R$ 10,00*", { status: 200 });
+      return resp(200, { itens: [versao(1)] });
+    });
+    const aba = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const abrir = vi.spyOn(window, "open").mockReturnValue(aba as unknown as Window);
+    render(VersoesOrcamento, { projetoId: "p1", conta: c, sync, orcamentos: criarOrcamentos(f as unknown as typeof fetch) });
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "WhatsApp" })).toBeTruthy());
+    await fireEvent.click(screen.getByRole("button", { name: "WhatsApp" }));
+    await vi.waitFor(() => expect(aba.location.href).toContain("wa.me"));
+    const texto = decodeURIComponent(aba.location.href.split("text=")[1]!);
+    expect(texto).toContain("*Total: R$ 10,00*");
+    expect(texto).toContain("aprove por aqui: " + location.origin + caminho);
+    expect(aba.opener).toBeNull();
+    abrir.mockRestore();
+  });
+
+  it("WhatsApp de versão já aprovada: só o resumo, sem gerar link", async () => {
+    const c = conta(["dono"]); await c.carregar();
+    const f = vi.fn(async (url: string) => (url.startsWith("/v1/exportacoes/whatsapp") ? new Response("resumo", { status: 200 }) : resp(200, { itens: [versao(1, "aprovado")] })));
+    const aba = { opener: {}, location: { href: "" }, close: vi.fn() };
+    const abrir = vi.spyOn(window, "open").mockReturnValue(aba as unknown as Window);
+    render(VersoesOrcamento, { projetoId: "p1", conta: c, sync, orcamentos: criarOrcamentos(f as unknown as typeof fetch) });
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "WhatsApp" })).toBeTruthy());
+    await fireEvent.click(screen.getByRole("button", { name: "WhatsApp" }));
+    await vi.waitFor(() => expect(aba.location.href).toContain("wa.me"));
+    expect(decodeURIComponent(aba.location.href.split("text=")[1]!)).toBe("resumo");
+    expect(f.mock.calls.some(([u]) => String(u).endsWith("/link"))).toBe(false);
+    abrir.mockRestore();
+  });
+
   it("versão aprovada ou substituída não mostra 'Enviar ao cliente'", async () => {
     const c = conta(["dono"]); await c.carregar();
     render(VersoesOrcamento, { projetoId: "p1", conta: c, sync, orcamentos: criarOrcamentos((async () => resp(200, { itens: [versao(2, "aprovado"), versao(1, "substituido")] })) as unknown as typeof fetch) });
