@@ -61,7 +61,39 @@ function conta(papeis: string[] | null) {
 }
 const sync = { prepararExportacao: vi.fn(pronto) } as unknown as Sincronizador;
 
+describe("gerarLink", () => {
+  it("201: URL completa com a origem do app; 409: mensagem do servidor", async () => {
+    const ok = criarOrcamentos((async () => resp(201, { token: "t", caminho: "/p/o/abc" })) as unknown as typeof fetch);
+    expect(await ok.gerarLink("id1", "https://app.exemplo.com")).toEqual({ ok: true, url: "https://app.exemplo.com/p/o/abc" });
+    const nao = criarOrcamentos((async () => resp(409, { title: "Há uma versão mais nova desta proposta." })) as unknown as typeof fetch);
+    expect(await nao.gerarLink("id1", "x")).toEqual({ ok: false, mensagem: "Há uma versão mais nova desta proposta." });
+  });
+});
+
 describe("painel Orçamentos emitidos", () => {
+  it("Enviar ao cliente: gera o link, mostra para copiar e oferece o WhatsApp com a mensagem pronta", async () => {
+    const c = conta(["dono"]); await c.carregar();
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/link") && init?.method === "POST") return resp(201, { token: "t", caminho: "/p/o/" + "A".repeat(43) });
+      return resp(200, { itens: [versao(1)] });
+    });
+    render(VersoesOrcamento, { projetoId: "p1", conta: c, sync, orcamentos: criarOrcamentos(f as unknown as typeof fetch) });
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Enviar ao cliente" })).toBeTruthy());
+    await fireEvent.click(screen.getByRole("button", { name: "Enviar ao cliente" }));
+    const link = (await screen.findByLabelText(/Link da proposta v1/)) as HTMLInputElement;
+    expect(link.value).toMatch(/\/p\/o\/A{43}$/);
+    const whats = screen.getByRole("link", { name: "Enviar pelo WhatsApp" }) as HTMLAnchorElement;
+    expect(decodeURIComponent(whats.href)).toContain(link.value);
+    expect(whats.rel).toContain("noopener");
+  });
+
+  it("versão aprovada ou substituída não mostra 'Enviar ao cliente'", async () => {
+    const c = conta(["dono"]); await c.carregar();
+    render(VersoesOrcamento, { projetoId: "p1", conta: c, sync, orcamentos: criarOrcamentos((async () => resp(200, { itens: [versao(2, "aprovado"), versao(1, "substituido")] })) as unknown as typeof fetch) });
+    await vi.waitFor(() => expect(screen.getByText("Aprovado")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Enviar ao cliente" })).toBeNull();
+  });
+
   it("lista versões com status; emitir avisa a versão e recarrega a lista", async () => {
     const c = conta(["dono"]); await c.carregar();
     let lista = [versao(1)];

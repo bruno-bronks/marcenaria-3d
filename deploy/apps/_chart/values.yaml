@@ -30,4 +30,5 @@ ingressoDe:
       matchLabels:
         app.kubernetes.io/name: bff
 saidaPara: []                # destinos além de DNS (ex.: postgres, nats)
-encerramentoSegundos: 25     # > 20 s de drenagem do serviço
+encerramentoSegundos: 25     # > 20 s de drenagem do serviço (inclui a espera do preStop)
+esperaAntesDeSair: 5         # s de preStop: a rota sai antes do SIGTERM (deploy sem 502)

@@ -70,6 +70,12 @@ spec:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 2
             failureThreshold: 30
+          # Ao sair, espera a rede do cluster tirar o pod de rota ANTES do SIGTERM: sem isto, o kube-proxy ainda manda
+          # requisições por ~1–2 s a um processo que já fechou o servidor (502 a cada deploy com 1 réplica).
+          # Ação nativa (k8s ≥ 1.30): a imagem distroless não tem o binário sleep.
+          lifecycle:
+            preStop:
+              sleep: { seconds: {{ .Values.esperaAntesDeSair }} }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
       volumes:

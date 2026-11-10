@@ -67,6 +67,19 @@ export function criarOrcamentos(f: typeof fetch = (...a) => fetch(...a)) {
 
     urlProposta: (id: string) => `/v1/exportacoes/proposta?orcamentoId=${encodeURIComponent(id)}`,
 
+    /** Link público para o cliente (ADR-0018). Gerar de novo REVOGA o anterior. */
+    async gerarLink(id: string, origem: string = location.origin): Promise<{ ok: true; url: string } | Falha> {
+      let r: Response;
+      try { r = await chamar(`/v1/orcamentos/${encodeURIComponent(id)}/link`, { method: "POST" }); }
+      catch { return { ok: false, mensagem: "Sem conexão com o servidor agora." }; }
+      if (r.status === 201) return { ok: true, url: origem + ((await r.json()) as { caminho: string }).caminho };
+      if (r.status === 409) {
+        const p = (await r.json().catch(() => ({}))) as { title?: string };
+        return { ok: false, mensagem: p.title ?? "Esta versão não pode mais ser enviada." };
+      }
+      return erroHttp(r);
+    },
+
     async whatsapp(id: string): Promise<{ ok: true; texto: string } | Falha> {
       let r: Response;
       try { r = await chamar(`/v1/exportacoes/whatsapp?orcamentoId=${encodeURIComponent(id)}`); }

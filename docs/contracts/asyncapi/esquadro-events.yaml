@@ -320,7 +320,7 @@ components:
             format: uuid
           projetoId:
             type: string
-            format: uuid
+            pattern: '^[A-Za-z0-9_.-]{1,64}$'
           projetoRev:
             type: integer
           versao:
@@ -341,7 +341,7 @@ components:
             ce-tenantid: 0192f4e2-0000-7000-8000-000000000001
           payload:
             orcamentoId: 0192f4e2-7c1a-7b3e-9a10-000000000002
-            projetoId: 0192f4e2-7c1a-7b3e-9a10-000000000003
+            projetoId: cozinha-silva-01
             projetoRev: 42
             versao: 2
             totalCentavos: 1436170

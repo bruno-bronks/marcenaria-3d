@@ -14,6 +14,8 @@
   let carregando = $state(false);
   let emitindo = $state(false);
   let erro = $state<{ mensagem: string; refs?: string[] } | null>(null);
+  let envio = $state<{ id: string; versao: number; url: string } | null>(null);
+  const mensagemWhats = (v: number, url: string) => `Olá! Segue a sua proposta (versão ${v}). Você pode ver o projeto em 3D e aprovar por aqui: ${url}`;
 
   const papeis = $derived(conta.estado && conta.estado !== "carregando" && conta.estado.autenticado ? conta.estado.papeis ?? [] : []);
   const comercial = $derived(papeis.some((p) => p === "dono" || p === "projetista"));
@@ -41,6 +43,16 @@
   function abrirProposta(o: ResumoOrcamento) {
     const aba = window.open(orcamentos.urlProposta(o.id), "_blank");
     if (aba) aba.opener = null;
+  }
+
+  async function enviarAoCliente(o: ResumoOrcamento) {
+    erro = null;
+    if (o.status === "enviado" && !confirm("Gerar um link novo? O link enviado antes deixa de funcionar.")) return;
+    const r = await orcamentos.gerarLink(o.id);
+    if (!r.ok) { erro = r; return; }
+    envio = { id: o.id, versao: o.versao, url: r.url };
+    try { await navigator.clipboard.writeText(r.url); avisar("Link da proposta copiado."); } catch { /* o link fica visível para copiar */ }
+    await carregar(projetoId);
   }
 
   async function whatsapp(o: ResumoOrcamento) {
@@ -78,11 +90,26 @@
               <span class="status {o.status}">{ROTULO_STATUS[o.status]}</span>
               <small>emitido em {data(o.emitidoEm)} · válido até {data(o.validoAte)} · revisão {o.projetoRev}</small>
             </div>
+            {#if o.status === "emitido" || o.status === "enviado"}
+              <button class="btn sm pri" type="button" title="Gera o link para o cliente ver em 3D e aprovar pelo celular" onclick={() => enviarAoCliente(o)}>Enviar ao cliente</button>
+            {:else}<span></span>{/if}
             <button class="btn sm" type="button" onclick={() => abrirProposta(o)}>Abrir proposta</button>
             <button class="btn sm ghost" type="button" onclick={() => whatsapp(o)}>WhatsApp</button>
           </li>
         {/each}
       </ul>
+      {#if envio}
+        <div class="envio" role="region" aria-label="Link para o cliente">
+          <label class="lab" for="linkCliente">Link da proposta v{envio.versao} para o cliente</label>
+          <input id="linkCliente" class="inp" readonly value={envio.url} onfocus={(e) => e.currentTarget.select()} />
+          <div class="acoes">
+            <a class="btn sm pri" href={`https://wa.me/?text=${encodeURIComponent(mensagemWhats(envio.versao, envio.url))}`} target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a>
+            <button class="btn sm" type="button" onclick={() => navigator.clipboard?.writeText(envio!.url).then(() => avisar("Link copiado."), () => {})}>Copiar link</button>
+            <button class="btn sm ghost" type="button" onclick={() => (envio = null)}>Fechar</button>
+          </div>
+          <p class="hint">Quem tiver este link vê a proposta até a validade. Gerar outro link desativa este.</p>
+        </div>
+      {/if}
     {:else}
       <p class="hint">Nenhuma versão emitida ainda.</p>
     {/if}
@@ -93,7 +120,9 @@
   .versoes { margin-top: 18px; }
   .topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-  .lista li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .lista li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .envio { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--pencil); border-radius: 8px; display: grid; gap: 6px; }
+  .envio .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
   .lista small { display: block; color: var(--muted); font-size: 12px; }
   .apagada { opacity: 0.6; }
   .status { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); margin-left: 6px; }

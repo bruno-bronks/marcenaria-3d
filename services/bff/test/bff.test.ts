@@ -191,13 +191,15 @@ describe("sessão", () => {
 describe("proxy /v1", () => {
   it("anexa o access token e NÃO repassa Authorization nem Cookie do navegador", async () => {
     const { sessao } = await entrar();
-    const r = await app.inject({ method: "GET", url: "/v1/projetos?limite=5", headers: { cookie: `${COOKIE_SESSAO}=${sessao}; outro=1`, authorization: "Bearer forjado" } });
+    const r = await app.inject({ method: "GET", url: "/v1/projetos?limite=5", headers: { cookie: `${COOKIE_SESSAO}=${sessao}; outro=1`, authorization: "Bearer forjado", "x-cliente-ip": "6.6.6.6" } });
     const eco = r.json();
     expect(eco.url).toBe("/v1/projetos?limite=5");
     expect(eco.authorization).toMatch(/^Bearer eyJ/);
     expect(eco.authorization).not.toContain("forjado");
     expect(eco.cookie).toBeNull();
     expect(r.headers.etag).toBe('"7"');
+    expect(eco.clienteIp).toBeTruthy();
+    expect(eco.clienteIp).not.toBe("6.6.6.6");   // valor forjado pelo navegador não passa
   });
 
   it("/v1/exportacoes vai para o producao-svc, com token e cabeçalhos do arquivo de volta", async () => {

@@ -17,6 +17,8 @@ import { criarApiProjetos } from "./lib/nuvem";
 import { criarSincronizador } from "./lib/sincronizador.svelte";
 import { criarCatalogoNuvem } from "./lib/catalogo-nuvem";
 import { CHAVES_PROTOTIPO } from "@esquadro/editor-estado";
+import PaginaProposta from "./ui/PaginaProposta.svelte";
+import { tokenDaRota } from "./lib/proposta-publica";
 
 const gerarId = () => crypto.randomUUID();
 
@@ -63,7 +65,17 @@ async function iniciar() {
   });
 }
 
-iniciar().catch((e) => {
+/** Link público da proposta (F3.2, ADR-0018): só a página do cliente — sem editor, IndexedDB, sincronização, conta
+ *  nem service worker. Tema claro fixo (o cliente final não tem preferência gravada). */
+function iniciarProposta(token: string) {
+  document.documentElement.dataset.theme = "light";
+  document.getElementById("carregando")?.remove();
+  mount(PaginaProposta, { target: document.getElementById("app")!, props: { token } });
+}
+
+const tokenProposta = tokenDaRota(location.pathname);
+if (tokenProposta) iniciarProposta(tokenProposta);
+else iniciar().catch((e) => {
   console.error(e);
   const el = document.getElementById("carregando");
   if (el) el.textContent = "Não foi possível abrir o editor neste navegador (armazenamento local indisponível).";

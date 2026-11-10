@@ -26,3 +26,4 @@ export {
   congelarOrcamento, verificarOrcamento, hashOrcamento, FORMATO_ORCAMENTO,
   type SnapshotOrcamento, type ResultadoCongelamento, type LinhaChapaOrcamento, type LinhaFerragemOrcamento,
 } from "./orcamento/congelar";
+export { visaoDoCliente, type VisaoCliente } from "./orcamento/visao-cliente";

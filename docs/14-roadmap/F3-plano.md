@@ -55,3 +55,18 @@
 | 6 Contrato 1.5.0, SPEC-003 v1.2 | ✅ |
 | Achado | O editor dizia "o orçamento não pode ser emitido" com peça maior que a chapa, mas nada impedia → `422 ORC_PLANO_COM_SOBRA` no core + botão desabilitado |
 | Achado | Teste de imutabilidade abortava a transação pelo RLS (sem `app.tenant_id`) antes de testar a permissão, e devolvia ao pool uma conexão com transação abortada → teste corrigido com `ROLLBACK` garantido |
+
+## 4. F3.2 — Link público e aprovação ([ADR-0018](../04-arquitetura/adr/ADR-0018-link-publico-proposta.md))
+
+| Tarefa | Estado |
+|---|---|
+| Migração 4: `comercial.link_publico` (só o SHA-256 do token), `comercial.resolver_link` (SECURITY DEFINER, só tenant + orçamento), `public.outbox` | ✅ |
+| Core: `visaoDoCliente` (lista de permitidos: sem custo, margem, preços, telefone, endereço) | ✅ 4 testes com varredura de chaves e valores proibidos |
+| projeto-svc: gerar link, ver e decidir sem login, aprovação + outbox na mesma transação | ✅ 13 testes com Postgres real (5 aprovações simultâneas → 1 evento e 1 mensagem) |
+| BFF: IP do cliente calculado pelo próprio BFF (valor forjado pelo navegador é descartado) | ✅ |
+| Editor: "Enviar ao cliente" (link + WhatsApp com mensagem pronta) | ✅ |
+| Página pública `/p/o/<token>` (3D em modo leitura, aprovar/pedir ajuste) | em andamento (executor-complexo) |
+| Contrato OpenAPI 1.6.0; AsyncAPI `OrcamentoAprovado` | ✅ |
+| Achado | Na autenticação do projeto-svc, a leitura e a validação do corpo rodavam **antes** do login: POST anônimo recebia 422 em vez de 401, e o servidor processava até 3 MB sem autenticação. A autenticação foi para o `onRequest`. |
+| Achado | Todo deploy derrubava requisições por 1–2 s (502): com 1 réplica, o pod antigo fechava antes de sair da rota. Entrou um `preStop` com espera de 5 s (ação nativa; a imagem é distroless) e um teste de simulação no cluster. |
+| Achado | A outbox gravava `total`/`aprovadoEmMs` **sem `projetoRev`**, divergindo do contrato AsyncAPI (que também exigia `projetoId` como UUID por engano). Produtor alinhado e teste campo a campo. |

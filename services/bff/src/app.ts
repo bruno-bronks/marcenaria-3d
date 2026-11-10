@@ -178,6 +178,7 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
       const cab: Record<string, string> = {};
       for (const h of CABECALHOS_IDA) { const v = req.headers[h]; if (typeof v === "string") cab[h] = v; }
       cab["x-request-id"] = req.id;
+      cab["x-cliente-ip"] = req.ip;   // calculado aqui (trustProxy: nginx); um x-cliente-ip vindo do navegador é descartado
       if (s) cab.authorization = `Bearer ${s.at}`;   // Authorization e Cookie do navegador NUNCA seguem
       let r: Response;
       try {

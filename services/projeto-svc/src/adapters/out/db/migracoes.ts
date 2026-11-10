@@ -160,4 +160,59 @@ GRANT SELECT, INSERT ON comercial.orcamento        TO esquadro_app;
 GRANT SELECT, INSERT ON comercial.orcamento_evento TO esquadro_app;
 `,
   },
+  {
+    versao: 4,
+    nome: "link público da proposta (token com hash, resolvedor SECURITY DEFINER) e outbox",
+    sql: `
+-- ADR-0018: o cliente abre a proposta sem login. O banco guarda só o SHA-256 do token.
+CREATE TABLE comercial.link_publico (
+  tenant_id    uuid        NOT NULL,
+  id           uuid        NOT NULL,
+  orcamento_id uuid        NOT NULL,
+  token_hash   text        NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  criado_em    timestamptz NOT NULL DEFAULT now(),
+  criado_por   text        NOT NULL,
+  revogado_em  timestamptz,
+  PRIMARY KEY (tenant_id, id),
+  FOREIGN KEY (tenant_id, orcamento_id) REFERENCES comercial.orcamento (tenant_id, id)
+);
+ALTER TABLE comercial.link_publico ENABLE ROW LEVEL SECURITY;
+ALTER TABLE comercial.link_publico FORCE  ROW LEVEL SECURITY;
+-- Isolamento para a aplicação; a dona (esquadro_dono) só LÊ, e só pela função abaixo.
+CREATE POLICY isolamento ON comercial.link_publico TO esquadro_app
+  USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+CREATE POLICY resolver_link ON comercial.link_publico FOR SELECT TO esquadro_dono USING (true);
+GRANT SELECT, INSERT ON comercial.link_publico TO esquadro_app;
+GRANT UPDATE (revogado_em) ON comercial.link_publico TO esquadro_app;   -- só revogar; o resto é imutável
+
+-- Único ponto que lê sem empresa definida: devolve SÓ (tenant, orçamento) de um link não revogado.
+CREATE FUNCTION comercial.resolver_link(p_hash text)
+  RETURNS TABLE (tenant_id uuid, orcamento_id uuid)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+    SELECT l.tenant_id, l.orcamento_id FROM comercial.link_publico l
+    WHERE l.token_hash = p_hash AND l.revogado_em IS NULL
+  $f$;
+REVOKE ALL ON FUNCTION comercial.resolver_link(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION comercial.resolver_link(text) TO esquadro_app;
+
+-- Outbox transacional (ADR-0012): o evento é gravado na MESMA transação da mudança de estado.
+CREATE TABLE public.outbox (
+  tenant_id    uuid        NOT NULL,
+  id           bigint      GENERATED ALWAYS AS IDENTITY,
+  tipo         text        NOT NULL,
+  assunto      text        NOT NULL,
+  dados        jsonb       NOT NULL,
+  criado_em    timestamptz NOT NULL DEFAULT now(),
+  publicado_em timestamptz,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX outbox_pendentes ON public.outbox (id) WHERE publicado_em IS NULL;
+ALTER TABLE public.outbox ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.outbox FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON public.outbox TO esquadro_app
+  USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+GRANT SELECT, INSERT ON public.outbox TO esquadro_app;
+GRANT UPDATE (publicado_em) ON public.outbox TO esquadro_app;
+`,
+  },
 ];

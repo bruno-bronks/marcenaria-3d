@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.5.0
+  version: 1.6.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -625,6 +625,120 @@ paths:
         '404':
           $ref: '#/components/responses/NaoEncontrado'
 
+  /v1/orcamentos/{orcamentoId}/link:
+    post:
+      tags: [orcamentos]
+      operationId: criarLinkPublico
+      summary: Gera o link público da proposta para o cliente (ADR-0018)
+      description: >-
+        Devolve o token em claro uma única vez (o servidor guarda só o SHA-256). Gerar de novo revoga o link anterior.
+        Marca a versão como "enviado". Só versões emitidas/enviadas, não substituídas nem expiradas. Papéis dono e projetista.
+      parameters:
+        - name: orcamentoId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Link criado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, caminho]
+                properties:
+                  token:
+                    type: string
+                    pattern: '^[A-Za-z0-9_-]{43}$'
+                  caminho:
+                    type: string
+                    examples: [/p/o/Q2xpZW50ZS1leGVtcGxvLXRva2VuLWRlLTQzLWNhcmFjdGVyZXM]
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: Versão substituída, expirada ou já decidida (ORCAMENTO_INDISPONIVEL).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+
+  /v1/publico/propostas/{token}:
+    parameters:
+      - $ref: '#/components/parameters/TokenPublico'
+    get:
+      tags: [orcamentos]
+      operationId: verPropostaPublica
+      summary: Proposta como o cliente final vê (sem login)
+      description: >-
+        Visão mínima (ADR-0018): sem custo, margem, impostos, preços unitários, telefone ou endereço. Token desconhecido
+        ou revogado dá sempre o mesmo 404. Versões substituídas ou expiradas abrem com o status, mas não aceitam decisão.
+      security: []
+      responses:
+        '200':
+          description: Proposta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisaoCliente'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
+  /v1/publico/propostas/{token}/decisao:
+    parameters:
+      - $ref: '#/components/parameters/TokenPublico'
+    post:
+      tags: [orcamentos]
+      operationId: decidirPropostaPublica
+      summary: O cliente aprova ou pede ajuste (UC-06, sem login)
+      description: >-
+        Idempotente para a mesma decisão; mudar de decisão dá 409. A aprovação grava, na mesma transação, o evento
+        esquadro.comercial.orcamento.aprovado.v1 na outbox.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decisao]
+              additionalProperties: false
+              properties:
+                decisao:
+                  type: string
+                  enum: [aprovar, ajuste]
+                nome:
+                  type: string
+                  maxLength: 80
+                comentario:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Decisão registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [aprovado, ajuste_pedido]
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: Já decidida (PROPOSTA_JA_DECIDIDA) ou indisponível — substituída/expirada (PROPOSTA_INDISPONIVEL).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+
   /v1/projetos/{projetoId}/orcamentos:
     parameters:
       - $ref: '#/components/parameters/ProjetoId'
@@ -848,6 +962,14 @@ components:
         type: string
 
   parameters:
+    TokenPublico:
+      name: token
+      in: path
+      required: true
+      description: Token do link público (256 bits, base64url).
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{43}$'
     ProjetoId:
       name: projetoId
       in: path
@@ -1689,6 +1811,58 @@ components:
           format: date-time
         emitidoPor:
           type: string
+
+    VisaoCliente:
+      type: object
+      description: O que o cliente final vê (ADR-0018). Valores em centavos.
+      required: [projeto, cliente, versao, status, emitidoEmMs, validoAteMs, modulos, total, vista, parcela, parcelas, cena]
+      additionalProperties: false
+      properties:
+        projeto:
+          type: string
+        cliente:
+          type: string
+          description: Só o nome.
+        versao:
+          type: integer
+        status:
+          type: string
+          enum: [emitido, enviado, aprovado, ajuste_pedido, cancelado, expirado, substituido]
+        emitidoEmMs:
+          type: integer
+        validoAteMs:
+          type: integer
+        modulos:
+          type: array
+          items:
+            type: object
+            required: [id, nome, tipo, w, h, d, valor]
+            properties:
+              id: { type: string }
+              nome: { type: string }
+              tipo: { type: string }
+              w: { type: integer }
+              h: { type: integer }
+              d: { type: integer }
+              valor:
+                $ref: '#/components/schemas/Centavos'
+        total:
+          $ref: '#/components/schemas/Centavos'
+        vista:
+          $ref: '#/components/schemas/Centavos'
+        parcela:
+          $ref: '#/components/schemas/Centavos'
+        parcelas:
+          type: integer
+        descontoVista:
+          type: number
+        prazoDias:
+          type: integer
+        garantiaMeses:
+          type: integer
+        cena:
+          type: object
+          description: Ambiente, módulos (geometria) e só cor/textura de cada material, para o 3D em modo leitura.
 
     OrcamentoCompleto:
       allOf:
