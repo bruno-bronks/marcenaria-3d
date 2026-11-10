@@ -3,7 +3,7 @@ dono: time-producao
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-producao-svc
   # Atualizado após cada release (digest da imagem assinada).
-  digest: "sha256:56f3cd8ceb42c13c328a22667369edaa9fbbc8ac76e7fe6746efdbbe36c9d823"   # 0.1.0-663dc01
+  digest: "sha256:9ef22cf595c85a78c448f5cd1a89314e37494f90244e3c004e702134b6a6c7ac"   # 0.1.0-a660a14
 replicas: 1
 # ADR-0017: sem banco próprio; lê o projeto no projeto-svc com o token do usuário. Só o BFF o chama.
 servico:
