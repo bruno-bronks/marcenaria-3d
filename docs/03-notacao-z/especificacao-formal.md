@@ -267,6 +267,36 @@ Transições válidas de status (derivadas): `rascunho → emitido → enviado �
 └──────────────────────────────────────────────────────
 ```
 
+### Equipe da empresa (SPEC-007 R23, ADR-0020)
+
+```
+[USUARIO]
+PAPEL ::= dono | projetista | producao | leitura
+
+┌─ Equipe ─────────────────────────────────────────────
+│ empresa : USUARIO ⇸ TENANT                  -- (Z24) cada usuário pertence a UMA empresa (função)
+│ papeis  : USUARIO ⇸ ℙ₁ PAPEL
+│ ativos  : ℙ USUARIO
+├──────────────────────────────────────────────────────
+│ dom papeis ⊆ dom empresa ∧ ativos ⊆ dom empresa
+│ ∀ t : ran empresa •
+│   ∃ u : ativos • empresa u = t ∧ dono ∈ papeis u  -- (Z23) toda empresa tem ao menos um dono ativo
+└──────────────────────────────────────────────────────
+
+┌─ AlterarPapeis ──────────────────────────────────────
+│ Δ Equipe
+│ ator?, alvo? : USUARIO
+│ novos? : ℙ₁ PAPEL
+├──────────────────────────────────────────────────────
+│ ator? ∈ ativos ∧ dono ∈ papeis ator?
+│ alvo? ∈ dom empresa ∧ empresa alvo? = empresa ator?  -- (Z25) só na própria empresa; senão naoEncontrado
+│ papeis' = papeis ⊕ {alvo? ↦ novos?}
+│ empresa' = empresa ∧ ativos' = ativos
+└──────────────────────────────────────────────────────
+```
+
+A pré-condição de `AlterarPapeis` (e de `Remover`, que tira `alvo?` de `ativos` e de `dom papeis`) inclui, por cálculo, **preservar Z23**. Quando `alvo?` é o único dono ativo da empresa e `dono ∉ novos?`, a operação é recusada com `EQUIPE_ULTIMO_DONO`. `Convidar` cria `u ∉ dom empresa` com `empresa' u = empresa ator?`, o que preserva Z24 e Z25.
+
 ## 7. Pré-condições calculadas (resumo)
 
 | Operação | Pré-condição | Erro quando falha |
@@ -277,6 +307,7 @@ Transições válidas de status (derivadas): `rascunho → emitido → enviado �
 | Emitir orçamento | todo `REF` usado tem preço ∧ `sobra = ∅` | `ORC_ITEM_SEM_PRECO`, `ORC_CORTE_COM_SOBRA` |
 | `AlterarVersao` | `status v? = rascunho` | `ORC_JA_EMITIDO` |
 | `Aprovar` | `status v? = enviado` | `ORC_TRANSICAO_INVALIDA` |
+| `AlterarPapeis`, `Remover` | Z23 preservado após a operação | `EQUIPE_ULTIMO_DONO` |
 
 ## 8. Mapeamento Z → testes de propriedade
 
@@ -290,7 +321,8 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Monotonia otimizada | `nChapas(otim) ≤ nChapas(rapido)` | `services/engenharia/test/corte-otimizado.prop.test.ts` |
 | Z15–Z19, T1, T2 | geradores de custos e configs; tolerância de 1 centavo | `packages/core/test/orcamento.prop.test.ts` |
 | Z20–Z21 | teste baseado em modelo (`fc.commands`) da máquina de status | `services/comercial/test/orcamento-status.model.test.ts` |
-| Z22 | gerador de pares de tenants × endpoints | `tests/security/tenant-isolation.test.ts` |
+| Z22 | gerador de pares de tenants × endpoints (todas as rotas registradas) | `services/projeto-svc/test/isolamento.test.ts` |
+| Z23–Z25 | teste baseado em modelo da equipe (convidar, alterar, remover, em ordem aleatória e concorrente): sempre ≥ 1 dono ativo | `services/cadastro-svc/test/equipe.prop.test.ts` |
 | Determinismo | `hash(gerarPecas(m))` no Node = no navegador (Playwright) | `apps/web/e2e/determinismo.spec.ts` |
 
 O validador `validaPlano` é escrito **diretamente a partir de Z7–Z14** e é também usado em produção como *assertion* pós-cálculo na estratégia otimizada (defesa em profundidade): se falhar, o serviço descarta o resultado otimizado e devolve o rápido, emitindo o evento de log `corte.invariante_violada` (alerta crítico).

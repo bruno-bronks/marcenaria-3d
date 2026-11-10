@@ -83,3 +83,30 @@
 | Editor: painel Produção (fila por status, avançar, baixar arquivos) | ✅ 29 testes unitários + 3 E2E com axe (executor-medio) |
 | Contrato OpenAPI 1.7.0; AsyncAPI `OrdemCriada` alinhado (`projetoId` não é UUID; `codigo`, `versao`) | ✅ |
 | Pendência consciente | `OrdemCriada` ainda não é publicada: não há consumidor. Entra quando houver NATS ou notificação ao cliente. |
+
+## 6. F3.4 — Empresas e equipe ([ADR-0020](../04-arquitetura/adr/ADR-0020-cadastro-e-equipe.md), SPEC-007 v1.1 R18–R26)
+
+### Decisões (2026-11-10)
+| Tema | Decisão |
+|---|---|
+| E-mail | **Brevo**, configurado como SMTP do Zitadel; o Zitadel envia convites e verificações. Os serviços do Esquadro não enviam e-mail. |
+| Antirrobô | **Cloudflare Turnstile**, verificado no servidor, com campo-isca e limites por IP e por dia. |
+| CNPJ | **Opcional, no perfil** (CNPJ ou CPF); o cadastro pede só empresa, nome e e-mail. |
+| Credencial | Usuário de máquina com `IAM_ORG_MANAGER` (o menor papel suficiente, conferido no código do Zitadel v4.20.0), só no `cadastro-svc`. |
+
+### Ordem (cada passo vai ao ar antes do próximo)
+| Passo | Entrega | Depende de configuração externa |
+|---|---|---|
+| F3.4a | Teste de isolamento cobrindo **todas** as rotas registradas (R7); ajuste visual do painel Produção | não — ✅ 22 rotas, teste falha se uma rota nova ficar sem caso |
+| F3.4b | Perfil da empresa (logo, cor, CNPJ/CPF) e configuração comercial padrão (R24–R26); proposta e página do cliente com a identidade | não |
+| F3.4c | `cadastro-svc` e tela pública de cadastro (R18–R22) | Brevo + DNS, Turnstile, usuário de máquina no Zitadel |
+| F3.4d | Tela de equipe: convidar, alterar papéis, remover (R23) | a mesma credencial da F3.4c |
+
+### Preparação do dono da VPS (em paralelo com F3.4a/b)
+1. **Brevo:** criar a conta, autenticar o domínio `bronks.ia.br` (os registros SPF, DKIM e DMARC que o Brevo mostrar, no DNS) e gerar uma **chave SMTP**.
+2. **Zitadel → SMTP:** no console, em configurações da instância → SMTP:
+   - host `smtp-relay.brevo.com`, porta 587, TLS ligado;
+   - usuário = login SMTP do Brevo; senha = chave SMTP, digitada direto no console;
+   - remetente `nao-responda@bronks.ia.br`, nome "Esquadro";
+   - **ativar** o provedor e enviar o e-mail de teste.
+3. **Turnstile:** no painel da Cloudflare → Turnstile → adicionar widget para `marcenaria.bronks.ia.br` (modo gerenciado). A *site key* é pública; a *secret key* vai para o Secret do `cadastro-svc` na F3.4c, pelo comando que será entregue pronto.

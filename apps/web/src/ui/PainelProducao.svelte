@@ -64,22 +64,22 @@
 
 <svelte:window onfocus={() => { if (pode && carregou) void carregar(); }} />
 
-<section class="docs prod" id="producao" tabindex="-1" aria-label="Produção">
-  <div class="dtabs" role="tablist" aria-label="Status das ordens de produção">
-    {#each STATUS_ORDEM as s (s)}
-      <button type="button" role="tab" id="ordem-aba-{s}" aria-controls="ordem-painel" aria-selected={filtro === s} onclick={() => (filtro = s)}>
-        {ROTULO_STATUS[s]} <span class="cont" aria-label="{contagem[s]} {contagem[s] === 1 ? 'ordem' : 'ordens'}">{contagem[s]}</span>
-      </button>
-    {/each}
-  </div>
-  <div class="dpane" role="tabpanel" id="ordem-painel" aria-labelledby="ordem-aba-{filtro}">
+<section class="docs prod" id="producao" tabindex="-1" aria-labelledby="producao-titulo">
+  <div class="dpane">
     <div class="topo">
-      <h2 class="tit">Ordens de produção</h2>
+      <h2 class="tit" id="producao-titulo">Ordens de produção</h2>
       <span class="sp"></span>
       <button class="btn sm" type="button" disabled={carregando} onclick={carregar}>{carregando ? "Atualizando…" : "Atualizar"}</button>
       {#if aoFechar}<button class="btn sm ghost" type="button" onclick={aoFechar}>Fechar painel</button>{/if}
     </div>
-
+    <div class="dtabs abas" role="tablist" aria-label="Status das ordens de produção">
+      {#each STATUS_ORDEM as s (s)}
+        <button type="button" role="tab" id="ordem-aba-{s}" aria-controls="ordem-painel" aria-selected={filtro === s} onclick={() => (filtro = s)}>
+          {ROTULO_STATUS[s]} <span class="cont" aria-label="{contagem[s]} {contagem[s] === 1 ? 'ordem' : 'ordens'}">{contagem[s]}</span>
+        </button>
+      {/each}
+    </div>
+    <div role="tabpanel" id="ordem-painel" aria-labelledby="ordem-aba-{filtro}">
     {#if !pode}
       <p class="hint">As ordens de produção ficam com o dono, os projetistas e a produção.</p>
     {:else}
@@ -120,11 +120,13 @@
         <p class="hint">Nenhuma ordem em “{ROTULO_STATUS[filtro]}”.{#if filtro === "a_fazer"} As ordens nascem quando o cliente aprova um orçamento.{/if}</p>
       {/if}
     {/if}
+    </div>
   </div>
 </section>
 
 <style>
   .topo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .abas { padding-left: 0; padding-right: 0; margin-bottom: 4px; }
   .tit { font-size: 20px; margin: 0; }
   .sp { flex: 1; }
   .cont { font-size: 11px; padding: 1px 7px; margin-left: 4px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }

@@ -18,7 +18,9 @@ export const NOME_SERVICO = "projeto-svc";
 /** Porta de saída para o readiness: cada dependência (Postgres, NATS…) fornece uma verificação. */
 export type Verificacao = () => Promise<void>;
 
-export interface Dependencias { config: Config; verificacoes: Verificacao[]; projetos?: RepositorioProjetos; catalogo?: RepositorioCatalogo; comercial?: RepositorioComercial; linkPublico?: RepositorioLinkPublico; producao?: RepositorioProducao; autenticar?: Autenticador; agora?: () => number }
+export interface Dependencias { config: Config; verificacoes: Verificacao[]; projetos?: RepositorioProjetos; catalogo?: RepositorioCatalogo; comercial?: RepositorioComercial; linkPublico?: RepositorioLinkPublico; producao?: RepositorioProducao; autenticar?: Autenticador; agora?: () => number;
+  /** Testes: recebe cada rota registrada (o teste de isolamento exige um caso para todas — SPEC-007 R7). */
+  aoRegistrarRota?: (metodo: string, url: string) => void }
 
 /** RFC 9457 Problem Details com o código estável das SPECs. */
 function problema(reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) {
@@ -28,7 +30,7 @@ function problema(reply: FastifyReply, status: number, codigo: string, title: st
     .send({ type: `https://esquadro.app/erros/${codigo}`, title, status, codigo, ...(detail ? { detail } : {}), instance: reply.request.url });
 }
 
-export function criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, autenticar, agora }: Dependencias): FastifyInstance {
+export function criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, autenticar, agora, aoRegistrarRota }: Dependencias): FastifyInstance {
   if ((projetos || catalogo || comercial || producao) && !autenticar) throw new Error("a API de projetos exige um autenticador (OIDC em produção)");
   const app = Fastify({
     bodyLimit: 2 * 1024 * 1024,
@@ -41,6 +43,8 @@ export function criarApp({ config, verificacoes, projetos, catalogo, comercial, 
     disableRequestLogging: false,
     requestIdHeader: "x-request-id",
   });
+
+  if (aoRegistrarRota) app.addHook("onRoute", (r) => { for (const m of [r.method].flat()) if (m !== "HEAD") aoRegistrarRota(m, r.url); });
 
   app.addHook("onSend", async (_req, reply) => {
     reply.header("x-content-type-options", "nosniff");
