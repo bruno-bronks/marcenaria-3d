@@ -2,6 +2,7 @@
 # A promoção para staging/produção acontece por PR no repositório esquadro-deploy (GitOps).
 name: release
 on:
+  workflow_dispatch: {}   # disparo manual (ex.: run preso na fila do GitHub, 2026-11-11)
   push:
     branches: [main]
     # docs/legal entra na imagem do web (Termos e Política gerados no build, F3.4c).
