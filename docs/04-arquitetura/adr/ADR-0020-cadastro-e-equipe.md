@@ -88,3 +88,53 @@ Fatos verificados no código-fonte do Zitadel v4.20.0 (`cmd/defaults.yaml` e `in
   - dois rebaixamentos simultâneos deixam um dono.
 - Turnstile inválido, campo-isca preenchido e estouro de limite dão 400/429 sem chamar o Zitadel.
 - NetworkPolicy: só o BFF alcança o `cadastro-svc` (teste de simulação no cluster, como no ADR-0018).
+
+## Detalhes de implementação (F3.4c, 2026-11-11)
+Conferidos nos `.proto` e no código Go da tag v4.20.0 (`proto/zitadel/{org,user,project,authorization}/v2/*.proto`, `internal/api/grpc/user/v2/{user,human}.go`, `internal/command/{user_human,user_v2_invite,project_grant}.go`, `internal/repository/org/org.go`):
+- **Rotas usadas:**
+  - `POST /v2/users` (ListUsers), com `orQuery` de e-mail, nome de usuário e login, sem diferenciar maiúsculas;
+  - `POST /v2/organizations` (AddOrganization, só `name`, **sem** `admins`);
+  - `POST /v2/users/new` (CreateUser);
+  - Connect `ProjectService/CreateProjectGrant` e `AuthorizationService/CreateAuthorization`;
+  - `POST /v2/users/{id}/invite_code` com `sendCode.applicationName`;
+  - `DELETE /v2/organizations/{id}` (compensação; exige `org.delete`, que o `IAM_ORG_MANAGER` tem).
+- **Usuário sem senha e um e-mail só:**
+  - O `CreateUser` aceita criar sem senha: o `oneof password_type` não é obrigatório.
+  - `email.isVerified: false` liga `NoEmailVerification`, e o Zitadel não manda o e-mail de verificação à parte. Sem isso, a pessoa receberia dois e-mails.
+  - O e-mail é marcado como verificado quando a pessoa usa o código do convite (`VerifyInviteCode`).
+- **Aceite (R18):** versão, instante ISO e IP vão como metadados do usuário (`esquadro.aceite.versao`, `.instante` e `.ip`) **no próprio CreateUser** (campo `metadata`). O registro é atômico com o usuário e dispensa um passo da saga.
+- **Link do convite:** o `urlTemplate` fica omitido. O Zitadel usa a tela `/ui/login/user/invite` do login embutido, porque a instância roda com `LoginV2.Required=false`.
+- **Nome da organização:** no Zitadel o nome é **único na instância**, e duas marcenarias podem ter o mesmo nome.
+  - A organização recebe `"<empresa> · <6 caracteres aleatórios>"`.
+  - O nome exibido no app continua vindo do perfil da empresa (R24).
+- **E-mail já usado (R20):**
+  - Nada é criado.
+  - O serviço tenta reemitir o convite. Se a pessoa ainda não definiu a senha, ela recebe um convite novo (é o "cadastro pendente pode ser refeito" acima). Se já definiu, o Zitadel recusa com `failed_precondition` e nada acontece.
+  - Se a projeção do Zitadel ainda não mostra o usuário e o `CreateUser` responde `already_exists`, a organização recém-criada é removida e a resposta é a mesma 202.
+- **Respostas:**
+  - **202 idêntico** para e-mail novo, e-mail existente e convite que falhou depois da criação. Esse último fica registrado no log como erro, sem dado pessoal.
+  - O 202 é segurado até **2,5 s + até 0,4 s aleatórios**, contados da chegada da requisição, para o tempo não denunciar o caminho. O valor cobre a saga típica: 7 chamadas de 50 a 200 ms.
+  - Falha **antes** de criar qualquer coisa ou falha compensada: **503** "nada foi criado; tente de novo". Só acontece com o IdP com defeito, e aí vale para qualquer e-mail.
+  - Sem `x-cliente-ip` válido, a requisição não veio do BFF: **403 `ORIGEM_RECUSADA`**.
+  - Termos em versão diferente da vigente: **422 `CADASTRO_TERMOS_DESATUALIZADOS`**.
+  - Limite estourado: **429 `CADASTRO_LIMITE_EXCEDIDO`** com `Retry-After`.
+- **Ordem das verificações:**
+  1. configuração;
+  2. origem;
+  3. campo-isca;
+  4. corpo;
+  5. versão dos termos;
+  6. limites (checados antes do Turnstile);
+  7. Turnstile;
+  8. registro no limite;
+  9. saga.
+
+  Nenhuma chamada externa é feita antes do Turnstile.
+- **Limites:**
+  - Janela deslizante: "no máximo N em quaisquer 24 h" garante o teto em qualquer dia de calendário.
+  - Os limites e a trava por e-mail (envios simultâneos compartilham uma execução) são genéricos. A F3.4d reaproveita os dois: 20 convites por empresa por dia, e mudanças de equipe serializadas por empresa (Z23).
+- **Configuração ausente ou inválida:** o pod sobe, `/healthz` responde 200, `/readyz` responde 503 listando só os **nomes** das variáveis faltantes e `/v1/cadastro` responde 503.
+- **NetworkPolicy:**
+  - Entrada só do pod `bff`. O chart ganhou `entradaDaObservabilidade` (padrão `true`; `false` aqui).
+  - Saída: DNS, Zitadel (`2.25.140.67/32:443`) e a internet pública **só na 443**, sem redes privadas, CGNAT nem link-local. A exceção existe porque os IPs da Cloudflare são anycast e não dá para fixá-los.
+- **Orçamento:** a quota do namespace `esquadro` sobe para 896 Mi e 2,5 CPU de limite. Com 768 Mi, o pod extra do RollingUpdate do `projeto-svc` seria recusado.

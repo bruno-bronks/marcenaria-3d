@@ -42,11 +42,13 @@ spec:
       ports:
         - { port: http, protocol: TCP }
     {{- end }}
+    {{- if .Values.entradaDaObservabilidade }}
     - from:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: observabilidade }
       ports:
         - { port: http, protocol: TCP }
+    {{- end }}
     {{- if .Values.servico.permitirDoHost }}
     # borda = nginx do host via NodePort em 127.0.0.1 (ADR-0013); o kube-proxy faz SNAT para o gateway da rede de pods
     - from:

@@ -18,6 +18,7 @@
     <span class="selo">Demonstração</span>
     <p>Seus projetos ficam só neste navegador. <b>Entre</b> para salvar na nuvem, abrir em outros computadores e exportar.</p>
     <button class="btn pri sm" type="button" onclick={() => conta.entrar()}>Entrar</button>
+    <a class="btn sm" href="/cadastro">Criar conta da marcenaria</a>
     <button class="btn ghost sm" type="button" aria-label="Fechar aviso de demonstração" onclick={fechar}>✕</button>
   </div>
 {/if}
@@ -26,6 +27,7 @@
   .demo { flex-basis: 100%; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     margin: 2px -14px -8px; padding: 6px 14px; border-top: 1px solid var(--line); background: var(--bg); font-size: 14px; }
   .demo p { margin: 0; flex: 1; min-width: 220px; }
+  .demo a.btn { text-decoration: none; }
   .selo { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px;
     background: var(--pencil); color: var(--ink); }
 </style>

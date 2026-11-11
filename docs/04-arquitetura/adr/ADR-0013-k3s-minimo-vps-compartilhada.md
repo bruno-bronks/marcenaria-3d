@@ -24,7 +24,7 @@ A VPS disponível (`2.25.140.67`, Hostinger) **não é dedicada**. Ela é o serv
 | GitOps | **Argo CD v3.5.6 *core*** (sem UI/API server, sem Dex, sem notificações), com limites de recurso |
 | Admissão | **Pod Security Admission `restricted`** (embutido, custo zero) no lugar do Kyverno até haver memória; as políticas Kyverno ficam versionadas para a migração |
 | Dados (Postgres/NATS/observabilidade) | **Fora desta fase**: entram quando um serviço precisar deles, cada um com orçamento próprio, ou já na VPS dedicada |
-| Orçamento total | Consumo esperado ≈ 1,1 GB (k3s ~600 MB + Argo CD *core* ~350 MB + serviços); **teto rígido ≈ 2 GB** (k3s `MemoryMax` 1 GB + limites do Argo CD 800 Mi + quota do namespace `esquadro` 768 Mi) |
+| Orçamento total | Consumo esperado ≈ 1,1 GB (k3s ~600 MB + Argo CD *core* ~350 MB + serviços); **teto rígido ≈ 2 GB** (k3s `MemoryMax` 1 GB + limites do Argo CD 800 Mi + quota do namespace `esquadro` 896 Mi — eram 768 Mi até a F3.4c, que somou o `cadastro-svc` (128 Mi, ADR-0020) e precisa da folga do RollingUpdate do maior pod) |
 
 ## Consequências
 - (+) Mantém o fluxo obrigatório (Kubernetes, GitOps, imagens assinadas por digest) sem custo novo e sem afetar os outros projetos.

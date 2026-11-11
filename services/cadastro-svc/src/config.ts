@@ -1,0 +1,95 @@
+// Configuração somente por variáveis de ambiente (12-factor).
+// Diferente dos outros serviços, configuração de cadastro ausente NÃO derruba o processo: o serviço sobe, /healthz
+// responde, /readyz falha e POST /v1/cadastro responde 503. Nunca aceita um cadastro sem poder verificá-lo.
+import { createPrivateKey, type KeyObject } from "node:crypto";
+
+const NIVEIS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
+export type NivelLog = (typeof NIVEIS)[number];
+
+/** Chave JSON de usuário de máquina do Zitadel ({ type, keyId, key, userId }); a chave privada nunca sai daqui. */
+export interface ChaveZitadel {
+  keyId: string;
+  userId: string;
+  chavePrivada: KeyObject;
+}
+
+export interface ConfigCadastro {
+  /** Origem do Zitadel, sem barra no fim (é também o `iss` dos tokens e o `aud` da asserção JWT). */
+  zitadelUrl: string;
+  projetoId: string;
+  /** Organização dona do projeto Esquadro: a compensação NUNCA a remove (defesa contra id trocado). */
+  orgDonaId: string;
+  chave: ChaveZitadel;
+  turnstileSecret: string;
+  turnstileHostname: string;
+  /** Versão (data) dos Termos de Uso e da Política de Privacidade vigentes. */
+  versaoTermos: string;
+}
+
+export interface Config {
+  porta: number;
+  host: string;
+  nivelLog: NivelLog;
+  versao: string;
+  /** `null` quando falta ou é inválida alguma variável de `faltando`. */
+  cadastro: ConfigCadastro | null;
+  /** Nomes (só os nomes) das variáveis ausentes ou inválidas. */
+  faltando: string[];
+}
+
+// https para qualquer domínio; http só para localhost (testes e integração com Testcontainers).
+const URL_ZITADEL = /^(https:\/\/[a-z0-9.-]+(:\d+)?|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+const ID_ZITADEL = /^[0-9]{1,30}$/;
+const HOSTNAME = /^[a-z0-9.-]{1,253}$/;
+const VERSAO = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+export function lerChaveZitadel(json: string): ChaveZitadel {
+  let bruto: unknown;
+  try { bruto = JSON.parse(json); } catch { throw new Error("ZITADEL_CHAVE não é JSON"); }
+  const c = bruto as Record<string, unknown>;
+  if (typeof c?.keyId !== "string" || typeof c.userId !== "string" || typeof c.key !== "string") {
+    throw new Error("ZITADEL_CHAVE precisa ter keyId, userId e key");
+  }
+  if (!ID_ZITADEL.test(c.keyId) || !ID_ZITADEL.test(c.userId)) throw new Error("ZITADEL_CHAVE com keyId ou userId inválido");
+  // O Zitadel entrega PKCS#1 ("BEGIN RSA PRIVATE KEY"); o createPrivateKey aceita PKCS#1 e PKCS#8.
+  let chavePrivada: KeyObject;
+  try { chavePrivada = createPrivateKey(c.key); } catch { throw new Error("ZITADEL_CHAVE com chave privada ilegível"); }
+  if (chavePrivada.asymmetricKeyType !== "rsa") throw new Error("ZITADEL_CHAVE precisa ser RSA");
+  return { keyId: c.keyId, userId: c.userId, chavePrivada };
+}
+
+export function lerConfig(env: Record<string, string | undefined>): Config {
+  const porta = Number(env.PORT ?? "8080");
+  if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error(`PORT inválida: ${env.PORT}`);
+  const nivelLog = (env.LOG_LEVEL ?? "info") as NivelLog;
+  if (!NIVEIS.includes(nivelLog)) throw new Error(`LOG_LEVEL inválido: ${env.LOG_LEVEL}`);
+
+  const faltando: string[] = [];
+  const ler = (nome: string, padrao: RegExp | null): string => {
+    const v = env[nome]?.trim();
+    if (!v || (padrao && !padrao.test(v))) { faltando.push(nome); return ""; }
+    return v;
+  };
+  const zitadelUrl = ler("ZITADEL_URL", URL_ZITADEL);
+  const projetoId = ler("ZITADEL_PROJETO_ID", ID_ZITADEL);
+  const orgDonaId = ler("ZITADEL_ORG_DONA_ID", ID_ZITADEL);
+  const chaveJson = ler("ZITADEL_CHAVE", null);
+  const turnstileSecret = ler("TURNSTILE_SECRET", /^[\x21-\x7e]{1,256}$/);
+  const turnstileHostname = ler("TURNSTILE_HOSTNAME", HOSTNAME);
+  const versaoTermos = ler("VERSAO_TERMOS", VERSAO);
+  let chave: ChaveZitadel | null = null;
+  if (chaveJson) {
+    try { chave = lerChaveZitadel(chaveJson); } catch { faltando.push("ZITADEL_CHAVE"); }
+  }
+
+  return {
+    porta,
+    host: env.HOST ?? "0.0.0.0",
+    nivelLog,
+    versao: env.SERVICE_VERSION ?? "0.0.0-dev",
+    cadastro: faltando.length === 0 && chave
+      ? { zitadelUrl, projetoId, orgDonaId, chave, turnstileSecret, turnstileHostname, versaoTermos }
+      : null,
+    faltando,
+  };
+}

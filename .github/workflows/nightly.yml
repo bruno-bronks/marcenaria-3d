@@ -25,6 +25,11 @@ jobs:
         env:
           FC_RUNS: "10000"
         run: pnpm --filter @esquadro/core test
+      - name: Cadastro contra Zitadel v4.20.0 real (Testcontainers + Mailpit — ADR-0020)
+        if: always()
+        env:
+          ZITADEL_INTEGRACAO: "1"
+        run: pnpm --filter cadastro-svc test:integracao
       - name: Mutation testing completo
         working-directory: packages/core
         env:

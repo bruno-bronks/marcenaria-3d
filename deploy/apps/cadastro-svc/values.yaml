@@ -1,0 +1,52 @@
+nome: cadastro-svc
+dono: time-plataforma
+imagem:
+  repositorio: ghcr.io/bruno-bronks/esquadro-cadastro-svc
+  # TODO(F3.4c): preencher com o digest da primeira imagem assinada (resumo do workflow "release").
+  # Vazio, o chart recusa a renderização ("imagem.digest é obrigatório"): nada sobe sem imagem assinada.
+  digest: ""
+replicas: 1                  # 1 réplica: limites e trava por e-mail ficam em memória (ADR-0020)
+# ADR-0020: único serviço com a credencial administrativa do Zitadel (IAM_ORG_MANAGER). Sem banco.
+# Entrada: SÓ o pod do bff (padrão do chart em ingressoDe), na porta http (8080).
+servico:
+  tipo: ClusterIP
+entradaDaObservabilidade: false   # sem /metrics; ninguém além do bff entra (R22)
+imagePullSecrets: [ghcr]
+recursos:
+  requests: { cpu: 10m, memory: 48Mi }
+  limits: { cpu: 200m, memory: 128Mi }
+env:
+  LOG_LEVEL: info
+  ZITADEL_URL: https://auth.bronks.ia.br
+  # TODO(F3.4c): id da organização "Esquadro" (dona do projeto) no Zitadel — não é segredo.
+  # Console do Zitadel → Organização Esquadro → Informações (ID). A compensação nunca remove esta organização.
+  ZITADEL_ORG_DONA_ID: "PREENCHER"
+  TURNSTILE_HOSTNAME: marcenaria.bronks.ia.br
+  # Versão (data) dos Termos de Uso e da Política de Privacidade publicados; o formulário envia a mesma.
+  VERSAO_TERMOS: "2026-11-11"
+# Secrets criados pelo dono da VPS direto no servidor (nunca no Git).
+envDeSecret:
+  - { nome: ZITADEL_PROJETO_ID, secret: bff-oidc, chave: ZITADEL_PROJECT_ID }   # id do projeto Esquadro (não secreto; já existe)
+  - { nome: ZITADEL_CHAVE, secret: cadastro-zitadel, chave: ZITADEL_CHAVE }      # chave JSON do usuário de máquina esquadro-cadastro
+  - { nome: TURNSTILE_SECRET, secret: cadastro-turnstile, chave: TURNSTILE_SECRET }
+saidaPara:
+  - to:
+      - ipBlock: { cidr: 2.25.140.67/32 }   # Zitadel pelo nginx do host (https://auth.bronks.ia.br, TLS verificado)
+    ports:
+      - { port: 443, protocol: TCP }
+  # Cloudflare Turnstile (POST https://challenges.cloudflare.com/turnstile/v0/siteverify). Os IPs da Cloudflare são
+  # anycast e mudam, então não dá para fixar /32: libera a internet pública SÓ na 443, sem redes privadas, link-local
+  # e CGNAT (nada do cluster nem da rede interna da VPS). Quando houver egress por FQDN (Cilium) ou proxy de saída,
+  # trocar por challenges.cloudflare.com.
+  - to:
+      - ipBlock:
+          cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8         # pods (10.42/16) e services (10.43/16) do k3s
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10      # CGNAT
+            - 169.254.0.0/16     # link-local (metadados de nuvem)
+            - 127.0.0.0/8
+    ports:
+      - { port: 443, protocol: TCP }

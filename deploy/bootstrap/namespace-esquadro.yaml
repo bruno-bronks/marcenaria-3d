@@ -23,8 +23,10 @@ spec:
   hard:
     requests.cpu: "500m"
     requests.memory: 384Mi
-    limits.cpu: "2"
-    limits.memory: 768Mi
+    # Soma dos limites (bff 128 + producao 160 + projeto 192 + web 64 + cadastro 128 = 672 Mi; CPU 1,7) mais a folga do
+    # RollingUpdate (maxSurge 1: o maior pod, projeto-svc, 192 Mi / 500m). Abaixo disso o pod novo é recusado no deploy.
+    limits.cpu: "2500m"
+    limits.memory: 896Mi
     pods: "10"
     services.nodeports: "2"
     persistentvolumeclaims: "0"

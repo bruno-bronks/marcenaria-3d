@@ -162,6 +162,37 @@ importers:
         specifier: 2.1.8
         version: 2.1.8(@types/node@22.10.2)(jsdom@30.1.3)(lightningcss@1.33.0)
 
+  services/cadastro-svc:
+    dependencies:
+      fastify:
+        specifier: 5.12.7
+        version: 5.12.7
+      jose:
+        specifier: 6.2.15
+        version: 6.2.15
+    devDependencies:
+      '@testcontainers/postgresql':
+        specifier: 12.2.1
+        version: 12.2.1
+      '@types/node':
+        specifier: 22.10.2
+        version: 22.10.2
+      testcontainers:
+        specifier: 12.2.1
+        version: 12.2.1
+      tsup:
+        specifier: 8.3.5
+        version: 8.3.5(postcss@8.5.32)(tsx@4.19.2)(typescript@5.7.2)(yaml@2.9.1)
+      tsx:
+        specifier: 4.19.2
+        version: 4.19.2
+      typescript:
+        specifier: 5.7.2
+        version: 5.7.2
+      vitest:
+        specifier: 2.1.8
+        version: 2.1.8(@types/node@22.10.2)(jsdom@30.1.3)(lightningcss@1.33.0)
+
   services/producao-svc:
     dependencies:
       '@esquadro/core':

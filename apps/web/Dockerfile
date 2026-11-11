@@ -11,6 +11,8 @@ RUN pnpm install --frozen-lockfile --filter @esquadro/web...
 COPY packages/core/src packages/core/src
 COPY packages/editor-estado/src packages/editor-estado/src
 COPY apps/web apps/web
+# Fonte única das páginas /termos e /privacidade (geradas no build). Exige "!docs/legal" no .dockerignore da raiz.
+COPY docs/legal docs/legal
 RUN pnpm --filter @esquadro/web exec vite build
 
 FROM nginxinc/nginx-unprivileged:1.30.4-alpine AS runtime

@@ -4,7 +4,8 @@
 **/reports
 **/.stryker-tmp
 **/*.log
-docs
+docs/*
+!docs/legal
 esquadro.html
 infra
 deploy

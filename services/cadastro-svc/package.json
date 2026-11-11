@@ -1,0 +1,28 @@
+{
+  "name": "cadastro-svc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Autocadastro de marcenarias (SPEC-007 R18–R22, ADR-0020): único serviço com a credencial administrativa do Zitadel. Sem banco.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsup",
+    "start": "node dist/main.js",
+    "test": "vitest run",
+    "test:integracao": "vitest run --config vitest.integracao.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fastify": "5.12.7",
+    "jose": "6.2.15"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "12.2.1",
+    "@types/node": "22.10.2",
+    "testcontainers": "12.2.1",
+    "tsup": "8.3.5",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

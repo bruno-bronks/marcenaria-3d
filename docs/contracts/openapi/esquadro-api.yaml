@@ -787,11 +787,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problema'
         '422':
-          $ref: '#/components/responses/Invalido'
+          description: >-
+            Corpo inválido (REQUISICAO_INVALIDA, com erros por campo) ou versão dos documentos diferente da vigente
+            (CADASTRO_TERMOS_DESATUALIZADOS, com a versão vigente no detail).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
         '429':
-          $ref: '#/components/responses/LimiteExcedido'
+          description: Limite de tentativas por IP ou diário atingido (CADASTRO_LIMITE_EXCEDIDO), com Retry-After.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
         '503':
-          $ref: '#/components/responses/Indisponivel'
+          description: >-
+            Serviço sem configuração, verificação antirrobô indisponível ou falha no provedor de identidade com tudo
+            desfeito (SERVICO_INDISPONIVEL). Nunca aceita o cadastro sem verificar.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
 
   /v1/empresa:
     get:
@@ -2591,7 +2611,9 @@ components:
           type: string
           minLength: 2
           maxLength: 80
-          description: Nome da marcenaria (vira o nome da organização e do perfil).
+          description: >-
+            Nome da marcenaria. Vira o nome do perfil da empresa; no provedor de identidade a organização recebe um
+            sufixo aleatório, porque lá o nome precisa ser único na instância.
         nome:
           type: string
           minLength: 2
@@ -2624,5 +2646,7 @@ components:
           description: Token do widget Cloudflare Turnstile (action "cadastro").
         site:
           type: string
-          maxLength: 0
-          description: Campo-isca, invisível para pessoas; precisa vir vazio ou ausente.
+          maxLength: 200
+          description: >-
+            Campo-isca, invisível para pessoas; precisa vir vazio ou ausente. Preenchido → 400 CADASTRO_VERIFICACAO_FALHOU
+            (conferido antes da validação do corpo, para não revelar a regra).

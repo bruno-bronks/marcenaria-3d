@@ -1,0 +1,41 @@
+import { criarApp } from "./app";
+import { lerConfig } from "./config";
+import { criarClienteZitadel } from "./adapters/out/zitadel";
+import { criarVerificadorTurnstile } from "./adapters/out/turnstile";
+import { criarSagaCadastro } from "./application/cadastro";
+import { limitesDoCadastro } from "./application/limites";
+import { criarTravaPorChave } from "./application/trava";
+
+const config = lerConfig(process.env);
+const c = config.cadastro;
+const zitadel = c ? criarClienteZitadel({ url: c.zitadelUrl, chave: c.chave }) : null;
+const trava = criarTravaPorChave();
+const app = criarApp({
+  config,
+  saga: c && zitadel ? criarSagaCadastro({ zitadel, projetoId: c.projetoId, orgDonaId: c.orgDonaId, trava }) : null,
+  turnstile: c ? criarVerificadorTurnstile({ secret: c.turnstileSecret, hostname: c.turnstileHostname }) : null,
+  limites: limitesDoCadastro(Date.now),
+  pronto: async () => { await zitadel?.token(); return zitadel !== null; },
+});
+
+let encerrando = false;
+async function encerrar(sinal: string) {
+  if (encerrando) return;
+  encerrando = true;
+  app.log.info({ sinal }, "encerrando: drenando conexões");
+  setTimeout(() => process.exit(1), 20_000).unref();
+  await app.close();               // espera as requisições em curso (e, com elas, as sagas)
+  await Promise.allSettled(trava.pendentes());
+  process.exit(0);
+}
+process.on("SIGTERM", () => void encerrar("SIGTERM"));
+process.on("SIGINT", () => void encerrar("SIGINT"));
+
+try {
+  await app.listen({ port: config.porta, host: config.host });
+  if (config.cadastro) app.log.info({ zitadel: config.cadastro.zitadelUrl }, "cadastro-svc pronto");
+  else app.log.error({ faltando: config.faltando }, "cadastro-svc SEM configuração: /readyz falha e /v1/cadastro responde 503");
+} catch (e) {
+  app.log.fatal({ err: e }, "falha ao iniciar");
+  process.exit(1);
+}

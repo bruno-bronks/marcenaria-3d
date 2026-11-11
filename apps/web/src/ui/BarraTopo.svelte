@@ -116,7 +116,7 @@
 
 <dialog bind:this={dlgEntrar} aria-labelledby="tituloEntrar">
   <div class="dh"><h2 id="tituloEntrar">Entre para exportar</h2><button class="btn ghost" type="button" aria-label="Fechar" onclick={() => dlgEntrar.close()}>✕</button></div>
-  <div class="db"><p>Exportar o projeto é para quem tem conta no Esquadro. Entre para exportar e guardar seus projetos na nuvem. O que você fez até agora continua salvo neste navegador.</p></div>
+  <div class="db"><p>Exportar o projeto é para quem tem conta no Esquadro. Entre para exportar e guardar seus projetos na nuvem. O que você fez até agora continua salvo neste navegador. Ainda não tem conta? <a href="/cadastro">Criar conta da marcenaria</a>.</p></div>
   <div class="df">
     <button class="btn" type="button" onclick={() => dlgEntrar.close()}>Agora não</button>
     <button class="btn pri" type="button" onclick={() => conta.entrar()}>Entrar</button>
