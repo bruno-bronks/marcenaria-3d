@@ -1,13 +1,12 @@
 <!--
-RASCUNHO TÉCNICO para revisão jurídica — não é parecer jurídico.
+Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-11-11, sem revisão jurídica.
 Versão: 2026-11-11 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
-Itens marcados [CONFIRMAR] dependem de decisão do controlador.
 -->
 # Termos de Uso do Esquadro
 
 **Versão de 11 de novembro de 2026**
 
-Estes termos regem o uso do **Esquadro** (https://marcenaria.bronks.ia.br), fornecido pela **Bronks Tecnologia**, CNPJ 12.658.744/0001-87 [CONFIRMAR razão social e endereço]. Ao criar uma conta, você declara que leu e aceita estes termos e a [Política de Privacidade](politica-de-privacidade.md).
+Estes termos regem o uso do **Esquadro** (https://marcenaria.bronks.ia.br), fornecido pela **Bronks Technology Comércio e Serviço de Informática Ltda.**, CNPJ 12.658.744/0001-87, com sede no Rio de Janeiro/RJ. Ao criar uma conta, você declara que leu e aceita estes termos e a [Política de Privacidade](politica-de-privacidade.md).
 
 ## 1. O serviço
 O Esquadro é um configurador 3D de móveis planejados para marcenarias. Com ele é possível:
@@ -43,7 +42,7 @@ Não é permitido:
 - revender o acesso sem acordo.
 
 ## 6. Planos e pagamento
-[CONFIRMAR quando a cobrança entrar em vigor (F3.5)] Os planos, os limites e os preços aparecem no serviço. A cobrança é por período, por link de pagamento. Em caso de atraso:
+Enquanto não houver planos pagos, o uso é gratuito. Quando houver, os planos, os limites e os preços serão informados no serviço **antes** da contratação, e nenhuma cobrança será feita sem a sua escolha. A cobrança será por período, por link de pagamento. Em caso de atraso:
 - depois de um período de carência, a conta passa a **somente leitura**, e as exportações continuam disponíveis;
 - os dados não são apagados sem aviso prévio de 30 dias.
 
@@ -52,7 +51,7 @@ Buscamos manter o serviço disponível, mas pode haver interrupções para manut
 
 ## 8. Propriedade intelectual
 - Os projetos, os dados e as marcas da marcenaria pertencem a ela.
-- O software, a marca e o conteúdo do Esquadro pertencem à Bronks Tecnologia.
+- O software, a marca e o conteúdo do Esquadro pertencem à Bronks Technology.
 - A marcenaria autoriza o Esquadro a processar o seu conteúdo apenas para prestar o serviço.
 
 ## 9. Encerramento
@@ -61,13 +60,13 @@ Buscamos manter o serviço disponível, mas pode haver interrupções para manut
 - **Dados depois do encerramento:** são tratados conforme a Política de Privacidade.
 
 ## 10. Limitação de responsabilidade
-Na medida permitida por lei, o Esquadro não responde por danos indiretos, lucros cessantes ou por decisões tomadas com base nos cálculos sem a devida conferência técnica. Nada nestes termos afasta direitos garantidos por lei [CONFIRMAR com assessoria jurídica, inclusive a aplicabilidade do Código de Defesa do Consumidor].
+Na medida permitida por lei, o Esquadro não responde por danos indiretos, lucros cessantes ou por decisões tomadas com base nos cálculos sem a devida conferência técnica. Nada nestes termos afasta direitos garantidos por lei, inclusive os do Código de Defesa do Consumidor, quando aplicável.
 
 ## 11. Mudanças nos termos
 Podemos atualizar estes termos. A versão nova é publicada com a data. Mudanças relevantes são avisadas no serviço ou por e-mail, e continuar usando o serviço depois delas significa aceitá-las.
 
 ## 12. Lei e foro
-Aplica-se a lei brasileira. Fica eleito o foro da comarca de [CONFIRMAR cidade/UF], salvo regra legal que garanta outro foro ao usuário.
+Aplica-se a lei brasileira. Fica eleito o foro da comarca do Rio de Janeiro/RJ, salvo regra legal que garanta outro foro ao usuário.
 
 ## Contato
 privacidade@marcenaria.bronks.ia.br

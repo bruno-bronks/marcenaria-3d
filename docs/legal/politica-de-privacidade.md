@@ -1,7 +1,6 @@
 <!--
-RASCUNHO TÉCNICO para revisão jurídica — não é parecer jurídico.
+Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-11-11, sem revisão jurídica.
 Versão: 2026-11-11 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
-Itens marcados [CONFIRMAR] dependem de dado que só o controlador pode afirmar.
 -->
 # Política de Privacidade do Esquadro
 
@@ -10,7 +9,7 @@ Itens marcados [CONFIRMAR] dependem de dado que só o controlador pode afirmar.
 Esta política explica quais dados pessoais o Esquadro trata, por que, com quem compartilha e como você exerce seus direitos, conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, "LGPD").
 
 ## 1. Quem somos
-- **Controlador:** Bronks Tecnologia, CNPJ 12.658.744/0001-87 [CONFIRMAR razão social e endereço].
+- **Controlador:** Bronks Technology Comércio e Serviço de Informática Ltda., CNPJ 12.658.744/0001-87, com sede no Rio de Janeiro/RJ.
 - **Encarregado pelo tratamento de dados (DPO):** privacidade@marcenaria.bronks.ia.br.
 - **Serviço:** Esquadro, configurador 3D de móveis planejados, em https://marcenaria.bronks.ia.br.
 
@@ -36,15 +35,15 @@ Não usamos os dados para publicidade, não vendemos dados e não fazemos perfis
 ## 5. Com quem compartilhamos (suboperadores)
 | Fornecedor | Para quê | Onde |
 |---|---|---|
-| Hostinger | Servidor (VPS) onde o Esquadro e o banco de dados funcionam | Estados Unidos [CONFIRMAR no painel da Hostinger] |
+| Hostinger | Servidor (VPS) onde o Esquadro e o banco de dados funcionam | Brasil |
 | Brevo (Sendinblue SAS) | Envio dos e-mails do serviço (convites, confirmação de e-mail) | União Europeia (França) |
 | Cloudflare (Turnstile) | Verificação antirrobô no formulário de cadastro | Estados Unidos e rede global |
-| ImprovMX | Encaminhamento dos e-mails enviados aos endereços do domínio (por exemplo, este canal de privacidade) | Rede global [CONFIRMAR] |
+| ImprovMX | Encaminhamento dos e-mails enviados aos endereços do domínio (por exemplo, este canal de privacidade) | Fora do Brasil |
 
 O login (Zitadel) funciona no nosso próprio servidor, sem fornecedor de identidade externo.
 
 ## 6. Transferência internacional
-Parte dos dados é tratada fora do Brasil (ver a tabela acima). Essas transferências se baseiam nas hipóteses do art. 33 da LGPD, em especial cláusulas contratuais dos fornecedores e a necessidade para a execução do contrato com você [CONFIRMAR com assessoria jurídica a base adequada e a regulamentação da ANPD vigente].
+Os dados do serviço ficam em servidor no Brasil. Alguns fornecedores tratam dados fora do país, sempre o mínimo necessário: o Brevo trata o nome e o e-mail para enviar os e-mails do serviço, a Cloudflare trata dados técnicos da verificação antirrobô, e o ImprovMX trata mensagens enviadas aos nossos endereços. Essas transferências seguem o art. 33 da LGPD e se apoiam nas garantias contratuais de proteção de dados oferecidas por esses fornecedores e na necessidade para executar o contrato com você.
 
 ## 7. Por quanto tempo guardamos
 - **Conta e perfil:** enquanto a conta estiver ativa; depois do encerramento, por até 6 meses para backup e segurança, salvo obrigação legal de guarda.
