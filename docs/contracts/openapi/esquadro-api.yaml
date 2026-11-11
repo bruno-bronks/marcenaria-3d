@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.9.0
+  version: 1.10.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -32,6 +32,8 @@ tags:
     description: Catálogo e conectores (SPEC-004)
   - name: orcamentos
     description: Orçamentos (SPEC-003)
+  - name: cadastro
+    description: Autocadastro de marcenarias (SPEC-007 R18–R22, ADR-0020)
   - name: empresa
     description: Perfil da empresa e configuração comercial padrão (SPEC-007 R24–R26)
   - name: producao
@@ -742,6 +744,54 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problema'
+
+  /v1/cadastro:
+    post:
+      tags: [cadastro]
+      operationId: cadastrarEmpresa
+      summary: Autocadastro de uma marcenaria (sem login)
+      description: >-
+        Cria a empresa e o primeiro usuário (papel dono) no provedor de identidade; o provedor envia por e-mail o convite
+        para confirmar o endereço e definir a senha (nenhuma senha passa pelo Esquadro). A resposta é a MESMA com e-mail
+        novo ou já usado (R20). Exige token do Cloudflare Turnstile válido (R21); o campo-isca `site` precisa vir vazio.
+        Atendido pelo cadastro-svc; o BFF acrescenta o IP do cliente (x-cliente-ip) e aplica a verificação de origem.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CadastroEntrada'
+      responses:
+        '202':
+          description: Pedido aceito; o convite chega por e-mail se o endereço puder ser usado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mensagem]
+                properties:
+                  mensagem:
+                    type: string
+                    examples: ['Se o e-mail puder ser usado, você vai receber um convite para definir a senha.']
+        '400':
+          description: Verificação antirrobô recusada ou campo-isca preenchido (CADASTRO_VERIFICACAO_FALHOU).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '403':
+          description: Origem da requisição não permitida (ORIGEM_RECUSADA, no BFF).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '422':
+          $ref: '#/components/responses/Invalido'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
 
   /v1/empresa:
     get:
@@ -2531,3 +2581,48 @@ components:
         logo:
           type: boolean
           description: Se há logo em /v1/publico/propostas/{token}/logo.
+
+    CadastroEntrada:
+      type: object
+      additionalProperties: false
+      required: [empresa, nome, email, aceite, turnstile]
+      properties:
+        empresa:
+          type: string
+          minLength: 2
+          maxLength: 80
+          description: Nome da marcenaria (vira o nome da organização e do perfil).
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 80
+          description: Nome da pessoa que cadastra (o primeiro dono).
+        email:
+          type: string
+          format: email
+          maxLength: 120
+        aceite:
+          type: object
+          additionalProperties: false
+          required: [termos, privacidade, versao]
+          description: Aceite dos documentos vigentes; o servidor grava a versão, o instante e o IP.
+          properties:
+            termos:
+              type: boolean
+              const: true
+            privacidade:
+              type: boolean
+              const: true
+            versao:
+              type: string
+              pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+              description: Versão (data) dos Termos de Uso e da Política de Privacidade exibidos.
+        turnstile:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: Token do widget Cloudflare Turnstile (action "cadastro").
+        site:
+          type: string
+          maxLength: 0
+          description: Campo-isca, invisível para pessoas; precisa vir vazio ou ausente.

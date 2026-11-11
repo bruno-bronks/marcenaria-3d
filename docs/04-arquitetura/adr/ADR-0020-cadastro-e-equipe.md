@@ -58,6 +58,11 @@ Fatos verificados no código-fonte do Zitadel v4.20.0 (`cmd/defaults.yaml` e `in
 7. **Efeito das mudanças de papel:** valem no próximo token. Com o token de acesso em 15 minutos (pendência de configuração do dono da VPS), uma remoção leva no máximo 15 minutos para cortar o acesso. A sessão do BFF renova e recebe o token sem papéis, o que resulta em 403.
 8. **Perfil da empresa e configuração comercial padrão** ficam no `projeto-svc` (módulo `empresa`, esquema `empresa` com RLS), e não no `cadastro-svc`: são dados de negócio, sem credencial administrativa.
    - A empresa ganha o perfil na primeira leitura (criação preguiçosa), sem saga entre serviços.
+9. **Tela de cadastro numa página própria** (`/cadastro`), com CSP própria:
+   - o widget do Turnstile exige `script-src` e `frame-src` de `https://challenges.cloudflare.com`;
+   - essa exceção vale **só** nessa página; o editor continua sem nenhuma origem externa;
+   - os Termos de Uso e a Política de Privacidade (`docs/legal/`, versão `2026-11-11`) são publicados como páginas estáticas, e a versão aceita precisa ser igual a `VERSAO_TERMOS` do `cadastro-svc`.
+10. **O BFF não repassa o token do usuário ao `cadastro-svc`**, mesmo com sessão aberta. A verificação de origem nas escritas continua valendo, e o IP do cliente é o calculado pelo próprio BFF.
 
 ## Alternativas descartadas
 - **Tela de registro de organização do próprio Zitadel com Actions:** a concessão do projeto e o papel exigiriam um *webhook* com a mesma credencial, e o formulário não teria Turnstile nem aceite de termos versionado.

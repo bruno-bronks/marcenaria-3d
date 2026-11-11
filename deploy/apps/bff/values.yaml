@@ -33,6 +33,8 @@ saidaPara:
           matchLabels: { app.kubernetes.io/name: projeto-svc }
       - podSelector:
           matchLabels: { app.kubernetes.io/name: producao-svc }
+      - podSelector:
+          matchLabels: { app.kubernetes.io/name: cadastro-svc }   # autocadastro (ADR-0020); sem token de usuário
     ports:
       - { port: 8080, protocol: TCP }
   - to:

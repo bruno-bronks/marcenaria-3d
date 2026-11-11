@@ -174,7 +174,9 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
 
     escopo.all("/v1/*", async (req, reply) => {
       if (ESCRITA.has(req.method) && !mesmaOrigem(req)) return problema(reply, 403, "ORIGEM_RECUSADA", "Origem não permitida");
-      const s = await sessaoValida(req, reply);
+      // Cadastro (ADR-0020): público e SEM token de usuário — o serviço com credencial administrativa nunca recebe tokens.
+      const cadastro = /^\/v1\/cadastro(\/|\?|$)/.test(req.url);
+      const s = cadastro ? null : await sessaoValida(req, reply);
       const cab: Record<string, string> = {};
       for (const h of CABECALHOS_IDA) { const v = req.headers[h]; if (typeof v === "string") cab[h] = v; }
       cab["x-request-id"] = req.id;
@@ -182,8 +184,9 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
       if (s) cab.authorization = `Bearer ${s.at}`;   // Authorization e Cookie do navegador NUNCA seguem
       let r: Response;
       try {
-        // Roteamento por caminho: exportações → producao-svc; o resto da API → projeto-svc.
-        const destino = /^\/v1\/exportacoes(\/|\?|$)/.test(req.url) ? config.upstreamProducao : config.upstreamProjeto;
+        // Roteamento por caminho: cadastro → cadastro-svc; exportações → producao-svc; o resto da API → projeto-svc.
+        const destino = cadastro ? config.upstreamCadastro
+          : /^\/v1\/exportacoes(\/|\?|$)/.test(req.url) ? config.upstreamProducao : config.upstreamProjeto;
         r = await fetchUpstream(destino + req.url, {
           method: req.method,
           headers: cab,

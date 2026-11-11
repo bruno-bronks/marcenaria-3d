@@ -17,23 +17,25 @@ let upstream: Awaited<ReturnType<typeof subirUpstream>>;
 let producao: Awaited<ReturnType<typeof subirUpstream>>;
 let app: FastifyInstance;
 let config: ReturnType<typeof lerConfig>;
+let cadastro: Awaited<ReturnType<typeof subirUpstream>>;
 let relogio = Date.now();
 
 function env(extra: Record<string, string> = {}) {
   return {
     LOG_LEVEL: "silent", APP_URL: APP, ZITADEL_ISSUER: idp.issuer, ZITADEL_PROJECT_ID: PROJETO,
-    OIDC_CLIENT_ID: CLIENTE.id, OIDC_CLIENT_SECRET: CLIENTE.segredo, SESSION_KEY: CHAVE, UPSTREAM_PROJETO: upstream.url, UPSTREAM_PRODUCAO: producao.url, ...extra,
+    OIDC_CLIENT_ID: CLIENTE.id, OIDC_CLIENT_SECRET: CLIENTE.segredo, SESSION_KEY: CHAVE, UPSTREAM_PROJETO: upstream.url, UPSTREAM_PRODUCAO: producao.url, UPSTREAM_CADASTRO: cadastro.url, ...extra,
   };
 }
 
 beforeAll(async () => {
   idp = await subirIdp();
   upstream = await subirUpstream();
+  cadastro = await subirUpstream({ "x-servico": "cadastro" });
   producao = await subirUpstream({ "x-servico": "producao", "content-disposition": 'attachment; filename="a-r1.csv"', "content-security-policy": "sandbox", "x-projeto-rev": "1", "x-ordem-codigo": "OP-0001" });
   config = lerConfig(env());
   app = criarApp({ config, oidc: criarClienteOidc({ ...config.oidc, redirectUri: `${APP}/auth/callback` }), agora: () => relogio });
 });
-afterAll(async () => { await app.close(); await idp.fechar(); await upstream.fechar(); await producao.fechar(); });
+afterAll(async () => { await app.close(); await idp.fechar(); await upstream.fechar(); await producao.fechar(); await cadastro.fechar(); });
 beforeEach(() => { relogio = Date.now(); idp.estado.duracaoAt = 300; idp.estado.falharRefresh = false; });
 
 const setCookies = (r: LightMyRequestResponse) => ([] as string[]).concat(r.headers["set-cookie"] ?? []);
@@ -200,6 +202,25 @@ describe("proxy /v1", () => {
     expect(r.headers.etag).toBe('"7"');
     expect(eco.clienteIp).toBeTruthy();
     expect(eco.clienteIp).not.toBe("6.6.6.6");   // valor forjado pelo navegador não passa
+  });
+
+  it("/v1/cadastro vai para o cadastro-svc sem sessão, com o IP calculado pelo BFF e SEM token, mesmo logado", async () => {
+    const anonimo = await app.inject({ method: "POST", url: "/v1/cadastro", headers: { origin: APP, "content-type": "application/json", "x-cliente-ip": "6.6.6.6" }, payload: '{"empresa":"X"}' });
+    expect(anonimo.statusCode).toBe(200);
+    expect(anonimo.json()).toMatchObject({ servico: "cadastro", url: "/v1/cadastro", authorization: null, cookie: null, corpo: '{"empresa":"X"}' });
+    expect(anonimo.json().clienteIp).not.toBe("6.6.6.6");
+    const { sessao } = await entrar();
+    const logado = await app.inject({ method: "POST", url: "/v1/cadastro", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP, "content-type": "application/json" }, payload: "{}" });
+    expect(logado.json()).toMatchObject({ servico: "cadastro", authorization: null, cookie: null });
+  });
+
+  it("/v1/cadastro de outra origem: 403 antes de chegar ao serviço; prefixo parecido não desvia", async () => {
+    const r = await app.inject({ method: "POST", url: "/v1/cadastro", headers: { origin: "https://malicioso.com", "content-type": "application/json" }, payload: "{}" });
+    expect(r.statusCode).toBe(403);
+    expect(r.json().codigo).toBe("ORIGEM_RECUSADA");
+    const { sessao } = await entrar();
+    const outro = await app.inject({ method: "GET", url: "/v1/cadastros", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
+    expect(outro.json().servico).toBe("projeto");
   });
 
   it("/v1/exportacoes vai para o producao-svc, com token e cabeçalhos do arquivo de volta", async () => {
