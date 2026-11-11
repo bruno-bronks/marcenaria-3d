@@ -1,0 +1,33 @@
+# cadastro-svc (ADR-0020). Pré-requisitos ANTES de este arquivo chegar à main (o esquadro-raiz sincroniza sozinho):
+#   1. digest da imagem assinada em deploy/apps/cadastro-svc/values.yaml (vazio, o chart recusa renderizar);
+#   2. Secrets esquadro/cadastro-zitadel e esquadro/cadastro-turnstile criados no servidor;
+#   3. ZITADEL_ORG_DONA_ID preenchido; 4. quota do namespace ampliada (deploy/bootstrap/namespace-esquadro.yaml).
+# Sem os Secrets o pod fica em CreateContainerConfigError; sem a org dona, sobe mas responde 503 (não aceita cadastro).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cadastro-svc
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "15"
+spec:
+  project: esquadro
+  sources:
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
+      targetRevision: main
+      path: deploy/apps/_chart
+      helm:
+        valueFiles:
+          - $valores/deploy/apps/cadastro-svc/values.yaml
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
+      targetRevision: main
+      ref: valores
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: esquadro
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
