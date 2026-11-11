@@ -19,7 +19,7 @@ env:
   ZITADEL_URL: https://auth.bronks.ia.br
   # TODO(F3.4c): id da organização "Esquadro" (dona do projeto) no Zitadel — não é segredo.
   # Console do Zitadel → Organização Esquadro → Informações (ID). A compensação nunca remove esta organização.
-  ZITADEL_ORG_DONA_ID: "PREENCHER"
+  ZITADEL_ORG_DONA_ID: "398858314491953198"   # organização Esquadro (dona do projeto); não é segredo
   TURNSTILE_HOSTNAME: marcenaria.bronks.ia.br
   # Versão (data) dos Termos de Uso e da Política de Privacidade publicados; o formulário envia a mesma.
   VERSAO_TERMOS: "2026-11-11"
