@@ -103,6 +103,15 @@
 | F3.4d | Tela de equipe: convidar, alterar papéis, remover (R23) | a mesma credencial da F3.4c |
 
 ### Preparação do dono da VPS (em paralelo com F3.4a/b)
+
+**Andamento (2026-11-11):**
+- **E-mail:** ✅ funcionando, com o teste do Zitadel entregue na caixa de entrada.
+  - Brevo com o domínio `marcenaria.bronks.ia.br`; autenticação (código, DKIM, DMARC) publicada no Registro.br; branding pendente.
+  - Remetente `Esquadro <nao-responda@marcenaria.bronks.ia.br>` verificado; o endereço encaminha para o e-mail do dono pelo ImprovMX (MX no Registro.br).
+  - SMTP do Zitadel: `smtp-relay.brevo.com:587` com STARTTLS (a NetworkPolicy só libera 443 e 587).
+  - **A chave SMTP vence em 2027-11-11:** gerar outra antes.
+- **Turnstile:** pendente.
+- **Usuário de máquina `IAM_ORG_MANAGER`:** pendente (F3.4c).
 1. **Brevo:** criar a conta, autenticar o domínio `bronks.ia.br` (os registros SPF, DKIM e DMARC que o Brevo mostrar, no DNS) e gerar uma **chave SMTP**.
 2. **Zitadel → SMTP:** no console, em configurações da instância → SMTP:
    - host `smtp-relay.brevo.com`, porta 587, TLS ligado;
