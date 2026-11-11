@@ -5,6 +5,8 @@
   import { brl, medidas } from "../lib/formato";
   import CampoNumero from "./CampoNumero.svelte";
   import Contador from "./Contador.svelte";
+  import AvisosEstruturais from "./AvisosEstruturais.svelte";
+  import { camposDeUso, opcoesUso, temUso } from "../lib/estrutura";
 
   let { editor }: { editor: Editor } = $props();
 
@@ -67,8 +69,16 @@
         </select></div>
       <div class="field"><label for="pes">Pés reguláveis</label>
         <input id="pes" type="checkbox" checked={m.feet} onchange={(e) => alterar({ feet: e.currentTarget.checked })} /></div>
+      {#if temUso(m.type)}
+        <div class="field"><label for="uso">Uso das prateleiras</label>
+          <select id="uso" value={m.uso ?? ""} onchange={(e) => alterar(camposDeUso(e.currentTarget.value))}>
+            {#each opcoesUso(m.type) as o (o.valor)}<option value={o.valor}>{o.rotulo}</option>{/each}
+          </select></div>
+      {/if}
     </div>
   {/if}
+
+  <AvisosEstruturais {editor} moduloId={m.id} />
 
   <div class="sec">
     <h3>Materiais</h3>
@@ -150,7 +160,7 @@
 <style>
   .parts { list-style: none; margin: 0; padding: 0; max-height: 32vh; overflow: auto; }
   .item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 4px; cursor: pointer; text-align: left; color: inherit; font-size: 13px; }
-  .item .d { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .item .d { margin-left: auto; color: var(--muted); opacity: 1; font-variant-numeric: tabular-nums; }   /* sobrepõe .parts li .d { opacity: .8 }, que reprovava o contraste (axe) */
   .item[aria-current="true"] { background: var(--surface2); font-weight: 600; }
   .chip[aria-pressed="true"] { background: var(--pencil); color: var(--pencil-ink); border-color: var(--pencil); }
   .edge-ed { margin-top: 10px; display: grid; gap: 6px; }

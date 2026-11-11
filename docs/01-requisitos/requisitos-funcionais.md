@@ -30,6 +30,7 @@ Prioridade: **M** = Must, **S** = Should, **C** = Could. Origem: **P** = já exi
 | RF-011 | O sistema calcula ferragens por módulo: dobradiças pela quantidade de canecos, puxadores por frente, corrediças por gaveta, pés, suportes de prateleira (4 por prateleira) e minifix. | M | P |
 | RF-012 | O sistema gera operações automáticas: canecos de dobradiça (2 a 5 por porta conforme altura), furação de minifix e linhas do sistema 32. | M | P/R |
 | RF-013 | Mesma entrada produz exatamente a mesma lista de peças, códigos e operações (determinismo). | M | N |
+| RF-014 | O sistema estima a flecha (envergamento) de cada prateleira sob a carga do uso do módulo (livros, louça, roupas, decoração) e avisa, com os números calculados e uma sugestão, quando ela passa do limite. Origem: [análise do Machine Skill](../15-referencias-externas/machine-skill.md), CAND-MS-01. | S | N |
 
 ## Plano de corte — SPEC-002
 

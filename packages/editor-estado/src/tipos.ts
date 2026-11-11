@@ -4,7 +4,10 @@ import type { Ambiente, Cliente, ConfigProjeto, Modulo, OverridePeca, ProjetoNor
 export type ProjetoEditor = ProjetoNormalizado;
 
 /** Campos de módulo editáveis (id e tipo são imutáveis). */
-export type CamposModulo = Partial<Omit<Modulo, "id" | "type" | "ov">>;
+/** Campos opcionais do módulo que um `modulo.alterar` pode REMOVER enviando `null` (o JSON não carrega `undefined`). */
+export const CAMPOS_REMOVIVEIS = ["uso"] as const;
+type Removivel = (typeof CAMPOS_REMOVIVEIS)[number];
+export type CamposModulo = Partial<Omit<Modulo, "id" | "type" | "ov" | Removivel>> & { [K in Removivel]?: Modulo[K] | null };
 
 /**
  * Comandos do editor (padrão Command, SPEC-001 R18). Serializáveis: viram o op-log que

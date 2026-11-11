@@ -1,5 +1,6 @@
 import type { Modulo, Violacao } from "../tipos";
 import { ehTipoModulo } from "./tipos-modulo";
+import { ehUso } from "../estrutura/flecha";
 import { geometria } from "../pecas/geometria";
 
 const ESPESSURAS = [15, 18, 25];
@@ -24,6 +25,7 @@ export function validarModulo(m: Modulo): Violacao[] {
   if (!ROTACOES.includes(m.rot)) out.push(erro("rot", "A rotação precisa ser 0, 90, 180 ou 270 graus."));
   if (!inteiroEntre(m.w, 150, 3000)) out.push(erro("w", "A largura do módulo precisa estar entre 150 e 3000 mm."));
   for (const c of ["x", "y", "z"] as const) if (!(Number.isFinite(m[c]) && m[c] >= 0)) out.push(erro(c, "A posição não pode ser negativa."));
+  if (m.uso !== undefined && !ehUso(m.uso)) out.push(erro("uso", "O uso precisa ser livros, louça, roupas ou decoração."));
   if (out.length) return out;
 
   if (m.panel) {

@@ -297,6 +297,33 @@ PAPEL ::= dono | projetista | producao | leitura
 
 A pré-condição de `AlterarPapeis` (e de `Remover`, que tira `alvo?` de `ativos` e de `dom papeis`) inclui, por cálculo, **preservar Z23**. Quando `alvo?` é o único dono ativo da empresa e `dono ∉ novos?`, a operação é recusada com `EQUIPE_ULTIMO_DONO`. `Convidar` cria `u ∉ dom empresa` com `empresa' u = empresa ator?`, o que preserva Z24 e Z25.
 
+### Flecha de prateleira (SPEC-001 R20–R25)
+
+```
+USO ::= livros | louca | roupas | decoracao
+NIVEL ::= nenhum | atencao | critico
+
+┌─ FlechaPrateleira ───────────────────────────────────
+│ L, W, t : ℕ₁                 -- vão, profundidade, espessura (mm)
+│ E : ℝ⁺                       -- MPa
+│ q : ℝ⁺                       -- N/mm (carga linear do uso)
+│ δ : ℝ⁺
+│ nivel : NIVEL
+├──────────────────────────────────────────────────────
+│ δ = 5 q L⁴ / (384 E (W t³ / 12))
+│ nivel = critico ⇔ δ > L / 150                         -- (Z26)
+│ nivel = atencao ⇔ L / 300 < δ ≤ L / 150
+│ nivel = nenhum  ⇔ δ ≤ L / 300
+└──────────────────────────────────────────────────────
+```
+
+Propriedades derivadas (testadas com fast-check):
+- **Z27 (monotonia):** δ cresce estritamente com `L` e `q` e decresce estritamente com `t`, `W` e `E`. O nível nunca melhora quando o vão aumenta ou a carga sobe.
+- **Z28 (sugestão correta):**
+  - a espessura sugerida, aplicada, leva o nível a `nenhum`;
+  - o vão máximo sugerido também;
+  - a espessura sugerida é a menor das disponíveis com essa propriedade.
+
 ## 7. Pré-condições calculadas (resumo)
 
 | Operação | Pré-condição | Erro quando falha |

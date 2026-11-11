@@ -85,6 +85,39 @@ Constantes: fundo `bt = 6`, folga de frente `gap = 3`.
 - **R18 — Offline.** O editor guarda alterações em IndexedDB como operações (*op-log*) e reenvia ao reconectar; conflito de campo é resolvido por "último a escrever vence" por campo de módulo, com aviso ao usuário.
 - **R19 — Importação do protótipo.** Lê `localStorage` `esquadro:v1:*`, aplica `fixProject` (normalização) e cria o projeto no servidor, preservando `id` dos módulos.
 
+### Validação estrutural (RF-014)
+- **R20 — Uso do módulo.** Campo opcional `uso ∈ {livros, louca, roupas, decoracao}`. Sem `uso`, vale o padrão do tipo:
+  - `estante` e `nicho`: livros;
+  - `aereo`, `balcao` e `gaveteiro`: louça;
+  - `torre`: roupas;
+  - `painel` e `tampo`: sem prateleira.
+
+  Carga linear por uso: livros 50 kg/m, louça 40 kg/m, roupas 20 kg/m, decoração 10 kg/m (faixa de projeto de 30 a 60 kg/m para prateleira carregada; bibliotecas usam cerca de 52 kg/m — [Sagulator](https://woodbin.com/calcs/sagulator/)).
+- **R21 — Rigidez da chapa.** Módulo de elasticidade `E` (MPa) da chapa da prateleira. Ordem de prioridade:
+  1. o campo do item de catálogo, quando houver;
+  2. senão, o substrato inferido do nome:
+     - MDF: 2.200 MPa, o menor mínimo normativo (EN 310) das fichas de MDF de 12 a 19 mm consultadas;
+     - MDP: 1.600 MPa, mínimo da EN 312 tipo P2 de 13 a 20 mm, a conferir na ficha do fabricante;
+     - substrato desconhecido: MDP (conservador).
+- **R22 — Flecha.** Prateleira solta sobre quatro suportes nas laterais é tratada como **viga biapoiada com carga distribuída**:
+  - `δ = 5 · q · L⁴ / (384 · E · I)`, com `I = W · t³ / 12`;
+  - `L` = vão da prateleira (`L` da peça), `W` = profundidade, `t` = espessura;
+  - `q` = carga linear em N/mm (kg/m × 9,81 / 1000).
+
+  A **flecha de longo prazo** é `δ · (1 + k_def)`, com `k_def = 2,25` (fluência de MDF e aglomerado em ambiente interno seco, ordem de grandeza do Eurocódigo 5). Ela só é mostrada; não decide o aviso.
+- **R23 — Limites.** Sobre a flecha imediata `δ`:
+  - **atenção** quando `δ > L/300`;
+  - **crítico** quando `δ > L/150`;
+  - até `L/300`, nenhum aviso.
+
+  Os limites são parâmetros de produto, documentados aqui.
+- **R24 — Aviso.** Código `ESTR_FLECHA_PRATELEIRA`. Cada aviso traz:
+  - módulo, peça, nível, vão, profundidade, espessura, material, `E` e a origem de `E` (catálogo ou padrão do substrato);
+  - carga, flecha imediata, flecha de longo prazo e limite;
+  - **sugestão**: a menor espessura de chapa que atende (entre as espessuras com preço no catálogo) **ou** o maior vão que atende na espessura atual (para dividir o vão), sempre arredondados a favor da segurança.
+- **R25 — Determinismo.** A validação é pura (mesma entrada, mesmo resultado), não altera peças nem preço e roda no `consolidar` junto com o plano de corte.
+
+
 ## 5. Operações
 
 | Operação | Entrada | Saída | Onde |
@@ -115,6 +148,10 @@ Constantes: fundo `bt = 6`, folga de frente `gap = 3`.
 | T-SPEC-001-05 | `gaveteiro` padrão | 29 peças (5 da caixa + 4 gavetas × 6); sem portas, travessa ou prateleiras; 4 corrediças; 4 pés |
 | T-SPEC-001-06 | Projeto demo (`demoProject`) | Snapshot dourado da lista consolidada (gerado do protótipo na Fase 0) |
 | T-SPEC-001-07 | Qualquer módulo válido (fast-check) | Toda peça com `L > 0`, `W > 0`, `t ∈ {6, m.t}`; toda caixa `[x0, y0, z0, sx, sy, sz]` contida em `[0, w] × [0, h] × [0, d]` (frentes podem avançar até `d + t`) |
+| T-SPEC-001-20 | `estante` 800 × 2000 × 560, `t = 15`, `div = 0`, MDF (E 2.200), livros | Prateleira com vão 770, profundidade 534: δ ≈ 6,79 mm > L/150 = 5,13 → **crítico**; longo prazo ≈ 22,1 mm |
+| T-SPEC-001-21 | `torre` 900 × 2300 × 600, MDF 18 mm, roupas | Vão 864, profundidade 574: δ ≈ 2,32 mm ≤ L/300 = 2,88 → sem aviso |
+| T-SPEC-001-22 | O mesmo da T-20, com `uso = decoracao` | δ ≈ 1,36 mm → sem aviso |
+| T-SPEC-001-23 | Chapa sem substrato reconhecível no nome | Usa E do MDP (1.600) e informa a origem "padrão (substrato desconhecido)" |
 
 ## 8. Qualidade
 RNF-002 (≤ 300 ms para 150 peças no navegador), RNF-013 (determinismo: teste dourado executado em Node e no navegador via Playwright, comparando hash SHA-256 do JSON canônico).
@@ -127,5 +164,6 @@ Spans `core.gerar_pecas` (atributos `modulo.tipo`, `pecas.qtd`), `projeto.salvar
 2. `fundo` usa `L = h`, `W = w` sem descontar encaixe em canal; confirmar com marceneiros se o fundo é sobreposto (atual) ou encaixado (−10 mm + rasgo).
 
 ## Histórico
+- v1.2 (2026-11-11) — R20–R25: validação estrutural da flecha de prateleira (RF-014), com critério e cargas decididos pelo produto.
 - v1.1 (2026-11-08) — Fase F0: limites de entrada completados a partir dos contraexemplos do fast-check; caracterização bit a bit de `buildParts`, `hingeHoles` e `hardwareFor` em 21 projetos.
 - v1.0 (2026-11-08) — Especificação inicial a partir do protótipo.

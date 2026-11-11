@@ -3,6 +3,7 @@
   import type { Editor } from "../lib/editor.svelte";
   import { ICONES_MODULO } from "../lib/icones";
   import { medidas } from "../lib/formato";
+  import AvisosEstruturais from "./AvisosEstruturais.svelte";
 
   let { editor }: { editor: Editor } = $props();
   const tipos = Object.keys(TIPOS_MODULO) as TipoModulo[];
@@ -37,6 +38,8 @@
     {/each}
   </ul>
 </div>
+
+<AvisosEstruturais {editor} />
 
 <style>
   .item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 6px 4px; cursor: pointer; text-align: left; color: inherit; }

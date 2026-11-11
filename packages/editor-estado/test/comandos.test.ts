@@ -25,6 +25,65 @@ function aplicarEDesfazer(p: ProjetoEditor, c: Comando) {
   return r.projeto;
 }
 
+describe("modulo.alterar: remover campo opcional com null (sobrevive ao JSON da fila de envio)", () => {
+  /** Como a fila de envio: comando e inverso passam por JSON antes de serem aplicados no servidor. */
+  const viaJson = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+
+  it("definir uso e desfazer: o inverso é { uso: null } e remove o campo, mesmo depois de serializado", () => {
+    const base = projetoBase();
+    const r = aplicar(base, viaJson({ t: "modulo.alterar", id: "id1", campos: { uso: "livros" } } as Comando));
+    if (!r.ok) throw new Error("rejeitado");
+    expect(r.projeto.modules[0]!.uso).toBe("livros");
+    expect(r.inverso).toEqual({ t: "modulo.alterar", id: "id1", campos: { uso: null } });
+    const volta = aplicar(r.projeto, viaJson(r.inverso));
+    if (!volta.ok) throw new Error("inverso rejeitado");
+    expect("uso" in volta.projeto.modules[0]!).toBe(false);
+    expect(volta.projeto).toEqual(base);
+  });
+
+  it("voltar ao padrão (null) remove o campo; o inverso devolve o uso anterior", () => {
+    const comUso = aplicar(projetoBase(), { t: "modulo.alterar", id: "id1", campos: { uso: "roupas" } });
+    if (!comUso.ok) throw new Error("rejeitado");
+    const r = aplicar(comUso.projeto, viaJson({ t: "modulo.alterar", id: "id1", campos: { uso: null } } as Comando));
+    if (!r.ok) throw new Error("rejeitado");
+    expect("uso" in r.projeto.modules[0]!).toBe(false);
+    expect(r.inverso).toEqual({ t: "modulo.alterar", id: "id1", campos: { uso: "roupas" } });
+  });
+
+  it("chave presente com valor undefined (estado em memória) conta como ausente: o inverso é null", () => {
+    const base = projetoBase();
+    const comChaveVazia: ProjetoEditor = { ...base, modules: base.modules.map((m, i) => (i === 0 ? { ...m, uso: undefined } : m)) };
+    expect("uso" in comChaveVazia.modules[0]!).toBe(true);
+    const r = aplicar(comChaveVazia, { t: "modulo.alterar", id: "id1", campos: { uso: "louca" } });
+    if (!r.ok) throw new Error("rejeitado");
+    expect(r.inverso).toEqual({ t: "modulo.alterar", id: "id1", campos: { uso: null } });
+    expect(JSON.parse(JSON.stringify(r.inverso))).toEqual({ t: "modulo.alterar", id: "id1", campos: { uso: null } });
+  });
+
+  it("null em campo obrigatório é recusado e não altera nada", () => {
+    const base = projetoBase();
+    const r = aplicar(base, { t: "modulo.alterar", id: "id1", campos: { w: null } } as unknown as Comando);
+    expect(r).toMatchObject({ ok: false, violacoes: [{ campo: "w", codigo: "MODULO_PARAMETRO_INVALIDO" }] });
+    expect(r.ok ? null : r.violacoes[0]!.mensagem).toBe("Este campo do módulo não pode ser removido.");
+  });
+
+  it("undefined (só em memória) num campo obrigatório é ignorado; num removível, remove", () => {
+    const r1 = aplicar(projetoBase(), { t: "modulo.alterar", id: "id1", campos: { w: undefined, nome: "X" } });
+    if (!r1.ok) throw new Error("rejeitado");
+    expect([r1.projeto.modules[0]!.w, r1.projeto.modules[0]!.nome]).toEqual([projetoBase().modules[0]!.w, "X"]);
+    const comUso = aplicar(projetoBase(), { t: "modulo.alterar", id: "id1", campos: { uso: "louca" } });
+    if (!comUso.ok) throw new Error("rejeitado");
+    const r2 = aplicar(comUso.projeto, { t: "modulo.alterar", id: "id1", campos: { uso: undefined } });
+    if (!r2.ok) throw new Error("rejeitado");
+    expect("uso" in r2.projeto.modules[0]!).toBe(false);
+  });
+
+  it("uso inválido é recusado pela validação do módulo", () => {
+    const r = aplicar(projetoBase(), { t: "modulo.alterar", id: "id1", campos: { uso: "pedras" } } as unknown as Comando);
+    expect(r).toMatchObject({ ok: false, violacoes: [{ campo: "uso" }] });
+  });
+});
+
 describe("comandos e inversos", () => {
   it("projeto.renomear", () => {
     expect(aplicarEDesfazer(projetoBase(), { t: "projeto.renomear", nome: "Cozinha Silva" }).name).toBe("Cozinha Silva");

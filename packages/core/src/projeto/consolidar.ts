@@ -1,3 +1,4 @@
+import { validarEstrutura, type AvisoEstrutural } from "../estrutura/flecha";
 import type { ConfigProjeto, ItemCatalogo, PecaConsolidada, Projeto, Ref } from "../tipos";
 import { CATALOGO_BASE } from "../catalogo/base";
 import { buscarItem, precoChapa } from "../catalogo/precos";
@@ -33,6 +34,8 @@ export interface ResultadoProjeto {
   /** Valores em centavos inteiros para persistência e contratos (SPEC-003 R11–R12). */
   centavos: { custo: number; total: number; vista: number; perMod: { moduloId: string; valor: number }[] };
   temSobra: boolean;
+  /** Avisos de flecha de prateleira (SPEC-001 R24); não alteram peças nem preço. */
+  estrutura: AvisoEstrutural[];
 }
 
 export interface OpcoesConsolidar { catalogo?: readonly ItemCatalogo[]; estrategia?: EstrategiaCorte }
@@ -115,5 +118,6 @@ export function consolidar(P: Projeto, opts: OpcoesConsolidar = {}): ResultadoPr
       perMod: P.modules.map((m, i) => ({ moduloId: m.id, valor: rateio[i]! })),
     },
     temSobra: cut.some((c) => c.resultado.over.length > 0),
+    estrutura: validarEstrutura(P, catalogo, parts),
   };
 }

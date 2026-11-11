@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.8.0
+  version: 1.9.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -1579,6 +1579,10 @@ components:
         drawerPos:
           type: string
           enum: [topo, base]
+        uso:
+          type: string
+          enum: [livros, louca, roupas, decoracao]
+          description: 'Uso das prateleiras (carga da validação estrutural, SPEC-001 R20). Sem o campo, vale o padrão do tipo. Em `modulo.alterar`, `uso: null` remove o campo (volta ao padrão).'
         shelves:
           type: integer
           minimum: 0

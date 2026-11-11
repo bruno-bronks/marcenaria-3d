@@ -20,6 +20,11 @@ export type { PecaCorte, Colocacao, Chapa, Retangulo, ResultadoCorte, Estrategia
 export { maxRectsBSSF, maxRectsBSSFLegado } from "./corte/maxrects-bssf";
 export { validarPlano } from "./corte/validador";
 export { precoVenda, metrosDeFita, paraCentavos, ratearCentavos, IMPOSTO_MAXIMO, type ConfigPreco, type PrecoVenda } from "./orcamento/preco";
+export {
+  CARGA_USO, E_SUBSTRATO, K_DEF, RAZAO_ATENCAO, RAZAO_CRITICO, USOS, USO_PADRAO, ehUso, espessuraQueAtende, flechaPrateleira, nivelFlecha,
+  rigidezDaChapa, usoDoModulo, validarEstrutura, vaoMaximo,
+  type AvisoEstrutural, type EntradaFlecha, type NivelFlecha, type OrigemE, type UsoModulo,
+} from "./estrutura/flecha";
 export { consolidar, type ResultadoProjeto, type LinhaChapa, type LinhaFerragem, type GrupoCorte, type OpcoesConsolidar } from "./projeto/consolidar";
 export { sha256Hex, jsonCanonico, hashCanonico } from "./util/hash";
 export {

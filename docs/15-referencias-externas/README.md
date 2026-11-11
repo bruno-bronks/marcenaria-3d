@@ -37,7 +37,7 @@ flowchart LR
 ```
 
 ## Recomendação de ordem (para decisão do produto)
-1. **CAND-MS-01, validação estrutural.**
+1. **CAND-MS-01, validação estrutural** — em andamento: flecha de prateleira implementada (RF-014, SPEC-001 v1.2 R20–R25); corrediça, dobradiça e tombamento ficam para os próximos passos.
    - Só depende do `core` e do catálogo; nenhuma dependência externa nem dado pessoal.
    - Evita retrabalho e reclamação ("a prateleira envergou"), um diferencial técnico raro em configuradores.
 2. **CAND-3D-03, origem e confiança da medida, com conferência antes da ordem de produção.**

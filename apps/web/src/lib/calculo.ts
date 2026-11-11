@@ -1,7 +1,7 @@
 // Cálculo de engenharia/orçamento fora da thread da UI (RNF-002/003). O resumo é serializável
 // (sem referências circulares) para atravessar o postMessage do Web Worker.
 import { wrap } from "comlink";
-import { consolidar, type ConfigProjeto, type ItemCatalogo, type PecaConsolidada, type Projeto } from "@esquadro/core";
+import { consolidar, type AvisoEstrutural, type ConfigProjeto, type ItemCatalogo, type PecaConsolidada, type Projeto } from "@esquadro/core";
 
 export interface ColocacaoResumo { code: string; x: number; y: number; w: number; h: number; rot: boolean }
 export interface GrupoResumo {
@@ -23,6 +23,8 @@ export interface Resumo {
   comMargem: number; total: number; vista: number;
   perMod: { moduloId: string; value: number }[];
   areaPecas: number; frontArea: number; temSobra: boolean;
+  /** Avisos de envergamento de prateleira (RF-014); só informam, não alteram peças nem preço. */
+  estrutura: AvisoEstrutural[];
 }
 
 /** `catalogo`: catálogo efetivo (empresa + base). Sem ele, só o base — o que fazia itens próprios ficarem sem preço (F2.4). */
@@ -45,7 +47,7 @@ export function calcularResumo(p: Projeto, catalogo?: readonly ItemCatalogo[]): 
     ferragens: R.hwLines.map((h) => ({ ref: h.ref, nome: h.item?.nome ?? h.ref, fab: h.item?.fab ?? "—", q: h.q, unit: h.unit, cost: h.cost })),
     matCost: R.matCost, fitaCost: R.fitaCost, hwCost: R.hwCost, mo: R.mo, custo: R.custo,
     comMargem: R.comMargem, total: R.total, vista: R.vista,
-    perMod: R.perMod, areaPecas: R.areaPecas, frontArea: R.frontArea, temSobra: R.temSobra,
+    perMod: R.perMod, areaPecas: R.areaPecas, frontArea: R.frontArea, temSobra: R.temSobra, estrutura: R.estrutura,
   };
 }
 

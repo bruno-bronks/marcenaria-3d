@@ -1,5 +1,5 @@
 import { validarModulo, type Modulo, type OverridePeca, type Violacao } from "@esquadro/core";
-import type { CamposModulo, Comando, ProjetoEditor, ResultadoAplicacao } from "./tipos";
+import { CAMPOS_REMOVIVEIS, type CamposModulo, type Comando, type ProjetoEditor, type ResultadoAplicacao } from "./tipos";
 
 export interface OpcoesAplicar {
   /** false em desfazer/refazer/reproduzir: o estado-alvo já foi válido antes. */
@@ -27,6 +27,28 @@ function anteriores<T extends object>(alvo: T, campos: Partial<T>): Partial<T> {
   const out: Partial<T> = {};
   for (const k of Object.keys(campos) as (keyof T)[]) out[k] = alvo[k];
   return out;
+}
+
+/** Inverso de `modulo.alterar`: campo removível que não existia volta como `null` (remoção), que sobrevive ao JSON. */
+function anterioresDoModulo(antes: Modulo, campos: CamposModulo): CamposModulo {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(campos)) {
+    const tinha = Object.prototype.hasOwnProperty.call(antes, k) && (antes as unknown as Record<string, unknown>)[k] !== undefined;
+    out[k] = tinha ? (antes as unknown as Record<string, unknown>)[k] : (CAMPOS_REMOVIVEIS as readonly string[]).includes(k) ? null : undefined;
+  }
+  return out as CamposModulo;
+}
+
+/** Aplica os campos; `null` remove (só nos removíveis). Devolve null se pedirem para remover um campo obrigatório. */
+function comCampos(antes: Modulo, campos: CamposModulo): Modulo | null {
+  const depois: Record<string, unknown> = { ...antes };
+  for (const [k, v] of Object.entries(campos)) {
+    if (v === null || v === undefined) {
+      if (!(CAMPOS_REMOVIVEIS as readonly string[]).includes(k)) { if (v === null) return null; continue; }
+      delete depois[k];
+    } else depois[k] = v;
+  }
+  return depois as unknown as Modulo;
 }
 
 /**
@@ -81,10 +103,11 @@ export function aplicar(p: ProjetoEditor, c: Comando, opts: OpcoesAplicar = {}):
       const i = p.modules.findIndex((m) => m.id === c.id);
       if (i < 0) return naoEncontrado(c.id);
       const antes = p.modules[i]!;
-      const depois: Modulo = { ...antes, ...c.campos };
+      const depois = comCampos(antes, c.campos);
+      if (!depois) return { ok: false, violacoes: [{ campo: Object.keys(c.campos).find((k) => (c.campos as Record<string, unknown>)[k] === null), codigo: "MODULO_PARAMETRO_INVALIDO", mensagem: "Este campo do módulo não pode ser removido." }] };
       if (validar) { const v = violacoesIntroduzidas(antes, depois, c.campos); if (v.length) return { ok: false, violacoes: v }; }
       const modules = p.modules.map((m, j) => (j === i ? depois : m));
-      return { ok: true, projeto: { ...p, modules }, inverso: { t: "modulo.alterar", id: c.id, campos: anteriores(antes, c.campos) } };
+      return { ok: true, projeto: { ...p, modules }, inverso: { t: "modulo.alterar", id: c.id, campos: anterioresDoModulo(antes, c.campos) } };
     }
     case "peca.override": {
       const i = p.modules.findIndex((m) => m.id === c.moduloId);

@@ -32,6 +32,8 @@ export interface Modulo {
   mat: Ref; matF: Ref; matB: Ref;
   hinge: Ref; slide: Ref; handle: Ref;
   ov: Record<string, OverridePeca>;
+  /** Uso das prateleiras (carga da validação estrutural, SPEC-001 R20); sem o campo, vale o padrão do tipo. */
+  uso?: "livros" | "louca" | "roupas" | "decoracao";
 }
 
 export interface Peca {
@@ -48,6 +50,8 @@ export type TipoItem = "chapa" | "fundo" | "dobradica" | "corredica" | "puxador"
 export interface ItemCatalogo {
   ref: Ref; fab: string; nome: string; tipo: TipoItem | string; cor: string; tex?: "liso" | "madeira" | string;
   precos?: Record<string | number, number>; preco?: number; fita?: number; source?: string;
+  /** Módulo de elasticidade da chapa, MPa (ficha do fabricante); sem ele, vale o padrão do substrato (SPEC-001 R21). */
+  moduloElasticidade?: number;
 }
 
 export interface ConfigProjeto {
