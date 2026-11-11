@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.1) |
+| Status | Aprovado (v1.2) |
 | Requisitos | RF-033, RF-070…RF-074, RNF-020, RNF-022, RNF-023 |
 | Contexto | Identidade (genérico, comprado) + Comercial (planos, aprovação) |
 | Serviço | Zitadel (IdP, ADR-0015), `bff` (sessão), `cadastro-svc` (autocadastro e equipe, ADR-0020), `projeto-svc` (módulos `comercial` e `empresa`) |
@@ -55,6 +55,8 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
   - cor principal em `#RRGGBB`, com contraste mínimo de 4,5:1 contra texto branco;
   - logo PNG, JPEG ou WebP de até 256 KB e 1024 px, com o tipo conferido pelos *magic bytes*. **SVG é recusado** (pode carregar script).
 
+  O editor **prepara a imagem antes do envio**: qualquer imagem comum (inclusive SVG, desenhado num canvas) é reduzida e convertida para PNG, WebP ou JPEG dentro dos limites. O servidor continua validando tudo e recusando SVG.
+
   Todos os papéis leem; só o `dono` altera.
 - **R25.** A configuração comercial padrão da empresa (margem, impostos, mão de obra, frete, instalação, prazo, validade, garantia, parcelas, desconto à vista, perda de fita) vale para **projetos novos**. Projetos existentes não mudam sozinhos: o editor oferece "Usar o padrão da empresa". Só o `dono` altera.
 - **R26.** A proposta (HTML para impressão, ADR-0017) e a página pública do cliente mostram a logo, a cor e os dados da empresa.
@@ -95,4 +97,5 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
 
 ## Histórico
 - v1.0 (2026-11-08) — Especificação inicial.
+- v1.2 (2026-11-10) — R24: logo preparada no navegador (redução e conversão, inclusive de SVG) antes do envio.
 - v1.1 (2026-11-10) — R1 passa a Zitadel (ADR-0015); R7 cobre todas as rotas registradas; R18–R26 (autocadastro, equipe, perfil e padrão comercial — F3.4, ADR-0020).

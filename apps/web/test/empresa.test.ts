@@ -339,7 +339,12 @@ describe("Painel Empresa", () => {
     const sessao = criarEmpresaSessao(criarEmpresa(f as unknown as typeof fetch));
     if (inicial) sessao.definir(inicial);
     const avisar = vi.fn();
-    render(PainelEmpresa, { conta: await conta(papeis), empresa: sessao, avisar });
+    // Navegador simulado para a logo: abre com 10 × 10 px (SVG sem tamanho) e codifica PNG pequeno.
+    const navegadorLogo = {
+      abrir: async (a: Blob) => ({ largura: a.type === "image/svg+xml" ? 0 : 10, altura: a.type === "image/svg+xml" ? 0 : 10, fechar: () => {} }),
+      codificar: async (_i: unknown, l: number, al: number, tipo: string) => new Blob([new Uint8Array(Math.max(1, Math.round(l * al / 100)))], { type: tipo }),
+    };
+    render(PainelEmpresa, { conta: await conta(papeis), empresa: sessao, avisar, navegadorLogo });
     return { f, sessao, avisar };
   };
   const campo = (rotulo: string | RegExp) => screen.getByLabelText(rotulo) as HTMLInputElement;
@@ -424,16 +429,20 @@ describe("Painel Empresa", () => {
     expect(puts(f)).toHaveLength(0);
   });
 
-  it("logo: envia o arquivo escolhido, recusa SVG no cliente e remove com confirmação", async () => {
+  it("logo: envia o arquivo escolhido, converte SVG em PNG, recusa o que não é imagem e remove com confirmação", async () => {
     const comLogo = empresaBase({ logo: { tipo: "image/png", bytes: 100, largura: 10, altura: 10, hash: "b".repeat(64) } });
     const { f, sessao, avisar } = await montar(["dono"], (_u, i) => (i?.method === "PUT" ? resp(200, comLogo) : i?.method === "DELETE" ? new Response(null, { status: 204 }) : resp(200, empresaBase())));
     const entrada = screen.getByTestId("empresa-logo-arquivo");
-    await fireEvent.change(entrada, { target: { files: [png(10, "marca.svg", "image/svg+xml")] } });
-    expect(screen.getByRole("alert").textContent).toMatch(/SVG não é aceito/);
+    await fireEvent.change(entrada, { target: { files: [new File(["%PDF"], "contrato.pdf", { type: "application/pdf" })] } });
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/arquivo de imagem/));
     expect(puts(f)).toHaveLength(0);
+    await fireEvent.change(entrada, { target: { files: [png(10, "marca.svg", "image/svg+xml")] } });
+    await waitFor(() => expect(avisar).toHaveBeenCalledWith(expect.stringMatching(/^Logo ajustada para 1024 × 1024 px/)));
+    expect((puts(f)[0]![1] as RequestInit & { headers: Record<string, string> }).headers["content-type"]).toBe("image/png");
+    avisar.mockClear();
     await fireEvent.change(entrada, { target: { files: [png(500)] } });
     await waitFor(() => expect(avisar).toHaveBeenCalledWith("Logo atualizada."));
-    expect(puts(f)[0]![0]).toBe("/v1/empresa/logo");
+    expect(puts(f)[1]![0]).toBe("/v1/empresa/logo");
     expect(sessao.atual?.logo?.hash).toBe("b".repeat(64));
     expect(screen.queryByRole("alert")).toBeNull();
 

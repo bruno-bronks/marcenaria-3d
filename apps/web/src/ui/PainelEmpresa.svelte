@@ -5,13 +5,16 @@
   import type { Conta } from "../lib/conta.svelte";
   import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
   import {
-    COR_HEX, GRUPOS_CONFIG, LIMITE_LOGO_BYTES, LIMITES_PERFIL, MODOS_COBRANCA, TIPOS_LOGO, corTemContraste, formatarDocumento,
+    COR_HEX, GRUPOS_CONFIG, LIMITE_LOGO_BYTES, LIMITES_PERFIL, MODOS_COBRANCA, corTemContraste, formatarDocumento,
     podeEditarEmpresa, rascunhoDoPerfil, rotuloContraste, urlLogo, validarConfig, validarLogo, validarPerfil,
     type Empresa,
   } from "../lib/empresa";
+  import { navegadorReal, prepararLogo, type Navegador } from "../lib/preparar-logo";
 
-  let { conta, empresa, avisar = () => {}, aoFechar }: {
+  let { conta, empresa, avisar = () => {}, aoFechar, navegadorLogo = navegadorReal as Navegador }: {
     conta: Conta; empresa: EmpresaSessao; avisar?: (m: string) => void; aoFechar?: () => void;
+    /** Testes: substitui o navegador (abrir/desenhar/codificar a imagem). */
+    navegadorLogo?: Navegador;
   } = $props();
 
   type Salvando = "perfil" | "config" | "logo" | null;
@@ -116,14 +119,17 @@
     const arquivo = el.files?.[0];
     el.value = "";
     if (!arquivo || !edita || salvando) return;
-    const problema = validarLogo(arquivo);
-    if (problema) { erroLogo = problema; return; }
     erroLogo = null; salvando = "logo";
     try {
-      const r = await empresa.api.enviarLogo(arquivo);
+      // Qualquer imagem comum (inclusive SVG) é ajustada aqui para PNG/WebP/JPEG de até 1024 px e 256 KB.
+      const p = await prepararLogo(arquivo, navegadorLogo);
+      if (!p.ok) { erroLogo = p.mensagem; return; }
+      const problema = validarLogo({ type: p.tipo, size: p.arquivo.size });
+      if (problema) { erroLogo = problema; return; }
+      const r = await empresa.api.enviarLogo(p.arquivo);
       if (!r.ok) { erroLogo = r.mensagem; return; }
       empresa.definir(r.empresa);
-      avisar("Logo atualizada.");
+      avisar(p.reduzida ? `Logo ajustada para ${p.largura} × ${p.altura} px (${kb(p.arquivo.size)}) e salva.` : "Logo atualizada.");
     } finally { salvando = null; }
   }
 
@@ -231,13 +237,13 @@
           {#if edita}
             <div class="acoes">
               <button class="btn sm" id="emp-logo" type="button" disabled={salvando === "logo"} aria-describedby="emp-logo-dica" onclick={() => arquivoEl?.click()}>
-                {salvando === "logo" ? "Enviando…" : logo ? "Trocar logo" : "Enviar logo"}
+                {salvando === "logo" ? "Preparando e enviando…" : logo ? "Trocar logo" : "Enviar logo"}
               </button>
               {#if logo}<button class="btn sm danger" type="button" disabled={salvando === "logo"} onclick={removerLogo}>Remover logo</button>{/if}
-              <input bind:this={arquivoEl} type="file" hidden accept={TIPOS_LOGO.join(",")} data-testid="empresa-logo-arquivo" onchange={escolherLogo} tabindex="-1" />
+              <input bind:this={arquivoEl} type="file" hidden accept="image/*,.svg" data-testid="empresa-logo-arquivo" onchange={escolherLogo} tabindex="-1" />
             </div>
           {/if}
-          <p class="hint" id="emp-logo-dica">PNG, JPEG ou WebP, até {LIMITE_LOGO_BYTES / 1024} KB e 1024 px no maior lado. SVG não é aceito.</p>
+          <p class="hint" id="emp-logo-dica">PNG, JPEG, WebP ou SVG. Imagens grandes são reduzidas automaticamente (até 1024 px e {LIMITE_LOGO_BYTES / 1024} KB).</p>
           {#if erroLogo}<p class="erro-campo" role="alert">{erroLogo}</p>{/if}
         </div>
 

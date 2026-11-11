@@ -1,11 +1,47 @@
 // F3.4b (SPEC-007 R24–R26): painel Empresa e identidade na página pública, em navegador real, com sessão e API simuladas por page.route.
 import AxeBuilder from "@axe-core/playwright";
+import { crc32, deflateSync } from "node:zlib";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
 const HASH = "c".repeat(64);
 /** PNG 1×1 válido. */
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+/** PNG RGB com ruído (não comprime): pesado de propósito. */
+function pngRuidoso(largura: number, altura: number): Buffer {
+  const linha = 1 + largura * 3;
+  const cru = Buffer.alloc(linha * altura);
+  let x = 12345;
+  for (let i = 0; i < cru.length; i++) { if (i % linha === 0) { cru[i] = 0; continue; } x = (Math.imul(x, 1103515245) + 12345) >>> 0; cru[i] = x >>> 24; }
+  const bloco = (tipo: string, dados: Buffer) => {
+    const t = Buffer.from(tipo, "ascii");
+    const tam = Buffer.alloc(4); tam.writeUInt32BE(dados.length);
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc32(Buffer.concat([t, dados])));
+    return Buffer.concat([tam, t, dados, c]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(largura, 0); ihdr.writeUInt32BE(altura, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), bloco("IHDR", ihdr), bloco("IDAT", deflateSync(cru)), bloco("IEND", Buffer.alloc(0))]);
+}
+/** Tipo e dimensões pelo conteúdo (PNG, JPEG ou WebP) — o que o servidor também confere. */
+function dimensoes(b: Buffer): { tipo: string; largura: number; altura: number } | null {
+  if (b.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return { tipo: "png", largura: b.readUInt32BE(16), altura: b.readUInt32BE(20) };
+  if (b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") {
+    const f = b.toString("ascii", 12, 16);
+    if (f === "VP8X") return { tipo: "webp", largura: 1 + b.readUIntLE(24, 3), altura: 1 + b.readUIntLE(27, 3) };
+    if (f === "VP8L") { const v = b.readUInt32LE(21); return { tipo: "webp", largura: 1 + (v & 0x3fff), altura: 1 + ((v >> 14) & 0x3fff) }; }
+    if (f === "VP8 ") return { tipo: "webp", largura: b.readUInt16LE(26) & 0x3fff, altura: b.readUInt16LE(28) & 0x3fff };
+  }
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    for (let i = 2; i < b.length - 9;) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1]!;
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { tipo: "jpeg", altura: b.readUInt16BE(i + 5), largura: b.readUInt16BE(i + 7) };
+      i += 2 + b.readUInt16BE(i + 2);
+    }
+  }
+  return null;
+}
 
 const CONFIG = {
   sheetL: 2750, sheetW: 1850, kerf: 4, trim: 10, chargeMode: "inteira", perdaFita: 10, moM2: 135, instalacao: 450, frete: 180,
@@ -21,7 +57,7 @@ const semAxeGrave = async (page: Page, alvo?: string) => {
 
 async function simular(page: Page, papeis: string[], inicial: Record<string, unknown> = {}) {
   let empresa = { perfil: { ...PERFIL }, configComercial: { ...CONFIG }, logo: null as unknown, atualizadaEm: "2026-11-10T12:00:00Z", ...inicial };
-  const pedidos: { metodo: string; caminho: string; corpo?: unknown; tipo?: string }[] = [];
+  const pedidos: { metodo: string; caminho: string; corpo?: unknown; tipo?: string; bytes?: Buffer }[] = [];
   await page.route("**/auth/sessao", (r: Route) => r.fulfill({ json: { autenticado: true, usuario: { id: "u", nome: "Silva" }, organizacao: "org", papeis } }));
   await page.route("**/v1/projetos**", (r: Route) => r.fulfill({ status: 404, json: {} }));
   await page.route("**/v1/catalogo**", (r: Route) => r.fulfill({ status: 404, json: {} }));
@@ -29,7 +65,7 @@ async function simular(page: Page, papeis: string[], inicial: Record<string, unk
     const req = r.request();
     const caminho = new URL(req.url()).pathname;
     const metodo = req.method();
-    if (metodo !== "GET") pedidos.push({ metodo, caminho, tipo: req.headers()["content-type"], corpo: caminho === "/v1/empresa/logo" ? undefined : req.postDataJSON() });
+    if (metodo !== "GET") pedidos.push({ metodo, caminho, tipo: req.headers()["content-type"], corpo: caminho === "/v1/empresa/logo" ? undefined : req.postDataJSON(), bytes: caminho === "/v1/empresa/logo" ? req.postDataBuffer() ?? undefined : undefined });
     if (caminho === "/v1/empresa/logo") {
       if (metodo === "GET") return r.fulfill({ status: 200, contentType: "image/png", body: PNG });
       if (metodo === "DELETE") { empresa = { ...empresa, logo: null }; return r.fulfill({ status: 204 }); }
@@ -105,12 +141,37 @@ test("dono edita e salva o perfil, o padrão comercial e a logo", async ({ page 
   expect(pedidos.some((p) => p.metodo === "DELETE" && p.caminho === "/v1/empresa/logo")).toBe(true);
 });
 
-test("SVG é recusado no cliente, sem enviar; erro do servidor aparece no campo", async ({ page }) => {
+test("logo: SVG vira PNG; imagem pesada é reduzida a 1024 px e 256 KB; o que não é imagem não sai", async ({ page }) => {
   const pedidos = await simular(page, ["dono"]);
   const painel = await abrirPainel(page);
-  await painel.getByTestId("empresa-logo-arquivo").setInputFiles({ name: "marca.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>") });
-  await expect(painel.getByRole("alert")).toContainText("SVG não é aceito");
-  expect(pedidos).toHaveLength(0);
+  const entrada = painel.getByTestId("empresa-logo-arquivo");
+  const logos = () => pedidos.filter((p) => p.caminho === "/v1/empresa/logo" && p.metodo === "PUT");
+
+  await entrada.setInputFiles({ name: "contrato.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+  await expect(painel.getByRole("alert")).toContainText("arquivo de imagem");
+  expect(logos()).toHaveLength(0);
+
+  // SVG com script: é desenhado num canvas; sai imagem (sem nenhum texto do SVG), ampliada a 1024 px no maior lado.
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120'><script>alert(1)</script><rect width='240' height='120' fill='#0a5'/></svg>";
+  await entrada.setInputFiles({ name: "marca.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) });
+  await expect.poll(() => logos().length).toBe(1);
+  const s = logos()[0]!;
+  expect(s.tipo).toBe("image/png");
+  expect(dimensoes(s.bytes!)).toEqual({ tipo: "png", largura: 1024, altura: 512 });
+  expect(s.bytes!.toString("latin1")).not.toContain("script");
+
+  // PNG de 2400 × 1200 com ruído (vários MB): reduzido e recomprimido até caber.
+  const pesado = pngRuidoso(2400, 1200);
+  expect(pesado.length).toBeGreaterThan(5 * 1024 * 1024);
+  await entrada.setInputFiles({ name: "logo-grande.png", mimeType: "image/png", buffer: pesado });
+  await expect.poll(() => logos().length, { timeout: 20_000 }).toBe(2);
+  const g = logos()[1]!;
+  const d = dimensoes(g.bytes!);
+  expect(d).not.toBeNull();
+  expect(g.tipo).toBe(`image/${d!.tipo}`);
+  expect(Math.max(d!.largura, d!.altura)).toBeLessThanOrEqual(1024);
+  expect(d!.largura / d!.altura).toBeCloseTo(2, 1);
+  expect(g.bytes!.length).toBeLessThanOrEqual(256 * 1024);
 
   await painel.getByLabel("CPF ou CNPJ").fill("11222333000199");   // dígito verificador errado: o servidor simulado também recusa
   await painel.getByRole("button", { name: "Salvar identidade" }).click();
