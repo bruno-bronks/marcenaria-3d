@@ -2,9 +2,8 @@ nome: cadastro-svc
 dono: time-plataforma
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-cadastro-svc
-  # TODO(F3.4c): preencher com o digest da primeira imagem assinada (resumo do workflow "release").
-  # Vazio, o chart recusa a renderização ("imagem.digest é obrigatório"): nada sobe sem imagem assinada.
-  digest: ""
+  # Atualizado após cada release (digest da imagem assinada).
+  digest: "sha256:23cfa6285d341c889a566fb390e69e64d77d579b2aba7d21ebec88903703cef9"   # 0.1.0-8ea30c6
 replicas: 1                  # 1 réplica: limites e trava por e-mail ficam em memória (ADR-0020)
 # ADR-0020: único serviço com a credencial administrativa do Zitadel (IAM_ORG_MANAGER). Sem banco.
 # Entrada: SÓ o pod do bff (padrão do chart em ingressoDe), na porta http (8080).
