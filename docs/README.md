@@ -33,6 +33,7 @@ flowchart LR
 | 12 | OpenTelemetry · Observabilidade | [OpenTelemetry](12-observabilidade/opentelemetry.md) · [SLOs, dashboards e alertas](12-observabilidade/observabilidade.md) |
 | 13 | Feedback · Melhoria contínua | [feedback](13-melhoria-continua/feedback.md) · [melhoria contínua](13-melhoria-continua/melhoria-continua.md) |
 | 14 | Roadmap | [fases F0–F6](14-roadmap/roadmap-fases.md) |
+| 15 | Referências externas | [índice e síntese](15-referencias-externas/README.md) · [3D Model Anything](15-referencias-externas/3d-model-anything.md) · [Machine Skill](15-referencias-externas/machine-skill.md) |
 
 ## Stack em uma tabela
 
