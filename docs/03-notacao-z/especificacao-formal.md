@@ -275,8 +275,8 @@ PAPEL ::= dono | projetista | producao | leitura
 
 ┌─ Equipe ─────────────────────────────────────────────
 │ empresa : USUARIO ⇸ TENANT                  -- (Z24) cada usuário pertence a UMA empresa (função)
-│ papeis  : USUARIO ⇸ ℙ₁ PAPEL
-│ ativos  : ℙ USUARIO
+│ papeis  : USUARIO ⇸ ℙ₁ PAPEL                -- só membros: quem tem autorização no projeto (R23a)
+│ ativos  : ℙ USUARIO                         -- definiram a senha (pendentes e inativos ficam de fora)
 ├──────────────────────────────────────────────────────
 │ dom papeis ⊆ dom empresa ∧ ativos ⊆ dom empresa
 │ ∀ t : ran empresa •
@@ -293,9 +293,29 @@ PAPEL ::= dono | projetista | producao | leitura
 │ papeis' = papeis ⊕ {alvo? ↦ novos?}
 │ empresa' = empresa ∧ ativos' = ativos
 └──────────────────────────────────────────────────────
+
+┌─ Remover ────────────────────────────────────────────
+│ Δ Equipe
+│ ator?, alvo? : USUARIO
+├──────────────────────────────────────────────────────
+│ ator? ∈ ativos ∧ dono ∈ papeis ator?
+│ alvo? ∈ dom papeis ∧ empresa alvo? = empresa ator?   -- (Z25)
+│ papeis' = {alvo?} ⩤ papeis ∧ ativos' = ativos \ {alvo?}
+│ empresa' = {alvo?} ⩤ empresa                          -- o e-mail fica livre (R23d)
+└──────────────────────────────────────────────────────
+
+┌─ Convidar ───────────────────────────────────────────
+│ Δ Equipe
+│ ator? : USUARIO; novo? : USUARIO; novos? : ℙ₁ PAPEL
+├──────────────────────────────────────────────────────
+│ ator? ∈ ativos ∧ dono ∈ papeis ator?
+│ novo? ∉ dom empresa                                   -- senão EQUIPE_EMAIL_EM_USO (Z24)
+│ empresa' = empresa ∪ {novo? ↦ empresa ator?}
+│ papeis' = papeis ∪ {novo? ↦ novos?} ∧ ativos' = ativos  -- pendente até definir a senha
+└──────────────────────────────────────────────────────
 ```
 
-A pré-condição de `AlterarPapeis` (e de `Remover`, que tira `alvo?` de `ativos` e de `dom papeis`) inclui, por cálculo, **preservar Z23**. Quando `alvo?` é o único dono ativo da empresa e `dono ∉ novos?`, a operação é recusada com `EQUIPE_ULTIMO_DONO`. `Convidar` cria `u ∉ dom empresa` com `empresa' u = empresa ator?`, o que preserva Z24 e Z25.
+A pré-condição de `AlterarPapeis` e de `Remover` inclui, por cálculo, **preservar Z23**. Quando `alvo?` é o único dono ativo da empresa e `dono ∉ novos?`, a operação é recusada com `EQUIPE_ULTIMO_DONO`. `Convidar` cria `u ∉ dom empresa` com `empresa' u = empresa ator?`, o que preserva Z24 e Z25.
 
 ### Flecha de prateleira (SPEC-001 R20–R25)
 

@@ -10,13 +10,16 @@
   import StatusNuvem from "./StatusNuvem.svelte";
 
   import { podeVerOrdens } from "../lib/ordens";
+  import { podeGerirEquipe } from "../lib/equipe";
 
   import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
 
-  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirProducao, aoAbrirEmpresa, empresa }: {
+  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirProducao, aoAbrirEmpresa, aoAbrirEquipe, empresa }: {
     editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void; conta: EstadoConta; sync?: Sincronizador;
     aoAbrirProducao?: () => void;
     aoAbrirEmpresa?: () => void;
+    /** Equipe (F3.4d): só o dono. */
+    aoAbrirEquipe?: () => void;
     /** Empresa da sessão: o padrão comercial dela vale para os projetos novos. */
     empresa?: EmpresaSessao;
   } = $props();
@@ -24,6 +27,7 @@
   const veProducao = $derived(!!aoAbrirProducao && conta.estado !== "carregando" && !!conta.estado?.autenticado && podeVerOrdens(conta.estado.papeis));
   /** Empresa (perfil, logo e padrão comercial): só com login; todos os papéis veem, só o dono edita. */
   const veEmpresa = $derived(!!aoAbrirEmpresa && conta.autenticado);
+  const veEquipe = $derived(!!aoAbrirEquipe && conta.estado !== "carregando" && !!conta.estado?.autenticado && podeGerirEquipe(conta.estado.papeis));
   let soNaNuvem = $state<ResumoRemoto[]>([]);
   let carregandoNuvem = $state(false);
   let dlgEntrar: HTMLDialogElement;
@@ -105,6 +109,7 @@
   <button class="btn" type="button" onclick={irParaDocumentos} title="Orçamento, lista de material, plano de corte, arquivos e etiquetas">Documentos</button>
   {#if veProducao}<button class="btn" type="button" onclick={aoAbrirProducao} title="Fila de ordens de produção das propostas aprovadas">Produção</button>{/if}
   {#if veEmpresa}<button class="btn" type="button" onclick={aoAbrirEmpresa} title="Perfil, logo e padrão comercial da empresa">Empresa</button>{/if}
+  {#if veEquipe}<button class="btn" type="button" onclick={aoAbrirEquipe} title="Convidar pessoas e definir os papéis da equipe">Equipe</button>{/if}
   <button class="btn" type="button" onclick={abrirNovo}>Novo</button>
   <button class="btn" type="button" onclick={abrirLista}>Projetos</button>
   <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>

@@ -33,7 +33,7 @@ describe("autenticadorOidc", () => {
   it("token válido: tenant UUIDv5 da organização, sujeito e só os papéis desta organização", async () => {
     const { autenticar, token } = await cenario();
     const id = await autenticar(await token({ "urn:zitadel:iam:user:resourceowner:id": ORG, ...claimPapeis({ dono: [ORG], producao: ["999"], superadmin: [ORG] }) }));
-    expect(id).toEqual({ tenant: tenantDaOrganizacao(ORG), sujeito: "u1", papeis: ["dono"] });
+    expect(id).toEqual({ tenant: tenantDaOrganizacao(ORG), sujeito: "u1", papeis: ["dono"], organizacao: ORG });
   });
 
   it("sem claim de papéis: identidade sem papéis", async () => {

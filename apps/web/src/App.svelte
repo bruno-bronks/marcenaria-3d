@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import PainelProducao from "./ui/PainelProducao.svelte";
   import PainelEmpresa from "./ui/PainelEmpresa.svelte";
+  import PainelEquipe from "./ui/PainelEquipe.svelte";
   import { criarEmpresaSessao, type EmpresaSessao } from "./lib/empresa-sessao.svelte";
   import type { Editor } from "./lib/editor.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
@@ -28,6 +29,7 @@
 
   let producaoAberta = $state(false);
   let empresaAberta = $state(false);
+  let equipeAberta = $state(false);
 
   /** Os painéis Produção e Empresa ficam abaixo dos Documentos: abre, rola até o painel e põe o foco lá. */
   async function irPara(id: string) {
@@ -40,11 +42,12 @@
   }
   function abrirProducao() { producaoAberta = true; return irPara("producao"); }
   function abrirEmpresa() { empresaAberta = true; return irPara("empresa"); }
+  function abrirEquipe() { equipeAberta = true; return irPara("equipe"); }
   // Empresa da sessão: lida ao entrar (o padrão comercial vale para projetos novos); descartada ao sair.
   $effect(() => {
     const e = conta.estado;
     if (e === "carregando") return;
-    untrack(() => { if (e?.autenticado) void empresa.carregar(); else if (e) { empresa.limpar(); empresaAberta = false; } });
+    untrack(() => { if (e?.autenticado) void empresa.carregar(); else if (e) { empresa.limpar(); empresaAberta = false; equipeAberta = false; } });
   });
   function avisar(msg: string) { aviso = msg; clearTimeout(timerAviso); timerAviso = setTimeout(() => (aviso = null), 2600); }
   function trocarTema() { tema = tema === "dark" ? "light" : "dark"; aoTrocarTema(tema); }
@@ -81,7 +84,7 @@
 
 <svelte:window onkeydown={atalhos} />
 
-<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} {empresa} />
+<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} aoAbrirEquipe={abrirEquipe} {empresa} />
 <main class="ws">
   <aside class="panel left" aria-label="Montagem do projeto">
     <div class="ptabs" role="tablist" aria-label="Painéis">
@@ -99,4 +102,5 @@
 <Documentos {editor} {conta} {sync} {avisar} {empresa} />
 {#if producaoAberta && conta.autenticado}<PainelProducao {conta} {avisar} aoFechar={() => (producaoAberta = false)} />{/if}
 {#if empresaAberta && conta.autenticado}<PainelEmpresa {conta} {empresa} {avisar} aoFechar={() => (empresaAberta = false)} />{/if}
+{#if equipeAberta && conta.autenticado}<PainelEquipe {conta} {avisar} aoFechar={() => (equipeAberta = false)} />{/if}
 <div class="toast" class:show={!!aviso} role="status" aria-live="polite">{aviso ?? ""}</div>

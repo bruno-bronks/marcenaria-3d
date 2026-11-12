@@ -62,3 +62,14 @@ export function limitesDoCadastro(agora: () => number): Limitador {
     { chave: () => "total-dia", maximo: 200, janelaMs: DIA_MS },
   ], agora);
 }
+
+/**
+ * Equipe (SPEC-007 R23, F3.4d): 20 convites (novos ou reenviados) por organização em 24 h e 80 no total em 24 h.
+ * Com os 200 do autocadastro, o teto de e-mails fica em 280/dia, abaixo da cota do Brevo (300/dia).
+ */
+export function limitesDosConvites(agora: () => number): Limitador {
+  return criarLimitador([
+    { chave: (org) => `convites-org:${org}`, maximo: 20, janelaMs: DIA_MS },
+    { chave: () => "convites-total", maximo: 80, janelaMs: DIA_MS },
+  ], agora);
+}

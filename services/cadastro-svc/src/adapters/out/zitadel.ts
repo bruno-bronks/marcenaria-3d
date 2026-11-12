@@ -3,7 +3,9 @@
 //   proto/zitadel/user/v2/user_service.proto          ListUsers (POST /v2/users), CreateUser (POST /v2/users/new),
 //                                                     CreateInviteCode (POST /v2/users/{id}/invite_code)
 //   proto/zitadel/project/v2/project_service.proto    CreateProjectGrant (Connect)
-//   proto/zitadel/authorization/v2/authorization_service.proto  CreateAuthorization (Connect)
+//   proto/zitadel/authorization/v2/authorization_service.proto  CreateAuthorization, ListAuthorizations,
+//                                                     UpdateAuthorization, DeleteAuthorization (Connect)
+//   (equipe, F3.4d) ListUsers por organização e DeleteUser (DELETE /v2/users/{id})
 // Autenticação: JWT profile (private_key_jwt, grant jwt-bearer) com a chave do usuário de máquina; o token de acesso
 // fica só em memória e é renovado antes de expirar (ou na primeira resposta 401).
 //
@@ -51,6 +53,17 @@ export interface OpcoesZitadel {
 }
 
 export interface UsuarioEncontrado { userId: string; organizationId: string }
+
+/** Estado do usuário no Zitadel (UserState), sem o prefixo. */
+export type EstadoUsuario = "ACTIVE" | "INACTIVE" | "DELETED" | "LOCKED" | "INITIAL" | "UNSPECIFIED";
+
+/**
+ * `aceitou`: e-mail confirmado ou senha definida. No Zitadel v4 o usuário criado sem senha já nasce ACTIVE (não INITIAL),
+ * então o estado não diz se o convite foi aceito (conferido na integração real).
+ */
+export interface UsuarioDaOrganizacao { userId: string; estado: EstadoUsuario; nome: string; email: string; humano: boolean; aceitou: boolean }
+
+export interface Autorizacao { id: string; userId: string; papeis: string[]; ativa: boolean }
 
 export interface NovoUsuario {
   organizationId: string;
@@ -180,6 +193,53 @@ export function criarClienteZitadel({ url, chave, fetch: f = fetch, agora = Date
      */
     async convidar(userId: string): Promise<void> {
       await chamar("convidar", "POST", `/v2/users/${encodeURIComponent(userId)}/invite_code`, { sendCode: { applicationName: "Esquadro 3D" } });
+    },
+
+    /** Usuários de UMA organização (até 200: uma marcenaria tem bem menos). */
+    async usuariosDaOrganizacao(organizationId: string): Promise<UsuarioDaOrganizacao[]> {
+      type Bruto = { userId?: string; state?: string; human?: { profile?: { displayName?: string; givenName?: string; familyName?: string }; email?: { email?: string; isVerified?: boolean }; passwordChanged?: string } };
+      const r = await chamar<{ result?: Bruto[] }>("listar-usuarios-org", "POST", "/v2/users", {
+        query: { limit: 200 },
+        queries: [{ organizationIdQuery: { organizationId } }],
+      });
+      return (r.result ?? []).filter((u) => typeof u.userId === "string").map((u) => {
+        const p = u.human?.profile;
+        return {
+          userId: u.userId!,
+          estado: (u.state ?? "").replace(/^USER_STATE_/, "") as EstadoUsuario || "UNSPECIFIED",
+          nome: p?.displayName || [p?.givenName, p?.familyName].filter(Boolean).join(" "),
+          email: u.human?.email?.email ?? "",
+          humano: !!u.human,
+          aceitou: u.human?.email?.isVerified === true || !!u.human?.passwordChanged,
+        };
+      });
+    },
+
+    /** Autorizações do projeto concedidas NESTA organização. */
+    async autorizacoesDaOrganizacao(projectId: string, organizationId: string): Promise<Autorizacao[]> {
+      type Bruta = { id?: string; user?: { id?: string }; roles?: Array<{ key?: string }>; state?: string };
+      const r = await rpc<{ authorizations?: Bruta[] }>("listar-autorizacoes", "zitadel.authorization.v2.AuthorizationService", "ListAuthorizations", {
+        pagination: { limit: 200 },
+        filters: [{ projectId: { id: projectId } }, { organizationId: { id: organizationId } }],
+      });
+      return (r.authorizations ?? []).filter((a) => typeof a.id === "string" && typeof a.user?.id === "string").map((a) => ({
+        id: a.id!, userId: a.user!.id!,
+        papeis: (a.roles ?? []).map((x) => x.key).filter((k): k is string => typeof k === "string"),
+        ativa: a.state !== "STATE_INACTIVE",
+      }));
+    },
+
+    /** UpdateAuthorization substitui a lista inteira de papéis. */
+    async atualizarAutorizacao(id: string, roleKeys: string[]): Promise<void> {
+      await rpc("atualizar-autorizacao", "zitadel.authorization.v2.AuthorizationService", "UpdateAuthorization", { id, roleKeys });
+    },
+
+    async removerAutorizacao(id: string): Promise<void> {
+      await rpc("remover-autorizacao", "zitadel.authorization.v2.AuthorizationService", "DeleteAuthorization", { id });
+    },
+
+    async removerUsuario(userId: string): Promise<void> {
+      await chamar("remover-usuario", "DELETE", `/v2/users/${encodeURIComponent(userId)}`);
     },
 
     /** Só para /readyz e testes: obtém (ou reaproveita) o token. */

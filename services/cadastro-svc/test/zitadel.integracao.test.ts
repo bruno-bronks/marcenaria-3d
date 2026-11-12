@@ -1,4 +1,5 @@
-// Integração REAL (ADR-0020 §Confirmação): Zitadel v4.20.0 + Postgres + Mailpit em Testcontainers.
+// Integração REAL (ADR-0020 §Confirmação): Zitadel v4.20.0 + Postgres + Mailpit em Testcontainers. Cobre o autocadastro
+// (F3.4c) e a equipe (F3.4d: ListAuthorizations, UpdateAuthorization, DeleteAuthorization, DeleteUser).
 // Só roda com ZITADEL_INTEGRACAO=1:  ZITADEL_INTEGRACAO=1 pnpm --filter cadastro-svc test:integracao
 //
 // Prepara a instância como o dono da VPS prepara a produção (docs/14-roadmap: passo a passo da F3.4c):
@@ -16,7 +17,8 @@ import { lerConfig } from "../src/config";
 import { criarClienteZitadel } from "../src/adapters/out/zitadel";
 import { criarVerificadorTurnstile } from "../src/adapters/out/turnstile";
 import { METADADOS_ACEITE, criarSagaCadastro } from "../src/application/cadastro";
-import { limitesDoCadastro } from "../src/application/limites";
+import { limitesDoCadastro, limitesDosConvites } from "../src/application/limites";
+import { criarEquipe } from "../src/application/equipe";
 import { criarTravaPorChave } from "../src/application/trava";
 
 const LIGADO = process.env.ZITADEL_INTEGRACAO === "1";
@@ -242,5 +244,79 @@ describe.skipIf(!LIGADO)("cadastro contra Zitadel v4.20.0 real", () => {
     const orgs = await admin<{ result?: Array<{ name: string; state?: string }> }>("POST", "/v2/organizations/_search", {});
     expect((orgs.result ?? []).filter((o) => o.name.startsWith("Marcenaria Falha") && o.state !== "ORGANIZATION_STATE_REMOVED")).toHaveLength(0);
     await quebrado.close();
+  });
+
+  it("equipe (F3.4d): lista, convida, muda papel, protege o último dono, reenvia e remove", async () => {
+    const emailDono = "dona.equipe@exemplo.com";
+    expect((await cadastrar(app, emailDono, "Marcenaria Equipe")).statusCode).toBe(202);
+    const [dono] = await ate(async () => { const l = await usuariosComEmail(emailDono); return l.length ? l : null; });
+    const org = dono!.details.resourceOwner;
+    // A dona define a senha (como faria pelo convite): passa de pendente para ativa.
+    await admin("POST", `/v2/users/${dono!.userId}/password`, { newPassword: { password: "Senha-de-teste-123!", changeRequired: false } });
+
+    const logs: string[] = [];
+    const config = lerConfig({
+      LOG_LEVEL: "info", ZITADEL_URL: url, ZITADEL_PROJETO_ID: projetoId, ZITADEL_ORG_DONA_ID: orgDona, ZITADEL_CHAVE: chaveJson,
+      TURNSTILE_SECRET: "1x0000000000000000000000000000000AA", TURNSTILE_HOSTNAME: HOST, VERSAO_TERMOS: VERSAO,
+    });
+    const c = config.cadastro!;
+    const zitadel = criarClienteZitadel({ url: c.zitadelUrl, chave: c.chave });
+    const eq = criarApp({
+      config, saga: null, turnstile: null, limites: limitesDoCadastro(Date.now),
+      equipe: criarEquipe({ zitadel, projetoId, orgDonaId: orgDona, trava: criarTravaPorChave(), limites: limitesDosConvites(Date.now) }),
+      autenticar: async () => ({ tenant: "t", sujeito: dono!.userId, papeis: ["dono"], organizacao: org }),
+      destinoLog: { write: (l) => { logs.push(l); } },
+    });
+    await eq.ready();
+    const pedir = (method: "GET" | "POST" | "PUT" | "DELETE", u: string, payload?: object) =>
+      eq.inject({ method, url: u, payload, headers: { authorization: "Bearer x" } });
+
+    try {
+      const lista = await ate(async () => {
+        const r = await pedir("GET", "/v1/equipe");
+        const ms = r.json().membros as Array<{ id: string; situacao: string; papeis: string[]; voce: boolean }>;
+        return ms?.length === 1 && ms[0]!.situacao === "ativo" ? ms : null;
+      }, 30_000);
+      expect(lista[0]).toMatchObject({ id: dono!.userId, papeis: ["dono"], voce: true });
+
+      const emailNovo = "convidado.equipe@exemplo.com";
+      const conv = await pedir("POST", "/v1/equipe/convites", { nome: "Rafael Convidado", email: emailNovo, papeis: ["projetista"] });
+      expect(conv.statusCode, conv.body).toBe(201);
+      expect(conv.json().convite).toBe("enviado");
+      const idNovo = conv.json().membro.id as string;
+      const membros = (await pedir("GET", "/v1/equipe")).json().membros as Array<{ id: string; situacao: string }>;
+      expect(membros.find((m) => m.id === idNovo)?.situacao).toBe("pendente");
+      await ate(async () => {
+        const l = await (await fetch(`${urlCorreio}/api/v1/messages`)).json() as { messages: Array<{ To: Array<{ Address: string }> }> };
+        return l.messages.some((x) => x.To.some((t) => t.Address === emailNovo));
+      }, 90_000, 2_000);
+
+      // E-mail já usado (a própria dona) → 409
+      expect((await pedir("POST", "/v1/equipe/convites", { nome: "Outra", email: emailDono, papeis: ["leitura"] })).json().codigo).toBe("EQUIPE_EMAIL_EM_USO");
+
+      const alt = await pedir("PUT", `/v1/equipe/${idNovo}/papeis`, { papeis: ["producao", "leitura"] });
+      expect(alt.statusCode, alt.body).toBe(200);
+      const grants = await admin<{ result?: Array<{ projectId: string; roleKeys: string[] }> }>("POST", "/management/v1/users/grants/_search",
+        { queries: [{ userIdQuery: { userId: idNovo } }] }, org);
+      expect([...grants.result!.find((g) => g.projectId === projetoId)!.roleKeys].sort()).toEqual(["leitura", "producao"]);
+
+      // Z23: a única dona ativa não sai nem é rebaixada (o convidado com papel dono pendente não conta)
+      expect((await pedir("PUT", `/v1/equipe/${idNovo}/papeis`, { papeis: ["dono"] })).statusCode).toBe(200);
+      expect((await pedir("PUT", `/v1/equipe/${dono!.userId}/papeis`, { papeis: ["projetista"] })).json().codigo).toBe("EQUIPE_ULTIMO_DONO");
+      expect((await pedir("DELETE", `/v1/equipe/${dono!.userId}`)).json().codigo).toBe("EQUIPE_ULTIMO_DONO");
+
+      expect((await pedir("POST", `/v1/equipe/${idNovo}/convite`)).statusCode).toBe(202);
+      expect((await pedir("POST", `/v1/equipe/${dono!.userId}/convite`)).json().codigo).toBe("EQUIPE_JA_ATIVO");
+
+      // Isolamento: um id da organização dona (o usuário de máquina) é invisível → 404
+      const maquina = JSON.parse(chaveJson).userId as string;
+      expect((await pedir("DELETE", `/v1/equipe/${maquina}`)).statusCode).toBe(404);
+
+      const rem = await pedir("DELETE", `/v1/equipe/${idNovo}`);
+      expect(rem.statusCode, rem.body).toBe(204);
+      await ate(async () => (await usuariosComEmail(emailNovo)).length === 0, 30_000);
+      expect(((await pedir("GET", "/v1/equipe")).json().membros as unknown[]).length).toBe(1);
+      expect(logs.join("\n")).not.toContain(emailNovo);
+    } finally { await eq.close(); }
   });
 });

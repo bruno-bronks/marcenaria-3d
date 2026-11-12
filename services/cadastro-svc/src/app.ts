@@ -1,4 +1,4 @@
-// cadastro-svc (ADR-0020): autocadastro de marcenarias. Único serviço com a credencial administrativa do Zitadel;
+// cadastro-svc (ADR-0020): autocadastro de marcenarias e equipe (F3.4d). Único serviço com a credencial administrativa do Zitadel;
 // recebe tráfego só do BFF (NetworkPolicy), que acrescenta x-cliente-ip. Sem banco.
 //
 // Ordem das verificações em POST /v1/cadastro (nenhuma chamada externa antes do Turnstile, nenhuma ao IdP antes dos limites):
@@ -11,6 +11,8 @@ import type { Config } from "./config";
 import { TurnstileIndisponivel, type VerificadorTurnstile } from "./adapters/out/turnstile";
 import { CadastroIndisponivel, type SagaCadastro } from "./application/cadastro";
 import type { Limitador } from "./application/limites";
+import { TokenInvalido, type Autenticador, type Identidade } from "@esquadro/identidade";
+import { ErroEquipe, type Ator, type Equipe, type Papel } from "./application/equipe";
 
 export const NOME_SERVICO = "cadastro-svc";
 export const MENSAGEM_ACEITO = "Se o e-mail puder ser usado, você vai receber um convite para definir a senha.";
@@ -29,6 +31,9 @@ export interface Dependencias {
   saga: SagaCadastro | null;
   turnstile: VerificadorTurnstile | null;
   limites: Limitador;
+  /** Equipe (F3.4d): ausentes quando falta configuração → as rotas /v1/equipe respondem 503. */
+  equipe?: Equipe | null;
+  autenticar?: Autenticador | null;
   /** Prontidão: o token do Zitadel pode ser obtido. */
   pronto?: () => Promise<boolean>;
   atraso?: Atraso;
@@ -39,8 +44,9 @@ export interface Dependencias {
 }
 
 function problema(reply: FastifyReply, status: number, codigo: string, title: string, extra: Record<string, unknown> = {}) {
+  const instance = reply.request.url.split("?")[0];
   return reply.code(status).type("application/problem+json")
-    .send({ type: `https://esquadro.app/erros/${codigo}`, title, status, codigo, ...extra, instance: "/v1/cadastro" });
+    .send({ type: `https://esquadro.app/erros/${codigo}`, title, status, codigo, ...extra, instance });
 }
 
 const TEXTO_SEM_CONTROLE = "^[^\\u0000-\\u001f\\u007f]+$";
@@ -84,6 +90,7 @@ const MENSAGENS: Record<string, string> = {
   email: "Informe um e-mail válido, com até 120 caracteres.",
   aceite: "É preciso aceitar os Termos de Uso e a Política de Privacidade.",
   turnstile: "A verificação antirrobô não veio. Recarregue a página e tente de novo.",
+  papeis: "Escolha de 1 a 4 papéis entre dono, projetista, produção e leitura, sem repetir.",
 };
 /** Erros do Ajv em português, sem ecoar valores enviados. */
 function errosDeValidacao(lista: ErroAjv[]): Array<{ campo: string; mensagem: string }> {
@@ -100,7 +107,24 @@ function errosDeValidacao(lista: ErroAjv[]): Array<{ campo: string; mensagem: st
 
 const aparar = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : v);
 
-export function criarApp({ config, saga, turnstile, limites, pronto = async () => true, atraso = ATRASO_PADRAO,
+const PAPEL = { type: "string", enum: ["dono", "projetista", "producao", "leitura"] } as const;
+const LISTA_PAPEIS = { type: "array", minItems: 1, maxItems: 4, uniqueItems: true, items: PAPEL } as const;
+const PARAM_ID = { type: "object", required: ["id"], properties: { id: { type: "string", pattern: "^[0-9]{1,30}$" } } } as const;
+/** ConviteEntrada e PapeisEntrada (contrato 1.11.0). */
+const ESQUEMA_CONVITE = {
+  type: "object", additionalProperties: false, required: ["nome", "email", "papeis"],
+  properties: {
+    nome: { type: "string", minLength: 2, maxLength: 80, pattern: TEXTO_SEM_CONTROLE },
+    email: { type: "string", maxLength: 120, pattern: EMAIL },
+    papeis: LISTA_PAPEIS,
+  },
+} as const;
+const ESQUEMA_PAPEIS = { type: "object", additionalProperties: false, required: ["papeis"], properties: { papeis: LISTA_PAPEIS } } as const;
+
+const ATOR = Symbol("ator");
+type ComAtor = { [ATOR]?: Ator };
+
+export function criarApp({ config, saga, turnstile, limites, equipe = null, autenticar = null, pronto = async () => true, atraso = ATRASO_PADRAO,
   dormir = (ms) => new Promise((r) => setTimeout(r, ms)), agora = Date.now, destinoLog }: Dependencias): FastifyInstance {
   const app = Fastify({
     logger: {
@@ -208,9 +232,70 @@ export function criarApp({ config, saga, turnstile, limites, pronto = async () =
     return reply.code(202).type("application/json").send({ mensagem: MENSAGEM_ACEITO });
   });
 
+  // ---------- equipe (SPEC-007 R23, F3.4d) ----------
+  // O BFF repassa o access token SÓ nestas rotas. A organização vem do token (Z25); só o dono entra (R23b).
+  app.register(async (escopo) => {
+    escopo.addHook("onRequest", async (req, reply) => {
+      if (!equipe || !autenticar) return problema(reply, 503, "SERVICO_INDISPONIVEL", "A gestão da equipe está indisponível no momento. Tente mais tarde.");
+      let id: Identidade | null;
+      try { id = await autenticar(req.headers.authorization); }
+      catch (e) {
+        if (!(e instanceof TokenInvalido)) {
+          req.log.error({ erro: e instanceof Error ? e.name : typeof e }, "equipe: validação do token indisponível");
+          return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível conferir a sua sessão agora. Tente de novo.");
+        }
+        req.log.info({ motivo: e.message }, "token recusado");
+        id = null;
+      }
+      if (!id || !id.organizacao) {
+        reply.header("www-authenticate", 'Bearer realm="esquadro"');
+        return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar");
+      }
+      if (!id.papeis.includes("dono")) return problema(reply, 403, "SEM_PERMISSAO", "Só o dono da empresa gerencia a equipe");
+      (req as ComAtor)[ATOR] = { organizacao: id.organizacao, sujeito: id.sujeito };
+    });
+    // Corpo de equipe: aparar textos e e-mail em minúsculas antes da validação.
+    escopo.addHook("preValidation", async (req) => {
+      const b = req.body as Record<string, unknown> | null;
+      if (b && typeof b === "object" && !Array.isArray(b)) {
+        if ("nome" in b) b.nome = aparar(b.nome);
+        if (typeof b.email === "string") b.email = b.email.trim().toLowerCase();
+      }
+    });
+    const ator = (req: object) => (req as ComAtor)[ATOR]!;
+    const falhou = (reply: FastifyReply, e: unknown) => {
+      if (e instanceof ErroEquipe) {
+        if (e.retryAfterS) reply.header("retry-after", String(e.retryAfterS));
+        return problema(reply, e.status, e.codigo, e.titulo, e.detalhe ? { detail: e.detalhe } : {});
+      }
+      reply.request.log.error({ erro: e instanceof Error ? e.name : typeof e }, "equipe.erro_inesperado");
+      return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível concluir agora. Tente de novo em alguns minutos.");
+    };
+
+    escopo.get("/v1/equipe", async (req, reply) => {
+      try { return { membros: await equipe!.listar(ator(req), req.log) }; } catch (e) { return falhou(reply, e); }
+    });
+    escopo.post<{ Body: { nome: string; email: string; papeis: Papel[] } }>("/v1/equipe/convites", { schema: { body: ESQUEMA_CONVITE } }, async (req, reply) => {
+      try { return reply.code(201).send(await equipe!.convidar(ator(req), req.body, req.log)); } catch (e) { return falhou(reply, e); }
+    });
+    escopo.post<{ Params: { id: string } }>("/v1/equipe/:id/convite", { schema: { params: PARAM_ID } }, async (req, reply) => {
+      try { await equipe!.reenviar(ator(req), req.params.id, req.log); return reply.code(202).send({ mensagem: "Convite reenviado." }); }
+      catch (e) { return falhou(reply, e); }
+    });
+    escopo.put<{ Params: { id: string }; Body: { papeis: Papel[] } }>("/v1/equipe/:id/papeis", { schema: { params: PARAM_ID, body: ESQUEMA_PAPEIS } }, async (req, reply) => {
+      try { return await equipe!.alterarPapeis(ator(req), req.params.id, req.body.papeis, req.log); } catch (e) { return falhou(reply, e); }
+    });
+    escopo.delete<{ Params: { id: string } }>("/v1/equipe/:id", { schema: { params: PARAM_ID } }, async (req, reply) => {
+      try { await equipe!.remover(ator(req), req.params.id, req.log); return reply.code(204).send(); } catch (e) { return falhou(reply, e); }
+    });
+  });
+
   app.setNotFoundHandler((_req, reply) => reply.code(404).type("application/problem+json")
     .send({ type: "https://esquadro.app/erros/RECURSO_NAO_ENCONTRADO", title: "Recurso não encontrado", status: 404, codigo: "RECURSO_NAO_ENCONTRADO" }));
   app.setErrorHandler((err: { statusCode?: number; message: string; validation?: unknown; code?: string }, req, reply) => {
+    if (err.validation && (err as { validationContext?: string }).validationContext === "params") {
+      return problema(reply, 404, "EQUIPE_MEMBRO_NAO_ENCONTRADO", "Membro não encontrado");
+    }
     if (err.validation) {
       const erros = errosDeValidacao(err.validation as ErroAjv[]);
       return problema(reply, 422, "REQUISICAO_INVALIDA", "Requisição inválida", { detail: erros.map((e) => e.mensagem).join(" "), erros });

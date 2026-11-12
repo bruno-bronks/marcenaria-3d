@@ -5,6 +5,9 @@ import { criarVerificadorTurnstile } from "./adapters/out/turnstile";
 import { criarSagaCadastro } from "./application/cadastro";
 import { limitesDoCadastro } from "./application/limites";
 import { criarTravaPorChave } from "./application/trava";
+import { criarEquipe } from "./application/equipe";
+import { limitesDosConvites } from "./application/limites";
+import { autenticadorOidc } from "@esquadro/identidade";
 
 const config = lerConfig(process.env);
 const c = config.cadastro;
@@ -15,6 +18,9 @@ const app = criarApp({
   saga: c && zitadel ? criarSagaCadastro({ zitadel, projetoId: c.projetoId, orgDonaId: c.orgDonaId, trava }) : null,
   turnstile: c ? criarVerificadorTurnstile({ secret: c.turnstileSecret, hostname: c.turnstileHostname }) : null,
   limites: limitesDoCadastro(Date.now),
+  // Equipe (F3.4d): o token do usuário é validado como nos outros serviços (emissor = Zitadel, audiência = projeto).
+  equipe: c && zitadel ? criarEquipe({ zitadel, projetoId: c.projetoId, orgDonaId: c.orgDonaId, trava, limites: limitesDosConvites(Date.now) }) : null,
+  autenticar: c ? autenticadorOidc({ issuer: c.zitadelUrl, audiencia: c.projetoId }) : null,
   pronto: async () => { await zitadel?.token(); return zitadel !== null; },
 });
 

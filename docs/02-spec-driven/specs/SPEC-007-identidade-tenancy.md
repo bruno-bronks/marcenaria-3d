@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.2) |
+| Status | Aprovado (v1.3) |
 | Requisitos | RF-033, RF-070…RF-074, RNF-020, RNF-022, RNF-023 |
 | Contexto | Identidade (genérico, comprado) + Comercial (planos, aprovação) |
 | Serviço | Zitadel (IdP, ADR-0015), `bff` (sessão), `cadastro-svc` (autocadastro e equipe, ADR-0020), `projeto-svc` (módulos `comercial` e `empresa`) |
@@ -47,6 +47,17 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
   - **Toda empresa mantém pelo menos um dono ativo** (Z23). Rebaixar ou remover o último dono responde 409 `EQUIPE_ULTIMO_DONO`.
   - Limite de 20 convites por empresa por dia.
   - Mudanças valem no próximo token de acesso (no máximo 15 minutos).
+- **R23a. Quem é membro.** Membro é a pessoa (usuário humano) da organização que tem autorização no projeto Esquadro. Usuários sem essa autorização (administradores do provedor de identidade, usuários de máquina) não aparecem nem podem ser alterados pela tela de equipe.
+  - **Situação:** `ativo` (aceitou o convite: e-mail confirmado ou senha definida), `pendente` (convite ainda não aceito) ou `inativo` (bloqueado ou desativado no provedor, ou autorização desativada).
+  - **Dono ativo**, para Z23, é o membro `ativo` com o papel `dono`. Um convidado pendente com papel `dono` não conta.
+- **R23b. Só o dono** lista, convida, reenvia convites, altera papéis e remove. A lista mostra nome, e-mail, papéis e situação: são dados pessoais da equipe, e por isso os outros papéis recebem 403.
+- **R23c. Convite.**
+  - Entrada: nome, e-mail e de 1 a 4 papéis.
+  - E-mail que já tem conta no Esquadro, nesta ou em outra empresa, responde 409 `EQUIPE_EMAIL_EM_USO`: cada pessoa pertence a uma empresa só (Z24).
+  - O convite pendente pode ser reenviado (conta no limite diário). Membro que já está ativo não recebe convite: 409 `EQUIPE_JA_ATIVO`.
+  - Se o envio do e-mail falhar depois de criar o membro, a resposta continua 201, com `convite: "falhou"`, e o dono reenvia.
+- **R23d. Remoção.** Tira o acesso ao Esquadro e apaga o usuário, liberando o e-mail para um convite futuro (inclusive por outra empresa). Na organização dona do projeto Esquadro, o usuário **não** é apagado: só perde a autorização.
+  - O dono pode remover a si mesmo ou rebaixar a si mesmo, desde que fique outro dono ativo.
 
 ### Perfil da empresa e configuração comercial padrão (RF-033)
 - **R24.** Perfil:
@@ -94,8 +105,13 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
 | T-SPEC-007-10 | Dono da empresa A convida, altera ou remove usuário da B | 404 |
 | T-SPEC-007-11 | Logo SVG ou PNG renomeado de `.exe` | 422 |
 | T-SPEC-007-12 | Rota nova registrada sem caso no teste de isolamento | CI falha |
+| T-SPEC-007-13 | Dois donos ativos se rebaixam ao mesmo tempo | Um pedido 200, o outro 409 `EQUIPE_ULTIMO_DONO`; sobra um dono |
+| T-SPEC-007-14 | Convite para e-mail que já é membro de outra empresa | 409 `EQUIPE_EMAIL_EM_USO`; nada criado |
+| T-SPEC-007-15 | Papel `projetista` chama `GET /v1/equipe` | 403 |
+| T-SPEC-007-16 | Único dono ativo + um convidado `dono` pendente; o ativo se remove | 409 `EQUIPE_ULTIMO_DONO` |
 
 ## Histórico
 - v1.0 (2026-11-08) — Especificação inicial.
+- v1.3 (2026-11-12) — R23a–R23d: quem é membro, situação, convite, reenvio e remoção (F3.4d); T-SPEC-007-13 a 16.
 - v1.2 (2026-11-10) — R24: logo preparada no navegador (redução e conversão, inclusive de SVG) antes do envio.
 - v1.1 (2026-11-10) — R1 passa a Zitadel (ADR-0015); R7 cobre todas as rotas registradas; R18–R26 (autocadastro, equipe, perfil e padrão comercial — F3.4, ADR-0020).

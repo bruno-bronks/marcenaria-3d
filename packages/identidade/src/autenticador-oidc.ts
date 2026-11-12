@@ -36,6 +36,6 @@ export function autenticadorOidc({ issuer, audiencia, chaves }: OpcoesOidc): Aut
           .filter(([k, v]) => (PAPEIS as readonly string[]).includes(k) && !!v && typeof v === "object" && Object.hasOwn(v, org))
           .map(([k]) => k as Papel))
       : [];
-    return { tenant: tenantDaOrganizacao(org), sujeito: payload.sub, papeis };
+    return { tenant: tenantDaOrganizacao(org), sujeito: payload.sub, papeis, organizacao: org };
   };
 }

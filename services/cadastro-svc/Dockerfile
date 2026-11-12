@@ -5,8 +5,10 @@ FROM node:22.19.0-bookworm-slim AS build
 RUN npm install -g pnpm@10.34.8 --no-fund --no-audit
 WORKDIR /repo
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages/identidade/package.json packages/identidade/
 COPY services/cadastro-svc/package.json services/cadastro-svc/
 RUN pnpm install --frozen-lockfile --filter cadastro-svc...
+COPY packages/identidade/src packages/identidade/src
 COPY services/cadastro-svc/src services/cadastro-svc/src
 COPY services/cadastro-svc/tsup.config.ts services/cadastro-svc/
 RUN pnpm --filter cadastro-svc build

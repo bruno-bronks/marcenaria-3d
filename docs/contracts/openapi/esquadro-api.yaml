@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.10.0
+  version: 1.11.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -34,6 +34,8 @@ tags:
     description: Orçamentos (SPEC-003)
   - name: cadastro
     description: Autocadastro de marcenarias (SPEC-007 R18–R22, ADR-0020)
+  - name: equipe
+    description: Equipe da empresa — convites, papéis e remoção (SPEC-007 R23, ADR-0020)
   - name: empresa
     description: Perfil da empresa e configuração comercial padrão (SPEC-007 R24–R26)
   - name: producao
@@ -812,6 +814,173 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problema'
+
+  /v1/equipe:
+    get:
+      tags: [equipe]
+      operationId: listarEquipe
+      summary: Membros da empresa (só o dono)
+      description: >-
+        Membro é o usuário humano da organização com autorização no projeto Esquadro (R23a). Os dados são pessoais
+        (nome e e-mail), por isso só o dono lista (R23b). Atendido pelo cadastro-svc.
+      responses:
+        '200':
+          description: Membros, em ordem de nome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListaEquipe'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+  /v1/equipe/convites:
+    post:
+      tags: [equipe]
+      operationId: convidarMembro
+      summary: Convida uma pessoa por e-mail (só o dono)
+      description: >-
+        Cria o usuário sem senha na organização do token, com os papéis pedidos, e o provedor envia o convite para
+        definir a senha. Se o e-mail não sair, a resposta continua 201 com `convite = falhou` e o dono reenvia (R23c).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConviteEntrada'
+      responses:
+        '201':
+          description: Membro criado como pendente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConviteCriado'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '409':
+          description: 'EQUIPE_EMAIL_EM_USO: o e-mail já tem conta no Esquadro (nesta ou em outra empresa).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '422':
+          $ref: '#/components/responses/Invalido'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+  /v1/equipe/{id}/convite:
+    post:
+      tags: [equipe]
+      operationId: reenviarConvite
+      summary: Reenvia o convite de um membro pendente (só o dono)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Id do usuário no provedor de identidade.
+          schema:
+            type: string
+            pattern: '^[0-9]{1,30}$'
+      responses:
+        '202':
+          description: Convite reenviado (o código anterior deixa de valer)
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: 'EQUIPE_JA_ATIVO: o membro já definiu a senha.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+  /v1/equipe/{id}/papeis:
+    put:
+      tags: [equipe]
+      operationId: alterarPapeisMembro
+      summary: Substitui os papéis de um membro (só o dono)
+      description: Vale no próximo token de acesso do membro (no máximo 15 minutos). Rebaixar o último dono ativo responde 409 (Z23).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Id do usuário no provedor de identidade.
+          schema:
+            type: string
+            pattern: '^[0-9]{1,30}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PapeisEntrada'
+      responses:
+        '200':
+          description: Membro com os papéis novos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membro'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: 'EQUIPE_ULTIMO_DONO: a empresa ficaria sem dono ativo.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '422':
+          $ref: '#/components/responses/Invalido'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+  /v1/equipe/{id}:
+    delete:
+      tags: [equipe]
+      operationId: removerMembro
+      summary: Remove um membro (só o dono)
+      description: >-
+        Tira o acesso e apaga o usuário, liberando o e-mail (R23d). Na organização dona do projeto Esquadro, só a
+        autorização sai. Remover o último dono ativo responde 409 (Z23).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Id do usuário no provedor de identidade.
+          schema:
+            type: string
+            pattern: '^[0-9]{1,30}$'
+      responses:
+        '204':
+          description: Removido
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '409':
+          description: 'EQUIPE_ULTIMO_DONO: a empresa ficaria sem dono ativo.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
 
   /v1/empresa:
     get:
@@ -2650,3 +2819,75 @@ components:
           description: >-
             Campo-isca, invisível para pessoas; precisa vir vazio ou ausente. Preenchido → 400 CADASTRO_VERIFICACAO_FALHOU
             (conferido antes da validação do corpo, para não revelar a regra).
+
+    PapelEquipe:
+      type: string
+      enum: [dono, projetista, producao, leitura]
+    ListaPapeis:
+      type: array
+      minItems: 1
+      maxItems: 4
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/PapelEquipe'
+    Membro:
+      type: object
+      required: [id, nome, email, papeis, situacao, voce]
+      properties:
+        id:
+          type: string
+        nome:
+          type: string
+        email:
+          type: string
+        papeis:
+          type: array
+          items:
+            $ref: '#/components/schemas/PapelEquipe'
+        situacao:
+          type: string
+          enum: [ativo, pendente, inativo]
+          description: ativo = aceitou o convite (e-mail confirmado ou senha definida); pendente = convite não aceito; inativo = bloqueado ou desativado.
+        voce:
+          type: boolean
+          description: O membro é quem fez a requisição.
+    ListaEquipe:
+      type: object
+      required: [membros]
+      properties:
+        membros:
+          type: array
+          items:
+            $ref: '#/components/schemas/Membro'
+    ConviteEntrada:
+      type: object
+      additionalProperties: false
+      required: [nome, email, papeis]
+      properties:
+        nome:
+          type: string
+          minLength: 2
+          maxLength: 80
+        email:
+          type: string
+          format: email
+          maxLength: 120
+        papeis:
+          $ref: '#/components/schemas/ListaPapeis'
+    ConviteCriado:
+      type: object
+      required: [membro, convite]
+      properties:
+        membro:
+          $ref: '#/components/schemas/Membro'
+        convite:
+          type: string
+          enum: [enviado, falhou]
+          description: falhou = o membro foi criado, mas o e-mail não saiu; reenvie por POST /v1/equipe/{id}/convite.
+    PapeisEntrada:
+      type: object
+      additionalProperties: false
+      required: [papeis]
+      properties:
+        papeis:
+          $ref: '#/components/schemas/ListaPapeis'

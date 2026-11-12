@@ -50,7 +50,7 @@ Fatos verificados no código-fonte do Zitadel v4.20.0 (`cmd/defaults.yaml` e `in
    - A resposta é **sempre a mesma** ("Se o e-mail puder ser usado, você vai receber um convite"), exista ou não cadastro com aquele e-mail. Assim a rota não serve para descobrir quem é cliente.
 6. **Equipe:**
    - O dono convida por e-mail com papéis entre `dono`, `projetista`, `producao` e `leitura`; o fluxo é o mesmo (usuário sem senha, autorização, convite).
-   - O dono pode alterar papéis (`UpdateAuthorization`, que substitui a lista inteira) e remover membros (`DeleteAuthorization` e desativação do usuário).
+   - O dono pode alterar papéis (`UpdateAuthorization`, que substitui a lista inteira) e remover membros (`DeleteAuthorization` e remoção do usuário; ver detalhes da F3.4d).
    - Tudo só na organização **do próprio token**: o `cadastro-svc` lê a organização da claim `urn:zitadel:iam:user:resourceowner:id` do JWT validado e nunca de um parâmetro.
    - **Invariante (Z23):** toda empresa tem pelo menos um dono ativo. Rebaixar ou remover o último dono responde `409 EQUIPE_ULTIMO_DONO`.
    - As mudanças são serializadas por empresa com uma trava em memória (uma réplica), o que evita que dois donos se rebaixem ao mesmo tempo.
@@ -62,7 +62,7 @@ Fatos verificados no código-fonte do Zitadel v4.20.0 (`cmd/defaults.yaml` e `in
    - o widget do Turnstile exige `script-src` e `frame-src` de `https://challenges.cloudflare.com`;
    - essa exceção vale **só** nessa página; o editor continua sem nenhuma origem externa;
    - os Termos de Uso e a Política de Privacidade (`docs/legal/`, versão `2026-11-11`) são publicados como páginas estáticas, e a versão aceita precisa ser igual a `VERSAO_TERMOS` do `cadastro-svc`.
-10. **O BFF não repassa o token do usuário ao `cadastro-svc`**, mesmo com sessão aberta. A verificação de origem nas escritas continua valendo, e o IP do cliente é o calculado pelo próprio BFF.
+10. **O BFF não repassa o token do usuário ao `cadastro-svc` em `/v1/cadastro`**, mesmo com sessão aberta. Só as rotas de equipe (`/v1/equipe*`, F3.4d) levam o token, porque é dele que vêm a organização e o papel. A verificação de origem nas escritas continua valendo, e o IP do cliente é o calculado pelo próprio BFF.
 
 ## Alternativas descartadas
 - **Tela de registro de organização do próprio Zitadel com Actions:** a concessão do projeto e o papel exigiriam um *webhook* com a mesma credencial, e o formulário não teria Turnstile nem aceite de termos versionado.
@@ -138,3 +138,22 @@ Conferidos nos `.proto` e no código Go da tag v4.20.0 (`proto/zitadel/{org,user
   - Entrada só do pod `bff`. O chart ganhou `entradaDaObservabilidade` (padrão `true`; `false` aqui).
   - Saída: DNS, Zitadel (`2.25.140.67/32:443`) e a internet pública **só na 443**, sem redes privadas, CGNAT nem link-local. A exceção existe porque os IPs da Cloudflare são anycast e não dá para fixá-los.
 - **Orçamento:** a quota do namespace `esquadro` sobe para 896 Mi e 2,5 CPU de limite. Com 768 Mi, o pod extra do RollingUpdate do `projeto-svc` seria recusado.
+
+## Detalhes de implementação (F3.4d, 2026-11-12)
+Conferidos em `proto/zitadel/{authorization,user,filter}/v2/*.proto` e em `internal/command/user_v2.go` da tag v4.20.0.
+- **Rotas do `cadastro-svc`** (contrato 1.11.0), todas autenticadas pelo access token que o BFF repassa **só** em `/v1/equipe*`:
+  - `GET /v1/equipe`: lista os membros;
+  - `POST /v1/equipe/convites`: convida;
+  - `POST /v1/equipe/{id}/convite`: reenvia o convite de um pendente;
+  - `PUT /v1/equipe/{id}/papeis`: substitui os papéis;
+  - `DELETE /v1/equipe/{id}`: remove.
+- **Token:** validado com o mesmo adaptador dos outros serviços (`@esquadro/identidade`: emissor `ZITADEL_URL`, audiência `ZITADEL_PROJETO_ID`, JWKS do Zitadel). A organização vem da claim `urn:zitadel:iam:user:resourceowner:id`; o adaptador passa a expor esse id (`organizacao`) além do tenant.
+- **Quem é membro (R23a):** usuário humano da organização com autorização no projeto Esquadro (`ListAuthorizations` filtrado por projeto e organização, e `ListUsers` por `inUserIdsQuery`). O resto da organização é invisível para a tela. Isso protege a organização dona do projeto, onde ficam também o administrador do Zitadel e o usuário de máquina.
+- **Situação do membro:** no Zitadel v4, o usuário criado sem senha já nasce `USER_STATE_ACTIVE` (e não `INITIAL`), o que a integração real mostrou. Por isso `ativo` quer dizer "aceitou o convite": `human.email.isVerified` ou `human.passwordChanged` presente. `LOCKED`, `INACTIVE` ou autorização desativada dão `inativo`.
+- **Remoção (R23d):** `DeleteAuthorization` primeiro (corta o acesso mesmo que o passo seguinte falhe) e depois `DeleteUser`, que libera o e-mail. A desativação, prevista antes, foi descartada porque prenderia o e-mail para sempre e porque o Zitadel recusa desativar usuário ainda pendente (`Errors.User.CantDeactivateInitial`). Na organização dona do projeto, só a autorização sai. Uma nova tentativa depois de falha parcial é idempotente (`not_found` conta como feito).
+- **Convite (R23c):** `CreateUser` sem senha e `CreateAuthorization` com os papéis; se a autorização falha, o usuário recém-criado é apagado (503, nada fica). Depois, `CreateInviteCode` com `sendCode`; falha aqui responde 201 com `convite: "falhou"`. O reenvio usa o mesmo `CreateInviteCode`, que invalida o código anterior.
+- **Z23 sob concorrência:** cada mudança de equipe roda serializada por organização (`trava.serializar`). Dentro da vez, o serviço relê membros e autorizações, verifica Z23 sobre o estado **depois** da operação e só então escreve. Como as consultas do Zitadel vêm de projeções (consistência eventual), depois de cada escrita o serviço espera a leitura refletir a mudança (até 3 s, em passos de 150 ms) antes de liberar a vez. Assim, o pedido seguinte nunca decide com dado velho. Se o prazo estourar, a vez é liberada e um aviso vai para o log.
+- **Limites:** 20 convites (novos ou reenviados) por organização em 24 h e 80 no total em 24 h. Somados aos 200 do autocadastro, ficam em 280, abaixo da cota de 300/dia do Brevo.
+- **Respostas de erro:** 401 `NAO_AUTENTICADO`, 403 `SEM_PERMISSAO` (não é dono), 404 `EQUIPE_MEMBRO_NAO_ENCONTRADO` (inclusive membro de outra empresa, Z25), 409 `EQUIPE_ULTIMO_DONO`, `EQUIPE_EMAIL_EM_USO` e `EQUIPE_JA_ATIVO`, 422 `REQUISICAO_INVALIDA`, 429 `EQUIPE_LIMITE_CONVITES` e 503 `SERVICO_INDISPONIVEL`.
+- **Revelação de e-mail:** `EQUIPE_EMAIL_EM_USO` diz a um dono autenticado que um e-mail já tem conta. É aceito: sem isso não haveria como explicar a recusa, e o limite de 20 por dia por empresa impede usar a rota para varrer e-mails. O autocadastro, que é público, continua sem revelar nada (R20).
+- **Testes:** além dos testes de rota, um teste baseado em modelo (`fast-check`, `test/equipe.prop.test.ts`) aplica sequências aleatórias e concorrentes de convites, mudanças de papel e remoções contra o Zitadel simulado e confere Z23 depois de cada passo.

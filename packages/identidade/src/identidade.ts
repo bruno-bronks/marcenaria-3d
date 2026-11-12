@@ -10,6 +10,8 @@ export interface Identidade {
   /** Identificador estável do usuário no provedor (claim `sub`); vai para a autoria das revisões. */
   sujeito: string;
   papeis: Papel[];
+  /** Id numérico da organização no Zitadel (claim `urn:zitadel:iam:user:resourceowner:id`); o cadastro-svc usa para a equipe. */
+  organizacao?: string;
 }
 
 /** Lê a identidade de uma requisição; `null` = não autenticado. Lança `TokenInvalido` para token presente e ruim. */

@@ -223,6 +223,19 @@ describe("proxy /v1", () => {
     expect(outro.json().servico).toBe("projeto");
   });
 
+  it("/v1/equipe vai para o cadastro-svc COM o token da sessão; escrita de outra origem para no BFF; /v1/equipes não desvia", async () => {
+    const { sessao } = await entrar();
+    const r = await app.inject({ method: "GET", url: "/v1/equipe", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, authorization: "Bearer forjado" } });
+    expect(r.json()).toMatchObject({ servico: "cadastro", url: "/v1/equipe", cookie: null });
+    expect(r.json().authorization).toMatch(/^Bearer eyJ/);
+    const del = await app.inject({ method: "DELETE", url: "/v1/equipe/123", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP } });
+    expect(del.json()).toMatchObject({ servico: "cadastro", url: "/v1/equipe/123" });
+    const fora = await app.inject({ method: "PUT", url: "/v1/equipe/123/papeis", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: "https://malicioso.com", "content-type": "application/json" }, payload: "{}" });
+    expect(fora.statusCode).toBe(403);
+    const outro = await app.inject({ method: "GET", url: "/v1/equipes", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });
+    expect(outro.json().servico).toBe("projeto");
+  });
+
   it("/v1/exportacoes vai para o producao-svc, com token e cabeçalhos do arquivo de volta", async () => {
     const { sessao } = await entrar();
     const r = await app.inject({ method: "GET", url: "/v1/exportacoes/csv?projetoId=p1&rev=1", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });

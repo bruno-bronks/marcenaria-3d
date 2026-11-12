@@ -6,11 +6,14 @@ import type { AddressInfo } from "node:net";
 import type { KeyObject } from "node:crypto";
 import { jwtVerify } from "jose";
 
-export type Operacao = "token" | "buscar" | "organizacao" | "remover" | "usuario" | "concessao" | "autorizacao" | "convite";
+export type Operacao = "token" | "buscar" | "organizacao" | "remover" | "usuario" | "concessao" | "autorizacao" | "convite"
+  | "usuarios-org" | "autorizacoes" | "atualizar-aut" | "remover-aut" | "remover-usuario";
 
 export interface Chamada { operacao: Operacao; metodo: string; caminho: string; corpo: any; headers: IncomingMessage["headers"] }
 
-export interface Usuario { id: string; org: string; username: string; email: string; inicializado: boolean }
+export interface Usuario { id: string; org: string; username: string; email: string; inicializado: boolean; nome?: string; maquina?: boolean; bloqueado?: boolean }
+
+export interface Aut { id: string; userId: string; projectId: string; org: string; roleKeys: string[]; inativa?: boolean }
 
 interface Falha { status: number; codigo: string; vezes: number }
 
@@ -22,7 +25,11 @@ export class ZitadelSimulado {
   usuarios: Usuario[] = [];
   orgs = new Map<string, string>();
   concessoes: Array<{ projectId: string; org: string; roleKeys: string[] }> = [];
-  autorizacoes: Array<{ userId: string; projectId: string; org: string; roleKeys: string[] }> = [];
+  autorizacoes: Aut[] = [];
+  /** Quantas leituras de autorizações, depois de cada escrita, ainda devolvem o estado de antes (projeção atrasada). */
+  atrasoProjecao = 0;
+  private fotoAut: Aut[] | null = null;
+  private leiturasVelhas = 0;
   convites: string[] = [];
   /** Segundos de validade dos tokens emitidos. */
   expiraEm = 3600;
@@ -48,6 +55,7 @@ export class ZitadelSimulado {
   limpar() {
     this.chamadas = []; this.usuarios = []; this.orgs.clear(); this.concessoes = []; this.autorizacoes = []; this.convites = [];
     this.falhas.clear(); this.atrasos = {}; this.buscaCega = false; this.expiraEm = 3600; this.forcarIdOrg = null;
+    this.atrasoProjecao = 0; this.fotoAut = null; this.leiturasVelhas = 0;
   }
 
   async iniciar() {
@@ -73,13 +81,15 @@ export class ZitadelSimulado {
     let corpo: any = null;
     if (op === "token") corpo = Object.fromEntries(new URLSearchParams(texto));
     else if (texto) corpo = JSON.parse(texto);
-    this.chamadas.push({ operacao: op, metodo, caminho, corpo, headers: req.headers });
-    const atraso = this.atrasos[op];
+    let op2: Operacao = op;
+    if (op === "buscar" && corpo?.queries?.[0]?.organizationIdQuery) op2 = "usuarios-org";
+    this.chamadas.push({ operacao: op2, metodo, caminho, corpo, headers: req.headers });
+    const atraso = this.atrasos[op2];
     if (atraso) await new Promise((r) => setTimeout(r, atraso));
 
-    const falha = this.falhas.get(op);
+    const falha = this.falhas.get(op2);
     if (falha) {
-      if (--falha.vezes <= 0) this.falhas.delete(op);
+      if (--falha.vezes <= 0) this.falhas.delete(op2);
       return erro(falha.status, falha.codigo, `falha simulada para ${JSON.stringify(corpo)}`);
     }
 
@@ -99,8 +109,54 @@ export class ZitadelSimulado {
     if (!auth.startsWith("Bearer ") || !this.tokens.has(auth.slice(7))) return erro(401, "unauthenticated", "token inválido");
     if (connect && req.headers["connect-protocol-version"] !== "1") return erro(415, "invalid_argument", "connect-protocol-version ausente");
 
+    const opFinal = op2;
     const id = () => `3000${String(++this.seq).padStart(14, "0")}`;
-    switch (op) {
+    const antesDeEscrever = () => {
+      if (this.atrasoProjecao > 0) { this.fotoAut = this.autorizacoes.map((a) => ({ ...a, roleKeys: [...a.roleKeys] })); this.leiturasVelhas = this.atrasoProjecao; }
+    };
+    switch (opFinal) {
+      case "usuarios-org": {
+        const org = corpo.queries?.[0]?.organizationIdQuery?.organizationId;
+        // Como o Zitadel v4: usuário criado sem senha já é ACTIVE; o aceite aparece no e-mail verificado e em passwordChanged.
+        const estado = (u: Usuario) => u.bloqueado ? "USER_STATE_LOCKED" : "USER_STATE_ACTIVE";
+        return json(200, { result: this.usuarios.filter((u) => u.org === org).map((u) => ({
+          userId: u.id, state: estado(u), username: u.username, details: { resourceOwner: u.org },
+          ...(u.maquina ? { machine: { name: u.username } } : { human: { profile: { givenName: "x", familyName: "y", displayName: u.nome ?? u.username }, email: { email: u.email, isVerified: u.inicializado }, ...(u.inicializado ? { passwordChanged: "2026-11-12T10:00:00Z" } : {}) } }),
+        })) });
+      }
+      case "autorizacoes": {
+        const f = corpo.filters ?? [];
+        const proj = f.find((x: any) => x.projectId)?.projectId.id;
+        const org = f.find((x: any) => x.organizationId)?.organizationId.id;
+        if (!proj || !org) return erro(400, "invalid_argument", "filtros");
+        let base = this.autorizacoes;
+        if (this.leiturasVelhas > 0 && this.fotoAut) { this.leiturasVelhas--; base = this.fotoAut; }
+        return json(200, { pagination: { totalResult: "0" }, authorizations: base.filter((a) => a.projectId === proj && a.org === org).map((a) => ({
+          id: a.id, project: { id: a.projectId }, organization: { id: a.org }, user: { id: a.userId },
+          state: a.inativa ? "STATE_INACTIVE" : "STATE_ACTIVE", roles: a.roleKeys.map((key) => ({ key })),
+        })) });
+      }
+      case "atualizar-aut": {
+        const a = this.autorizacoes.find((x) => x.id === corpo.id);
+        if (!a) return erro(404, "not_found", "Errors.Authorization.NotFound");
+        antesDeEscrever();
+        a.roleKeys = [...corpo.roleKeys];
+        return json(200, { changeDate: new Date().toISOString() });
+      }
+      case "remover-aut": {
+        if (!this.autorizacoes.some((x) => x.id === corpo.id)) return erro(404, "not_found", "Errors.Authorization.NotFound");
+        antesDeEscrever();
+        this.autorizacoes = this.autorizacoes.filter((x) => x.id !== corpo.id);
+        return json(200, { deletionDate: new Date().toISOString() });
+      }
+      case "remover-usuario": {
+        const uid = decodeURIComponent(caminho.split("/")[3]!);
+        if (!this.usuarios.some((u) => u.id === uid)) return erro(404, "not_found", "Errors.User.NotFound");
+        antesDeEscrever();
+        this.usuarios = this.usuarios.filter((u) => u.id !== uid);
+        this.autorizacoes = this.autorizacoes.filter((a) => a.userId !== uid);   // o Zitadel apaga as autorizações junto
+        return json(200, { details: { sequence: "1" } });
+      }
       case "buscar": {
         const alvo = JSON.stringify(corpo).toLowerCase();
         const achados = this.buscaCega ? [] : this.usuarios.filter((u) => alvo.includes(`"${u.email.toLowerCase()}"`));
@@ -134,7 +190,8 @@ export class ZitadelSimulado {
         return json(200, { creationDate: new Date().toISOString() });
       case "autorizacao": {
         const a = id();
-        this.autorizacoes.push({ userId: corpo.userId, projectId: corpo.projectId, org: corpo.organizationId, roleKeys: corpo.roleKeys });
+        antesDeEscrever();
+        this.autorizacoes.push({ id: a, userId: corpo.userId, projectId: corpo.projectId, org: corpo.organizationId, roleKeys: corpo.roleKeys });
         return json(200, { id: a, creationDate: new Date().toISOString() });
       }
       case "convite": {
@@ -150,13 +207,17 @@ export class ZitadelSimulado {
 
   private operacao(metodo: string, caminho: string): Operacao | null {
     if (metodo === "POST" && caminho === "/oauth/v2/token") return "token";
-    if (metodo === "POST" && caminho === "/v2/users") return "buscar";
+    if (metodo === "POST" && caminho === "/v2/users") return "buscar";   // ou usuarios-org (decidido pelo corpo, abaixo)
     if (metodo === "POST" && caminho === "/v2/organizations") return "organizacao";
     if (metodo === "DELETE" && /^\/v2\/organizations\/[^/]+$/.test(caminho)) return "remover";
     if (metodo === "POST" && caminho === "/v2/users/new") return "usuario";
     if (metodo === "POST" && caminho === "/zitadel.project.v2.ProjectService/CreateProjectGrant") return "concessao";
     if (metodo === "POST" && caminho === "/zitadel.authorization.v2.AuthorizationService/CreateAuthorization") return "autorizacao";
     if (metodo === "POST" && /^\/v2\/users\/[^/]+\/invite_code$/.test(caminho)) return "convite";
+    if (metodo === "DELETE" && /^\/v2\/users\/[^/]+$/.test(caminho)) return "remover-usuario";
+    if (metodo === "POST" && caminho === "/zitadel.authorization.v2.AuthorizationService/ListAuthorizations") return "autorizacoes";
+    if (metodo === "POST" && caminho === "/zitadel.authorization.v2.AuthorizationService/UpdateAuthorization") return "atualizar-aut";
+    if (metodo === "POST" && caminho === "/zitadel.authorization.v2.AuthorizationService/DeleteAuthorization") return "remover-aut";
     return null;
   }
 }

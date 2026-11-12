@@ -164,6 +164,9 @@ importers:
 
   services/cadastro-svc:
     dependencies:
+      '@esquadro/identidade':
+        specifier: workspace:*
+        version: link:../../packages/identidade
       fastify:
         specifier: 5.12.7
         version: 5.12.7
@@ -177,6 +180,9 @@ importers:
       '@types/node':
         specifier: 22.10.2
         version: 22.10.2
+      fast-check:
+        specifier: 3.23.2
+        version: 3.23.2
       testcontainers:
         specifier: 12.2.1
         version: 12.2.1
