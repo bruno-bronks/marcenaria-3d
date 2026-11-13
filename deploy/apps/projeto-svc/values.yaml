@@ -3,16 +3,18 @@ dono: time-projeto
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-projeto-svc
   # Atualizado por PR automático do workflow release.yml (nunca à mão).
-  digest: "sha256:cfda446a4aa7cdb4f902e467c5ecb44753e67576547b111d7bc4abb9f7f2e50e"   # 0.1.0-ab8d9b5
+  digest: "sha256:c99240f13cdff956ed9a02021b8fd7d37543910ebefa862f933c94791de06e99"   # 0.1.0-6813fd5
 replicas: 1
 # F2.3: só o BFF chama o projeto-svc (ClusterIP + NetworkPolicy); o nginx do host não fala mais com ele.
 servico:
   tipo: ClusterIP
-ingressoDe:                  # BFF (API) e producao-svc (lê o projeto para exportar — ADR-0017)
+ingressoDe:                  # BFF (API), producao-svc (lê o projeto para exportar — ADR-0017) e cadastro-svc (limite de usuários — ADR-0021 §5)
   - podSelector:
       matchLabels: { app.kubernetes.io/name: bff }
   - podSelector:
       matchLabels: { app.kubernetes.io/name: producao-svc }
+  - podSelector:
+      matchLabels: { app.kubernetes.io/name: cadastro-svc }
 imagePullSecrets: [ghcr]     # pacote privado no GHCR
 recursos:                    # orçamento ADR-0013 (≤ 1,5 GB no total)
   requests: { cpu: 50m, memory: 64Mi }
@@ -21,6 +23,10 @@ env:
   LOG_LEVEL: info
   # F2.3: a API de projetos exige o access token JWT do Zitadel (repassado pelo BFF). Nunca TENANT_PADRAO aqui.
   OIDC_ISSUER: https://auth.bronks.ia.br
+  # F3.5a (ADR-0021): a organização dona do Esquadro tem o plano Indústria de cortesia, sem vencimento. Não é segredo.
+  ASSINATURA_CORTESIA: "398858314491953198"
+  # Valores dos planos ainda provisórios (padrão do código): a cobrança fica desligada até os definitivos e os Termos novos.
+  COBRANCA_HABILITADA: "false"
 # Postgres nativo da VPS (ADR-0014): credenciais só no Secret criado pelo preparar-postgres.sh
 envDeSecret:
   - { nome: DATABASE_URL, secret: postgres-projeto, chave: DATABASE_URL }
