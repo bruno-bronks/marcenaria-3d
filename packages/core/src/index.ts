@@ -36,3 +36,8 @@ export {
   validarDocumento, contrasteComBranco, corComContraste, inspecionarImagem, logoDentroDosLimites,
   CONTRASTE_MINIMO, LOGO_MAX_BYTES, LOGO_MAX_LADO, type InfoImagem, type TipoImagem,
 } from "./empresa/perfil";
+export {
+  IDS_PLANO, PLANOS_PADRAO, DIA_MS, TESTE_DIAS, CARENCIA_DIAS, AVISO_TESTE_DIAS, AVISO_VENCIMENTO_DIAS, VALOR_MINIMO,
+  planoEfetivo, avisoDaAssinatura, novaAssinatura, planoPorId, podeCrescer, somarMeses, mesesDoCiclo, valorDoCiclo, creditar, validarPlanos,
+  type PlanoId, type Ciclo, type Situacao, type Plano, type Assinatura, type Efetivo, type Aviso,
+} from "./assinatura/planos";

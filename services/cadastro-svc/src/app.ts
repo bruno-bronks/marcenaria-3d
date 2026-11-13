@@ -12,7 +12,7 @@ import { TurnstileIndisponivel, type VerificadorTurnstile } from "./adapters/out
 import { CadastroIndisponivel, type SagaCadastro } from "./application/cadastro";
 import type { Limitador } from "./application/limites";
 import { TokenInvalido, type Autenticador, type Identidade } from "@esquadro/identidade";
-import { ErroEquipe, type Ator, type Equipe, type Papel } from "./application/equipe";
+import { ErroEquipe, ErroLimitePlano, type Ator, type Equipe, type Papel } from "./application/equipe";
 
 export const NOME_SERVICO = "cadastro-svc";
 export const MENSAGEM_ACEITO = "Se o e-mail puder ser usado, você vai receber um convite para definir a senha.";
@@ -252,7 +252,7 @@ export function criarApp({ config, saga, turnstile, limites, equipe = null, aute
         return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar");
       }
       if (!id.papeis.includes("dono")) return problema(reply, 403, "SEM_PERMISSAO", "Só o dono da empresa gerencia a equipe");
-      (req as ComAtor)[ATOR] = { organizacao: id.organizacao, sujeito: id.sujeito };
+      (req as ComAtor)[ATOR] = { organizacao: id.organizacao, sujeito: id.sujeito, autorizacao: req.headers.authorization };
     });
     // Corpo de equipe: aparar textos e e-mail em minúsculas antes da validação.
     escopo.addHook("preValidation", async (req) => {
@@ -266,7 +266,8 @@ export function criarApp({ config, saga, turnstile, limites, equipe = null, aute
     const falhou = (reply: FastifyReply, e: unknown) => {
       if (e instanceof ErroEquipe) {
         if (e.retryAfterS) reply.header("retry-after", String(e.retryAfterS));
-        return problema(reply, e.status, e.codigo, e.titulo, e.detalhe ? { detail: e.detalhe } : {});
+        const extra = e instanceof ErroLimitePlano ? { limite: e.limite, emUso: e.emUso, plano: e.plano } : {};
+        return problema(reply, e.status, e.codigo, e.titulo, { ...(e.detalhe ? { detail: e.detalhe } : {}), ...extra });
       }
       reply.request.log.error({ erro: e instanceof Error ? e.name : typeof e }, "equipe.erro_inesperado");
       return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível concluir agora. Tente de novo em alguns minutos.");

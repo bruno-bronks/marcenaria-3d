@@ -2,6 +2,14 @@
 import type pg from "pg";
 import { aplicar, type ProjetoEditor } from "@esquadro/editor-estado";
 import type { OperacaoRecebida, RegistroProjeto, RepositorioProjetos, ResultadoOperacoes } from "../../../application/projetos";
+
+/** Serializa, por empresa, "contar ativos e então criar/desarquivar" (dois pedidos simultâneos não furam o limite, R9c). */
+async function travarAtivos(c: pg.PoolClient, tenant: string) {
+  await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`projetos-ativos:${tenant}`]);
+}
+async function contar(c: pg.PoolClient): Promise<number> {
+  return (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM projeto WHERE NOT arquivado")).rows[0]!.n;
+}
 import { comTenant } from "./pool";
 
 interface Linha { id: string; rev: number; documento: ProjetoEditor; criado_em: Date; atualizado_em: Date }
@@ -16,9 +24,9 @@ export function criarRepositorioProjetos(pool: pg.Pool): RepositorioProjetos {
   }
 
   return {
-    listar: (tenant, limite) => comTenant(pool, tenant, async (c) => {
+    listar: (tenant, limite, arquivados = false) => comTenant(pool, tenant, async (c) => {
       const { rows } = await c.query(
-        "SELECT id, nome, rev, qtd_modulos, atualizado_em FROM projeto WHERE NOT arquivado ORDER BY atualizado_em DESC, id LIMIT $1", [limite]);
+        "SELECT id, nome, rev, qtd_modulos, atualizado_em FROM projeto WHERE arquivado = $2 ORDER BY atualizado_em DESC, id LIMIT $1", [limite, arquivados]);
       return rows.map((r) => ({ id: r.id, nome: r.nome, rev: r.rev, qtdModulos: r.qtd_modulos, atualizadoEm: r.atualizado_em.toISOString() }));
     }),
 
@@ -27,7 +35,14 @@ export function criarRepositorioProjetos(pool: pg.Pool): RepositorioProjetos {
       return rows[0] ? registro(rows[0]) : null;
     }),
 
-    criar: (tenant, projeto, autor) => comTenant(pool, tenant, async (c) => {
+    criar: (tenant, projeto, autor, limiteAtivos = null) => comTenant(pool, tenant, async (c) => {
+      if (limiteAtivos !== null) {
+        await travarAtivos(c, tenant);
+        const emUso = await contar(c);
+        // Projeto que já existe continua respondendo "já existe" (o editor trata como sincronizado), mesmo sem vaga.
+        const existe = (await c.query("SELECT 1 FROM projeto WHERE id = $1", [projeto.id])).rowCount;
+        if (!existe && emUso >= limiteAtivos) return { ok: false as const, motivo: "limite" as const, emUso };
+      }
       const { rows } = await c.query<Linha>(
         `INSERT INTO projeto (tenant_id, id, nome, rev, documento, qtd_modulos) VALUES ($1, $2, $3, 1, $4, $5)
          ON CONFLICT (tenant_id, id) DO NOTHING RETURNING ${COLUNAS}`,
@@ -48,6 +63,21 @@ export function criarRepositorioProjetos(pool: pg.Pool): RepositorioProjetos {
       await gravarRevisao(c, tenant, id, rows[0]!.rev, doc, autor);
       return { ok: true as const, registro: registro(rows[0]!) };
     }),
+
+    arquivar: (tenant, id, arquivado, limiteAtivos = null) => comTenant(pool, tenant, async (c) => {
+      if (!arquivado && limiteAtivos !== null) await travarAtivos(c, tenant);
+      const atual = await c.query<{ arquivado: boolean }>("SELECT arquivado FROM projeto WHERE id = $1 FOR UPDATE", [id]);
+      if (!atual.rows[0]) return { ok: false as const, motivo: "nao-encontrado" as const };
+      if (atual.rows[0].arquivado === arquivado) return { ok: true as const };   // idempotente
+      if (!arquivado && limiteAtivos !== null) {
+        const emUso = await contar(c);
+        if (emUso >= limiteAtivos) return { ok: false as const, motivo: "limite" as const, emUso };
+      }
+      await c.query("UPDATE projeto SET arquivado = $2 WHERE id = $1", [id, arquivado]);
+      return { ok: true as const };
+    }),
+
+    contarAtivos: (tenant) => comTenant(pool, tenant, contar),
 
     revisoes: (tenant, id, limite) => comTenant(pool, tenant, async (c) => {
       const existe = await c.query("SELECT 1 FROM projeto WHERE id = $1", [id]);

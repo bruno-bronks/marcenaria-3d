@@ -19,6 +19,8 @@ import { criarRepositorioProducao } from "../src/modulos/producao/repositorio";
 import { processarOutbox } from "../src/modulos/producao/consumidor-outbox";
 import { tratadoresOutbox } from "../src/modulos/producao/tratadores";
 import { criarRepositorioEmpresa } from "../src/modulos/empresa/repositorio";
+import { criarRepositorioAssinatura } from "../src/modulos/assinatura/repositorio";
+import { criarServicoAssinatura } from "../src/modulos/assinatura/servico";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO = "398864433880760367";
 const ORG_A = "398856000000000501", ORG_B = "398856000000000502";
@@ -51,6 +53,7 @@ beforeAll(async () => {
     config, verificacoes: [],
     projetos: criarRepositorioProjetos(pool), catalogo: criarRepositorioCatalogo(pool),
     comercial: criarRepositorioComercial(pool), linkPublico: criarRepositorioLinkPublico(pool), producao, empresa: criarRepositorioEmpresa(pool),
+    assinatura: criarServicoAssinatura({ repo: criarRepositorioAssinatura(pool), config: config.assinatura }),
     autenticar: autenticadorOidc({ ...config.oidc!, chaves: createLocalJWKSet({ keys: [jwk] }) }),
     aoRegistrarRota: (m, url) => rotas.add(`${m} ${url}`),
   });
@@ -123,6 +126,18 @@ const CASOS: [rota: string, caso: Caso][] = [
   ["PUT /v1/projetos/:id", async (b) => {
     naoEncontrado(await pedir(b, "PUT", `/v1/projetos/${A.projeto}`, { projeto: { id: A.projeto, name: "Invadido", modules: [] } }, { "if-match": `"${A.rev}"` }));
     await projetoDaAIntacto();
+  }],
+  ["POST /v1/projetos/:id/arquivar", async (b) => {
+    naoEncontrado(await pedir(b, "POST", `/v1/projetos/${A.projeto}/arquivar`));
+    expect(JSON.stringify((await pedir(await token(ORG_A), "GET", "/v1/projetos")).json())).toContain(A.projeto);   // continua ativo na A
+  }],
+  ["POST /v1/projetos/:id/desarquivar", async (b) => naoEncontrado(await pedir(b, "POST", `/v1/projetos/${A.projeto}/desarquivar`))],
+  // Assinatura (R9d): a empresa vem do token; a B vê só a própria assinatura e a própria contagem de projetos.
+  ["GET /v1/assinatura", async (b) => {
+    const daB = (await pedir(b, "GET", "/v1/assinatura")).json();
+    const daA = (await pedir(await token(ORG_A), "GET", "/v1/assinatura")).json();
+    expect(daA.uso.projetosAtivos).toBeGreaterThanOrEqual(1);
+    expect(daB.uso.projetosAtivos).toBe(0);
   }],
   ["POST /v1/projetos/:id/operacoes", async (b) => {
     naoEncontrado(await pedir(b, "POST", `/v1/projetos/${A.projeto}/operacoes`, { dispositivoId: "invasor", operacoes: [{ seq: 1, comando: { t: "projeto.renomear", nome: "Invadido" } }] }));

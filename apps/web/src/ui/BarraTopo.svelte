@@ -11,15 +11,20 @@
 
   import { podeVerOrdens } from "../lib/ordens";
   import { podeGerirEquipe } from "../lib/equipe";
+  import { criarAssinaturaApi, type ResumoArquivado } from "../lib/assinatura";
 
   import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
 
-  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirProducao, aoAbrirEmpresa, aoAbrirEquipe, empresa }: {
+  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirProducao, aoAbrirEmpresa, aoAbrirEquipe, aoAbrirPlano, empresa, assinaturaApi = criarAssinaturaApi() }: {
     editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void; conta: EstadoConta; sync?: Sincronizador;
     aoAbrirProducao?: () => void;
     aoAbrirEmpresa?: () => void;
     /** Equipe (F3.4d): só o dono. */
     aoAbrirEquipe?: () => void;
+    /** Plano (F3.5a): todos os papéis com login. */
+    aoAbrirPlano?: () => void;
+    /** Arquivar e desarquivar projetos (R9c). */
+    assinaturaApi?: ReturnType<typeof criarAssinaturaApi>;
     /** Empresa da sessão: o padrão comercial dela vale para os projetos novos. */
     empresa?: EmpresaSessao;
   } = $props();
@@ -29,6 +34,10 @@
   const veEmpresa = $derived(!!aoAbrirEmpresa && conta.autenticado);
   const veEquipe = $derived(!!aoAbrirEquipe && conta.estado !== "carregando" && !!conta.estado?.autenticado && podeGerirEquipe(conta.estado.papeis));
   let soNaNuvem = $state<ResumoRemoto[]>([]);
+  let arquivados = $state<ResumoArquivado[]>([]);
+  let ocupado = $state<string | null>(null);
+  /** Arquivar mexe na nuvem: só quem escreve projetos (dono e projetista, R5). */
+  const escreve = $derived(conta.estado !== "carregando" && !!conta.estado?.autenticado && !!conta.estado.papeis?.some((p) => p === "dono" || p === "projetista"));
   let carregandoNuvem = $state(false);
   let dlgEntrar: HTMLDialogElement;
 
@@ -41,13 +50,38 @@
   async function abrirLista() {
     projetos = await editor.listarProjetos();
     soNaNuvem = [];
+    arquivados = [];
     dlgProjetos.showModal();
     if (sync && conta.autenticado) {
       carregandoNuvem = true;
       try { soNaNuvem = await sync.listarSoNaNuvem(projetos.map((p) => p.id)); }
       catch { avisar("Não foi possível listar os projetos da nuvem agora."); }
       finally { carregandoNuvem = false; }
+      const r = await assinaturaApi.arquivados();
+      if (r.ok) arquivados = r.itens;
     }
+  }
+  /** R9c: arquivar libera a vaga do plano; o projeto continua na nuvem e neste navegador. */
+  async function arquivar(p: ResumoProjeto) {
+    if (!confirm(`Arquivar "${p.nome}"? Ele sai da lista de projetos ativos e libera uma vaga do plano, mas continua guardado e pode ser desarquivado.`)) return;
+    ocupado = p.id;
+    try {
+      const r = await assinaturaApi.arquivar(p.id);
+      if (!r.ok) { avisar(r.mensagem); return; }
+      avisar(`"${p.nome}" arquivado.`);
+      sync?.agendar(0);   // um projeto que esperava vaga pode ir para a nuvem agora
+      const a = await assinaturaApi.arquivados();
+      if (a.ok) arquivados = a.itens;
+    } finally { ocupado = null; }
+  }
+  async function desarquivar(p: ResumoArquivado) {
+    ocupado = p.id;
+    try {
+      const r = await assinaturaApi.desarquivar(p.id);
+      if (!r.ok) { avisar(r.mensagem); return; }
+      arquivados = arquivados.filter((x) => x.id !== p.id);
+      avisar(`"${p.nome}" voltou para os projetos ativos.`);
+    } finally { ocupado = null; }
   }
   async function abrirDaNuvem(id: string) {
     try { await sync!.abrirDaNuvem(id); dlgProjetos.close(); avisar("Projeto baixado da nuvem"); }
@@ -110,6 +144,7 @@
   {#if veProducao}<button class="btn" type="button" onclick={aoAbrirProducao} title="Fila de ordens de produção das propostas aprovadas">Produção</button>{/if}
   {#if veEmpresa}<button class="btn" type="button" onclick={aoAbrirEmpresa} title="Perfil, logo e padrão comercial da empresa">Empresa</button>{/if}
   {#if veEquipe}<button class="btn" type="button" onclick={aoAbrirEquipe} title="Convidar pessoas e definir os papéis da equipe">Equipe</button>{/if}
+  {#if aoAbrirPlano && conta.autenticado}<button class="btn" type="button" onclick={aoAbrirPlano} title="Plano da empresa, limites e uso">Plano</button>{/if}
   <button class="btn" type="button" onclick={abrirNovo}>Novo</button>
   <button class="btn" type="button" onclick={abrirLista}>Projetos</button>
   <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>
@@ -147,6 +182,9 @@
         <li>
           <div><b>{p.nome}</b><small>{p.qtdModulos} módulos · alterado em {data(p.atualizado)} · {p.naNuvem ? "na nuvem" : "só neste navegador"}</small></div>
           <button class="btn sm" type="button" disabled={p.id === editor.projeto.id} onclick={async () => { await editor.abrir(p.id); dlgProjetos.close(); }}>Abrir</button>
+          {#if p.naNuvem && escreve && !arquivados.some((x) => x.id === p.id)}
+            <button class="btn sm" type="button" disabled={ocupado === p.id} onclick={() => arquivar(p)} title="Libera uma vaga do plano; o projeto continua guardado">Arquivar</button>
+          {/if}
           <button class="btn sm danger" type="button" onclick={() => excluir(p)}>{p.naNuvem ? "Remover daqui" : "Excluir"}</button>
         </li>
       {/each}
@@ -166,6 +204,17 @@
         </ul>
       {:else}
         <p class="vazio">Todos os seus projetos da nuvem já estão neste navegador.</p>
+      {/if}
+      {#if arquivados.length}
+        <h3 class="sec">Arquivados</h3>
+        <ul class="lista" aria-label="Projetos arquivados">
+          {#each arquivados as p (p.id)}
+            <li>
+              <div><b>{p.nome}</b><small>{p.qtdModulos} módulos · alterado em {new Date(p.atualizadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</small></div>
+              {#if escreve}<button class="btn sm" type="button" disabled={ocupado === p.id} onclick={() => desarquivar(p)}>Desarquivar</button>{/if}
+            </li>
+          {/each}
+        </ul>
       {/if}
     {:else if conta.demonstracao}
       <p class="vazio">Entre na sua conta para ver e guardar projetos na nuvem.</p>

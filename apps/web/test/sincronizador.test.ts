@@ -228,6 +228,21 @@ describe("sincronização com a nuvem", () => {
     expect(servidor.projetos.get(id)!.projeto.modules.some((m) => m.type === "nicho")).toBe(false);
   });
 
+  it("R9c: o plano chegou ao limite (402): o projeto fica só no navegador, sem insistir; com vaga, sobe no próximo ciclo", async () => {
+    const t = await montar();
+    t.editor.adicionarModulo("nicho");
+    t.servidor.falhas.push(new ErroNuvem("limite-do-plano", 402));
+    await t.sincronizar();
+    expect(t.sync.situacao).toBe("limite-do-plano");
+    expect(t.servidor.chamadas).toEqual(["criar"]);
+    await new Promise((r) => setTimeout(r, 20));   // sem novas tentativas sozinho (o backoff é 1–5 ms neste teste)
+    expect(t.servidor.chamadas).toEqual(["criar"]);
+    expect(t.servidor.projetos.has(t.editor.projeto.id)).toBe(false);
+    await t.sincronizar();                         // vaga liberada (arquivou outro projeto)
+    expect(t.sync.situacao).toBe("sincronizado");
+    expect(t.servidor.projetos.has(t.editor.projeto.id)).toBe(true);
+  });
+
   it("papel sem escrita (produção/leitura): não envia", async () => {
     const t = await montar({ podeEscrever: false });
     t.editor.adicionarModulo("nicho");

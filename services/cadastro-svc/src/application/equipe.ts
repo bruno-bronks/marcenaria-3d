@@ -13,6 +13,7 @@ import { ErroZitadel, type Autorizacao, type ClienteZitadel, type UsuarioDaOrgan
 import { PAPEIS } from "./cadastro";
 import type { Limitador } from "./limites";
 import type { TravaPorChave } from "./trava";
+import type { LerLimiteUsuarios } from "../adapters/out/projeto-svc";
 
 export type Papel = (typeof PAPEIS)[number];
 export type Situacao = "ativo" | "pendente" | "inativo";
@@ -20,7 +21,7 @@ export type Situacao = "ativo" | "pendente" | "inativo";
 export interface Membro { id: string; nome: string; email: string; papeis: Papel[]; situacao: Situacao; voce: boolean }
 
 /** Quem faz a operação: já autenticado e com papel dono (conferido na rota). */
-export interface Ator { organizacao: string; sujeito: string }
+export interface Ator { organizacao: string; sujeito: string; /** Cabeçalho Authorization do dono: repassado ao projeto-svc para ler o plano (ADR-0021 §5). */ autorizacao?: string }
 
 export interface NovoMembro { nome: string; email: string; papeis: Papel[] }
 
@@ -29,6 +30,14 @@ export class ErroEquipe extends Error {
   constructor(readonly status: number, readonly codigo: string, readonly titulo: string, readonly detalhe?: string, readonly retryAfterS?: number) {
     super(codigo);
     this.name = "ErroEquipe";
+  }
+}
+
+/** 402 PLANO_LIMITE_USUARIOS (contrato 1.12.0, LimiteDoPlano). */
+export class ErroLimitePlano extends ErroEquipe {
+  constructor(readonly plano: string, readonly limite: number, readonly emUso: number) {
+    super(402, "PLANO_LIMITE_USUARIOS", "O plano atual não permite mais pessoas na equipe",
+      `O plano permite ${limite} ${limite === 1 ? "pessoa" : "pessoas"}. Remova alguém ou mude de plano.`);
   }
 }
 
@@ -50,6 +59,8 @@ export interface DependenciasEquipe {
   trava: TravaPorChave;
   /** Convites (novos e reenviados) por organização e no total. */
   limites: Limitador;
+  /** Limite de usuários do plano efetivo (R9c). Ausente = sem limite (desenvolvimento e testes antigos). */
+  limiteUsuarios?: LerLimiteUsuarios | null;
   agora?: () => Date;
   dormir?: (ms: number) => Promise<void>;
   /** Espera pela projeção do Zitadel depois de cada escrita. */
@@ -66,7 +77,7 @@ function situacao(u: UsuarioDaOrganizacao, a: Autorizacao): Situacao {
 }
 const donoAtivo = (m: Membro) => m.situacao === "ativo" && m.papeis.includes("dono");
 
-export function criarEquipe({ zitadel, projetoId, orgDonaId, trava, limites, agora = () => new Date(),
+export function criarEquipe({ zitadel, projetoId, orgDonaId, trava, limites, limiteUsuarios = null, agora = () => new Date(),
   dormir = (ms) => new Promise((r) => setTimeout(r, ms)), esperaMaxMs = 3_000, passoMs = 150 }: DependenciasEquipe) {
 
   async function ler(ator: Ator, log: FastifyBaseLogger): Promise<Interno[]> {
@@ -138,6 +149,16 @@ export function criarEquipe({ zitadel, projetoId, orgDonaId, trava, limites, ago
         const emUso = () => new ErroEquipe(409, "EQUIPE_EMAIL_EM_USO", "Este e-mail já tem conta no Esquadro",
           "Cada pessoa participa de uma empresa só. Use outro e-mail ou peça para a pessoa sair da outra empresa.");
         if (existentes.length > 0) throw emUso();
+        // R9c: membros ativos e pendentes contra o limite do plano efetivo (lido no projeto-svc com o token do dono).
+        if (limiteUsuarios) {
+          let plano;
+          try { plano = await limiteUsuarios(ator.autorizacao ?? ""); }
+          catch (e) { log.error({ passo: "limite-usuarios", erro: e instanceof Error ? e.message : typeof e }, "equipe.falha"); throw INDISPONIVEL(); }
+          if (plano.limite !== null) {
+            const emUsoAgora = (await ler(ator, log)).filter((i) => i.membro.situacao !== "inativo").length;
+            if (emUsoAgora >= plano.limite) throw new ErroLimitePlano(plano.plano, plano.limite, emUsoAgora);
+          }
+        }
         consumirConvite(ator);
 
         let userId: string;

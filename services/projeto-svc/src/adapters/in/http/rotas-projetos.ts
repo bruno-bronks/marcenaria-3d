@@ -38,8 +38,22 @@ const IDENTIDADE = Symbol("identidade");
 type ComIdentidade = FastifyRequest & { [IDENTIDADE]?: Identidade };
 const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-export function registrarRotasProjetos(raiz: FastifyInstance, deps: { repo: RepositorioProjetos; autenticar: Autenticador; problema: Problema }) {
-  const { repo, autenticar, problema } = deps;
+/** Limite de projetos ativos do plano efetivo da empresa (R9c); ausente = sem limite (testes e desenvolvimento). */
+export type LimiteDeProjetos = (tenant: string) => Promise<{ plano: string; limite: number | null }>;
+
+/** 402 do contrato (LimiteDoPlano): nada foi alterado. */
+export function limiteDoPlano(reply: FastifyReply, codigo: "PLANO_LIMITE_PROJETOS" | "PLANO_LIMITE_USUARIOS", plano: string, limite: number, emUso: number) {
+  const title = codigo === "PLANO_LIMITE_PROJETOS" ? "O plano atual não permite mais projetos ativos" : "O plano atual não permite mais pessoas na equipe";
+  const detail = codigo === "PLANO_LIMITE_PROJETOS"
+    ? `O plano permite ${limite} ${limite === 1 ? "projeto ativo" : "projetos ativos"}. Arquive um projeto ou mude de plano.`
+    : `O plano permite ${limite} ${limite === 1 ? "pessoa" : "pessoas"}. Remova alguém ou mude de plano.`;
+  return reply.code(402).type("application/problem+json")
+    .send({ type: `https://esquadro.app/erros/${codigo}`, title, status: 402, codigo, detail, limite, emUso, plano, instance: reply.request.url.split("?")[0] });
+}
+
+export function registrarRotasProjetos(raiz: FastifyInstance, deps: { repo: RepositorioProjetos; autenticar: Autenticador; problema: Problema; limiteDeProjetos?: LimiteDeProjetos }) {
+  const { repo, autenticar, problema, limiteDeProjetos } = deps;
+  const limiteDe = async (tenant: string) => (limiteDeProjetos ? limiteDeProjetos(tenant) : { plano: "", limite: null });
   const quem = (req: FastifyRequest) => (req as ComIdentidade)[IDENTIDADE]!;
 
   raiz.register(async (app) => {
@@ -64,15 +78,28 @@ export function registrarRotasProjetos(raiz: FastifyInstance, deps: { repo: Repo
   const naoEncontrado = (r: FastifyReply) => problema(r, 404, "PROJETO_NAO_ENCONTRADO", "Projeto não encontrado");
   const normalizar = (doc: unknown) => normalizarProjeto(doc as Projeto, randomUUID);
 
-  app.get<{ Querystring: { limite?: number } }>("/v1/projetos", {
-    schema: { querystring: { type: "object", properties: { limite: { type: "integer", minimum: 1, maximum: 100 } } } },
-  }, async (req) => ({ itens: await repo.listar(quem(req).tenant, req.query.limite ?? 100), proximoCursor: null }));
+  app.get<{ Querystring: { limite?: number; arquivados?: string } }>("/v1/projetos", {
+    schema: { querystring: { type: "object", properties: { limite: { type: "integer", minimum: 1, maximum: 100 }, arquivados: { type: "string", enum: ["true", "false"] } } } },
+  }, async (req) => ({ itens: await repo.listar(quem(req).tenant, req.query.limite ?? 100, req.query.arquivados === "true"), proximoCursor: null }));
 
   app.post<{ Body: { projeto: unknown } }>("/v1/projetos", { schema: { body: corpoProjeto } }, async (req, reply) => {
-    const r = await repo.criar(quem(req).tenant, normalizar(req.body.projeto), quem(req).sujeito);
+    const { plano, limite } = await limiteDe(quem(req).tenant);
+    const r = await repo.criar(quem(req).tenant, normalizar(req.body.projeto), quem(req).sujeito, limite);
+    if (!r.ok && r.motivo === "limite") return limiteDoPlano(reply, "PLANO_LIMITE_PROJETOS", plano, limite!, r.emUso);
     if (!r.ok) return problema(reply, 409, "PROJETO_JA_EXISTE", "Já existe um projeto com este identificador");
     return reply.code(201).header("etag", etag(r.registro.rev)).send(r.registro);
   });
+
+  // R9c: arquivar libera a vaga do plano; o projeto continua legível. Desarquivar respeita o limite.
+  for (const [acao, arquivado] of [["arquivar", true], ["desarquivar", false]] as const) {
+    app.post<{ Params: { id: string } }>(`/v1/projetos/:id/${acao}`, { schema: { params: paramId } }, async (req, reply) => {
+      const { plano, limite } = arquivado ? { plano: "", limite: null } : await limiteDe(quem(req).tenant);
+      const r = await repo.arquivar(quem(req).tenant, req.params.id, arquivado, limite);
+      if (r.ok) return reply.code(204).send();
+      if (r.motivo === "limite") return limiteDoPlano(reply, "PLANO_LIMITE_PROJETOS", plano, limite!, r.emUso);
+      return naoEncontrado(reply);
+    });
+  }
 
   app.get<{ Params: { id: string } }>("/v1/projetos/:id", { schema: { params: paramId } }, async (req, reply) => {
     const r = await repo.obter(quem(req).tenant, req.params.id);

@@ -1,7 +1,7 @@
 // Serviço esqueleto da Fase F1: prova o "caminho até produção" (docs/08-microservicos/servicos.md §5).
 import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { CORE_VERSION } from "@esquadro/core";
+import { CORE_VERSION, PLANOS_PADRAO } from "@esquadro/core";
 import { criarApp } from "../src/app";
 import { lerConfig } from "../src/config";
 
@@ -66,7 +66,11 @@ describe("chassis do serviço", () => {
 
 describe("configuração (12-factor)", () => {
   it("usa padrões seguros", () => {
-    expect(lerConfig({})).toEqual({ porta: 8080, host: "0.0.0.0", nivelLog: "info", versao: "0.0.0-dev", tempoEncerramentoMs: 20000 });
+    expect(lerConfig({})).toEqual({
+      porta: 8080, host: "0.0.0.0", nivelLog: "info", versao: "0.0.0-dev", tempoEncerramentoMs: 20000,
+      // planos provisórios, nenhuma cortesia e cobrança DESLIGADA (ADR-0021 §4)
+      assinatura: { planos: PLANOS_PADRAO, cortesia: new Set(), cobrancaHabilitada: false },
+    });
   });
 
   it("rejeita porta inválida e nível de log desconhecido", () => {

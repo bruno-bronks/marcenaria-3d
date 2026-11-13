@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.11.0
+  version: 1.12.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -34,6 +34,8 @@ tags:
     description: Orçamentos (SPEC-003)
   - name: cadastro
     description: Autocadastro de marcenarias (SPEC-007 R18–R22, ADR-0020)
+  - name: assinatura
+    description: Plano efetivo, limites e uso da empresa (SPEC-007 R9–R11, ADR-0021)
   - name: equipe
     description: Equipe da empresa — convites, papéis e remoção (SPEC-007 R23, ADR-0020)
   - name: empresa
@@ -56,6 +58,13 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limite'
+        - name: arquivados
+          in: query
+          required: false
+          description: true lista só os arquivados; ausente ou false, só os ativos (R9c).
+          schema:
+            type: boolean
+            default: false
       responses:
         '200':
           description: Página de projetos
@@ -99,10 +108,49 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '403':
           $ref: '#/components/responses/Proibido'
+        '402':
+          $ref: '#/components/responses/LimiteDoPlano'
         '409':
           $ref: '#/components/responses/Conflito'
         '422':
           $ref: '#/components/responses/Invalido'
+
+  /v1/projetos/{projetoId}/arquivar:
+    parameters:
+      - $ref: '#/components/parameters/ProjetoId'
+    post:
+      tags: [projetos]
+      operationId: arquivarProjeto
+      summary: Arquiva o projeto (libera a vaga do plano; continua legível)
+      description: Idempotente. Exige papel que escreve projetos (R5).
+      responses:
+        '204':
+          description: Arquivado
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+  /v1/projetos/{projetoId}/desarquivar:
+    parameters:
+      - $ref: '#/components/parameters/ProjetoId'
+    post:
+      tags: [projetos]
+      operationId: desarquivarProjeto
+      summary: Volta o projeto para os ativos, se houver vaga no plano
+      description: Idempotente. Sem vaga, 402 PLANO_LIMITE_PROJETOS (R9c).
+      responses:
+        '204':
+          description: Ativo de novo
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '402':
+          $ref: '#/components/responses/LimiteDoPlano'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
 
   /v1/projetos/{projetoId}:
     parameters:
@@ -815,6 +863,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problema'
 
+  /v1/assinatura:
+    get:
+      tags: [assinatura]
+      operationId: obterAssinatura
+      summary: Plano efetivo, limites, uso e avisos da empresa do usuário
+      description: >-
+        Todos os papéis leem (R9d); a tabela de preços (`planos`) só vem para o dono. A assinatura nasce no primeiro
+        acesso, com 14 dias de teste do plano oficina (R9a). O plano efetivo é calculado no instante da leitura (Z29).
+      responses:
+        '200':
+          description: Assinatura
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assinatura'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+
   /v1/equipe:
     get:
       tags: [equipe]
@@ -840,7 +908,7 @@ paths:
     post:
       tags: [equipe]
       operationId: convidarMembro
-      summary: Convida uma pessoa por e-mail (só o dono)
+      summary: Convida uma pessoa por e-mail (só o dono; respeita o limite de usuários do plano)
       description: >-
         Cria o usuário sem senha na organização do token, com os papéis pedidos, e o provedor envia o convite para
         definir a senha. Se o e-mail não sair, a resposta continua 201 com `convite = falhou` e o dono reenvia (R23c).
@@ -861,6 +929,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '403':
           $ref: '#/components/responses/Proibido'
+        '402':
+          $ref: '#/components/responses/LimiteDoPlano'
         '409':
           description: 'EQUIPE_EMAIL_EM_USO: o e-mail já tem conta no Esquadro (nesta ou em outra empresa).'
           content:
@@ -1658,8 +1728,25 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problema'
+    LimiteDoPlano:
+      description: >-
+        O plano efetivo não permite crescer (R9c): PLANO_LIMITE_PROJETOS ou PLANO_LIMITE_USUARIOS. O corpo traz
+        `limite` e `emUso`. Nada foi alterado.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problema'
+              - type: object
+                properties:
+                  limite:
+                    type: integer
+                  emUso:
+                    type: integer
+                  plano:
+                    $ref: '#/components/schemas/PlanoId'
     LimiteExcedido:
-      description: Limite do plano ou de taxa excedido
+      description: Limite de taxa excedido
       headers:
         Retry-After:
           schema:
@@ -2891,3 +2978,89 @@ components:
       properties:
         papeis:
           $ref: '#/components/schemas/ListaPapeis'
+
+    PlanoId:
+      type: string
+      enum: [inicial, oficina, industria]
+    Plano:
+      type: object
+      required: [id, nome, mensal, anual, usuarios, projetosAtivos]
+      properties:
+        id:
+          $ref: '#/components/schemas/PlanoId'
+        nome:
+          type: string
+        mensal:
+          type: integer
+          minimum: 0
+          description: Centavos por mês (0 = grátis).
+        anual:
+          type: [integer, 'null']
+          minimum: 100
+          description: Centavos pelo ano (null = sem ciclo anual).
+        usuarios:
+          type: [integer, 'null']
+          minimum: 1
+          description: null = sem limite.
+        projetosAtivos:
+          type: [integer, 'null']
+          minimum: 1
+          description: null = sem limite.
+    Assinatura:
+      type: object
+      required: [plano, situacao, planoPago, fimTeste, fimPago, fimCarencia, limites, uso, aviso, cobrancaHabilitada]
+      properties:
+        plano:
+          $ref: '#/components/schemas/PlanoId'
+        situacao:
+          type: string
+          enum: [cortesia, ativa, carencia, teste, gratuita]
+        planoPago:
+          oneOf:
+            - $ref: '#/components/schemas/PlanoId'
+            - type: 'null'
+        fimTeste:
+          type: string
+          format: date-time
+        fimPago:
+          type: [string, 'null']
+          format: date-time
+        fimCarencia:
+          type: [string, 'null']
+          format: date-time
+        limites:
+          type: object
+          required: [usuarios, projetosAtivos]
+          properties:
+            usuarios:
+              type: [integer, 'null']
+            projetosAtivos:
+              type: [integer, 'null']
+        uso:
+          type: object
+          required: [projetosAtivos]
+          properties:
+            projetosAtivos:
+              type: integer
+              minimum: 0
+        aviso:
+          description: Aviso para o dono (R11); null quando não há o que avisar.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [tipo, ate]
+              properties:
+                tipo:
+                  type: string
+                  enum: [teste_acabando, vencimento_proximo, carencia]
+                ate:
+                  type: string
+                  format: date-time
+        planos:
+          type: array
+          description: Tabela de planos (só para o dono).
+          items:
+            $ref: '#/components/schemas/Plano'
+        cobrancaHabilitada:
+          type: boolean
+          description: false enquanto os valores forem provisórios (ADR-0021 §4).

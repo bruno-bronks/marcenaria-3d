@@ -119,3 +119,16 @@
    - remetente `nao-responda@bronks.ia.br`, nome "Esquadro";
    - **ativar** o provedor e enviar o e-mail de teste.
 3. **Turnstile:** no painel da Cloudflare → Turnstile → adicionar widget para `marcenaria.bronks.ia.br` (modo gerenciado). A *site key* é pública; a *secret key* vai para o Secret do `cadastro-svc` na F3.4c, pelo comando que será entregue pronto.
+
+## 7. F3.5 — Planos e cobrança ([ADR-0021](../04-arquitetura/adr/ADR-0021-planos-e-cobranca-infinitepay.md), SPEC-007 v1.4 R9–R11)
+
+### Decisões do produto (2026-11-12)
+- **Planos:** estrutura de 3 planos (`inicial` grátis, `oficina`, `industria`) com **valores provisórios**, trocáveis na configuração; a cobrança só abre com os valores definitivos.
+- **Teste:** 14 dias do `oficina` a partir do cadastro.
+- **Ciclos:** mensal e anual (anual = 10 mensalidades, parcelável em até 12x no cartão).
+
+### Incrementos
+| # | Entrega | Depende do dono da VPS |
+|---|---|---|
+| F3.5a | Assinatura e plano efetivo (core), teste de 14 dias, cortesia, `GET /v1/assinatura`, limite de projetos (com arquivar e desarquivar), limite de usuários no convite, painel Plano e avisos | não |
+| F3.5b | Cobrança: link InfinitePay, webhook, confirmação no servidor, crédito idempotente e proporcional, retorno do navegador | InfiniteTag (handle) e "Habilitar checkout integrado" na conta InfinitePay; valores definitivos; Termos de Uso §6 atualizados |

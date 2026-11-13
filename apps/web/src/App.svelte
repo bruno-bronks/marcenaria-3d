@@ -3,6 +3,8 @@
   import PainelProducao from "./ui/PainelProducao.svelte";
   import PainelEmpresa from "./ui/PainelEmpresa.svelte";
   import PainelEquipe from "./ui/PainelEquipe.svelte";
+  import PainelPlano from "./ui/PainelPlano.svelte";
+  import { criarAssinaturaApi, textoDoAviso, type Assinatura } from "./lib/assinatura";
   import { criarEmpresaSessao, type EmpresaSessao } from "./lib/empresa-sessao.svelte";
   import type { Editor } from "./lib/editor.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
@@ -17,10 +19,12 @@
   import PainelCatalogo from "./ui/PainelCatalogo.svelte";
   import PainelModulos from "./ui/PainelModulos.svelte";
 
-  let { editor, conta, sync, catalogoNuvem, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao() }: {
+  let { editor, conta, sync, catalogoNuvem, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao(), assinaturaApi = criarAssinaturaApi() }: {
     editor: Editor; conta: Conta; sync: Sincronizador; catalogoNuvem?: CatalogoNuvem; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
     /** Empresa da sessão (perfil e padrão comercial); injetável para os testes. */
     empresa?: EmpresaSessao;
+    /** Plano da empresa (F3.5a): faixa de aviso para o dono e painel Plano; injetável para os testes. */
+    assinaturaApi?: ReturnType<typeof criarAssinaturaApi>;
   } = $props();
   let tema = $state(untrack(() => temaInicial));   // só o valor inicial: depois o tema é do App
   let aba = $state<"mod" | "cat" | "amb">("mod");
@@ -30,6 +34,9 @@
   let producaoAberta = $state(false);
   let empresaAberta = $state(false);
   let equipeAberta = $state(false);
+  let planoAberto = $state(false);
+  let assinatura = $state<Assinatura | null>(null);
+  const avisoPlano = $derived(assinatura ? textoDoAviso(assinatura) : null);
 
   /** Os painéis Produção e Empresa ficam abaixo dos Documentos: abre, rola até o painel e põe o foco lá. */
   async function irPara(id: string) {
@@ -43,11 +50,16 @@
   function abrirProducao() { producaoAberta = true; return irPara("producao"); }
   function abrirEmpresa() { empresaAberta = true; return irPara("empresa"); }
   function abrirEquipe() { equipeAberta = true; return irPara("equipe"); }
+  function abrirPlano() { planoAberto = true; return irPara("plano"); }
+  async function carregarAssinatura() { const r = await assinaturaApi.obter(); assinatura = r.ok ? r.assinatura : null; }
   // Empresa da sessão: lida ao entrar (o padrão comercial vale para projetos novos); descartada ao sair.
   $effect(() => {
     const e = conta.estado;
     if (e === "carregando") return;
-    untrack(() => { if (e?.autenticado) void empresa.carregar(); else if (e) { empresa.limpar(); empresaAberta = false; equipeAberta = false; } });
+    untrack(() => {
+      if (e?.autenticado) { void empresa.carregar(); void carregarAssinatura(); }
+      else if (e) { empresa.limpar(); empresaAberta = false; equipeAberta = false; planoAberto = false; assinatura = null; }
+    });
   });
   function avisar(msg: string) { aviso = msg; clearTimeout(timerAviso); timerAviso = setTimeout(() => (aviso = null), 2600); }
   function trocarTema() { tema = tema === "dark" ? "light" : "dark"; aoTrocarTema(tema); }
@@ -84,7 +96,8 @@
 
 <svelte:window onkeydown={atalhos} />
 
-<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} aoAbrirEquipe={abrirEquipe} {empresa} />
+<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} aoAbrirEquipe={abrirEquipe} aoAbrirPlano={abrirPlano} {empresa} {assinaturaApi} />
+{#if avisoPlano}<div class="faixa-plano" role="status"><span>{avisoPlano}</span> <button class="btn sm" type="button" onclick={abrirPlano}>Ver plano</button></div>{/if}
 <main class="ws">
   <aside class="panel left" aria-label="Montagem do projeto">
     <div class="ptabs" role="tablist" aria-label="Painéis">
@@ -103,4 +116,10 @@
 {#if producaoAberta && conta.autenticado}<PainelProducao {conta} {avisar} aoFechar={() => (producaoAberta = false)} />{/if}
 {#if empresaAberta && conta.autenticado}<PainelEmpresa {conta} {empresa} {avisar} aoFechar={() => (empresaAberta = false)} />{/if}
 {#if equipeAberta && conta.autenticado}<PainelEquipe {conta} {avisar} aoFechar={() => (equipeAberta = false)} />{/if}
+{#if planoAberto && conta.autenticado}<PainelPlano {conta} api={assinaturaApi} aoFechar={() => (planoAberto = false)} aoCarregar={(a) => (assinatura = a)} />{/if}
 <div class="toast" class:show={!!aviso} role="status" aria-live="polite">{aviso ?? ""}</div>
+
+<style>
+  .faixa-plano { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 6px 16px; font-size: 13px;
+    background: var(--surface); border-bottom: 2px solid var(--pencil); color: var(--ink); }
+</style>

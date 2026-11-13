@@ -8,6 +8,7 @@ import { criarTravaPorChave } from "./application/trava";
 import { criarEquipe } from "./application/equipe";
 import { limitesDosConvites } from "./application/limites";
 import { autenticadorOidc } from "@esquadro/identidade";
+import { criarLeitorDeLimite, ProjetoSvcIndisponivel } from "./adapters/out/projeto-svc";
 
 const config = lerConfig(process.env);
 const c = config.cadastro;
@@ -19,7 +20,11 @@ const app = criarApp({
   turnstile: c ? criarVerificadorTurnstile({ secret: c.turnstileSecret, hostname: c.turnstileHostname }) : null,
   limites: limitesDoCadastro(Date.now),
   // Equipe (F3.4d): o token do usuário é validado como nos outros serviços (emissor = Zitadel, audiência = projeto).
-  equipe: c && zitadel ? criarEquipe({ zitadel, projetoId: c.projetoId, orgDonaId: c.orgDonaId, trava, limites: limitesDosConvites(Date.now) }) : null,
+  equipe: c && zitadel ? criarEquipe({
+    zitadel, projetoId: c.projetoId, orgDonaId: c.orgDonaId, trava, limites: limitesDosConvites(Date.now),
+    // Sem PROJETO_SVC_URL, convites falham fechados (503): sem saber o limite do plano, a equipe não cresce.
+    limiteUsuarios: config.projetoSvcUrl ? criarLeitorDeLimite({ url: config.projetoSvcUrl }) : async () => { throw new ProjetoSvcIndisponivel(0); },
+  }) : null,
   autenticar: c ? autenticadorOidc({ issuer: c.zitadelUrl, audiencia: c.projetoId }) : null,
   pronto: async () => { await zitadel?.token(); return zitadel !== null; },
 });

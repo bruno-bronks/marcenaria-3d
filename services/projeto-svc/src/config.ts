@@ -1,4 +1,7 @@
 // Configuração somente por variáveis de ambiente (12-factor), validada na partida.
+import { PLANOS_PADRAO, validarPlanos } from "@esquadro/core";
+import { tenantDaOrganizacao } from "@esquadro/identidade";
+import type { ConfigAssinatura } from "./modulos/assinatura/servico";
 const NIVEIS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 export type NivelLog = (typeof NIVEIS)[number];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -17,6 +20,8 @@ export interface Config {
   tenantPadrao?: string;
   /** Produção (ADR-0015): access token JWT do Zitadel. */
   oidc?: { issuer: string; audiencia: string };
+  /** Planos e assinatura (ADR-0021 §3–4): PLANOS (JSON, opcional), ASSINATURA_CORTESIA (ids de organização do Zitadel), COBRANCA_HABILITADA. */
+  assinatura: ConfigAssinatura;
 }
 
 export function lerConfig(env: Record<string, string | undefined>): Config {
@@ -30,6 +35,15 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
   if (issuer && !/^https:\/\/[a-z0-9.-]+$/.test(issuer)) throw new Error("OIDC_ISSUER precisa ser https://<domínio>, sem barra no fim");
   if (audiencia && !/^[A-Za-z0-9_-]{1,64}$/.test(audiencia)) throw new Error("OIDC_AUDIENCE inválida");
   if (issuer && env.TENANT_PADRAO) throw new Error("TENANT_PADRAO (sem login) e OIDC são exclusivos");
+  let planos = PLANOS_PADRAO;
+  if (env.PLANOS?.trim()) {
+    let bruto: unknown;
+    try { bruto = JSON.parse(env.PLANOS); } catch { throw new Error("PLANOS não é JSON"); }
+    planos = validarPlanos(bruto);
+  }
+  const orgsCortesia = (env.ASSINATURA_CORTESIA ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  for (const o of orgsCortesia) if (!/^[0-9]{1,30}$/.test(o)) throw new Error(`ASSINATURA_CORTESIA: id de organização inválido (${o})`);
+  if (![undefined, "", "true", "false"].includes(env.COBRANCA_HABILITADA)) throw new Error("COBRANCA_HABILITADA precisa ser true ou false");
   return {
     porta,
     host: env.HOST ?? "0.0.0.0",
@@ -40,5 +54,6 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
     urlMigracao: env.MIGRATION_DATABASE_URL,
     tenantPadrao: env.TENANT_PADRAO,
     oidc: issuer && audiencia ? { issuer, audiencia } : undefined,
+    assinatura: { planos, cortesia: new Set(orgsCortesia.map(tenantDaOrganizacao)), cobrancaHabilitada: env.COBRANCA_HABILITADA === "true" },
   };
 }

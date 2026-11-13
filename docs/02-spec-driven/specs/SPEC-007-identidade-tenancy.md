@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.3) |
+| Status | Aprovado (v1.4) |
 | Requisitos | RF-033, RF-070…RF-074, RNF-020, RNF-022, RNF-023 |
 | Contexto | Identidade (genérico, comprado) + Comercial (planos, aprovação) |
 | Serviço | Zitadel (IdP, ADR-0015), `bff` (sessão), `cadastro-svc` (autocadastro e equipe, ADR-0020), `projeto-svc` (módulos `comercial` e `empresa`) |
@@ -75,9 +75,43 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
   - Preços, prazos e condições continuam vindo só da versão congelada (SPEC-003 R13).
 
 ### Planos e cobrança (RF-072)
-- **R9.** Planos `Inicial`, `Oficina`, `Indústria` com limites: usuários, projetos ativos, gerações de IA/mês, conectores de fornecedor. Limites avaliados no BFF/serviço com contador no Valkey + verdade no Postgres.
-- **R10.** Cobrança recorrente por provedor brasileiro com Pix e cartão (ex.: Asaas, Pagar.me ou Stripe BR) via adaptador `CobrancaPort`; *webhooks* assinados e idempotentes atualizam o status da assinatura.
-- **R11.** Inadimplência: 7 dias de carência → modo somente leitura (exportações continuam) → nunca apagar dados sem aviso de 30 dias.
+- **R9.** Planos (ADR-0021). **Os valores abaixo são provisórios:** ficam na configuração do servidor, que é validada na subida, e mudam sem alterar o código. A cobrança só é aberta (`COBRANCA_HABILITADA`) com os valores definitivos e os Termos de Uso atualizados.
+
+  | Plano | Mensal | Anual | Usuários | Projetos ativos |
+  |---|---|---|---|---|
+  | `inicial` | grátis | — | 1 | 3 |
+  | `oficina` | R$ 149,00 | R$ 1.490,00 | 5 | 50 |
+  | `industria` | R$ 399,00 | R$ 3.990,00 | 20 | sem limite |
+
+  - O anual vale 12 meses e custa 10 mensalidades; no cartão, pode ser parcelado em até 12x pela própria InfinitePay.
+  - Gerações de IA e conectores de fornecedor ganham limite quando existirem (F4); até lá, ficam fora dos planos.
+- **R9a. Teste.** A empresa nasce com **14 dias do plano Oficina**, contados do primeiro acesso autenticado (logo depois do cadastro). Ao fim do teste, sem pagamento, ela passa ao `inicial`, sem carência.
+  - **Cortesia:** organizações listadas na configuração (a organização dona do Esquadro) têm o `industria` sem vencimento e não são cobradas.
+- **R9b. Plano efetivo** num instante `t`, nesta ordem:
+  1. cortesia → `industria`;
+  2. `t` ≤ fim do pago → plano pago (`ativa`);
+  3. `t` ≤ fim do pago + 7 dias → plano pago (`carencia`, com aviso);
+  4. `t` < fim do teste → `oficina` (`teste`);
+  5. senão → `inicial` (`gratuita`).
+- **R9c. Bloqueio suave.** Nada é apagado, e ler, editar e exportar o que já existe continua liberado em qualquer plano. O limite só barra **crescer**:
+  - criar ou desarquivar projeto quando os projetos ativos (não arquivados) já atingiram o limite → 402 `PLANO_LIMITE_PROJETOS`;
+  - convidar quando os membros (ativos e pendentes, R23a) já atingiram o limite → 402 `PLANO_LIMITE_USUARIOS`.
+
+  Arquivar um projeto libera a vaga, e o projeto arquivado continua legível e pode ser desarquivado. Se a empresa já passou do limite (por exemplo, depois de cair para o `inicial`), nada é retirado: só o crescimento fica bloqueado até ela assinar, arquivar ou remover pessoas.
+  - No editor, um projeto criado offline que estoura o limite fica **só neste navegador**, com aviso, até haver vaga.
+- **R9d. Quem vê:** todos os papéis veem o plano efetivo, os limites e o uso (as mensagens de limite dependem disso). Só o `dono` vê os preços e pede cobranças. Todos os papéis arquivam e desarquivam, se puderem escrever projetos (R5).
+- **R10. Cobrança por ciclo pela InfinitePay** (ADR-0021). A InfinitePay só tem links avulsos, sem recorrência, e o webhook não é assinado. Por isso:
+  - o dono escolhe plano e ciclo, e o servidor cria a **cobrança** (id = `order_nsu`) e o link;
+  - um link pendente é reaproveitado por 7 dias para o mesmo plano e ciclo; depois, nasce outra cobrança. Um link antigo pago depois disso continua sendo honrado;
+  - o webhook e o retorno do navegador só **disparam a confirmação**. A verdade é o `payment_check` feito pelo servidor com o handle do Esquadro, o `order_nsu`, o `slug` e o `transaction_nsu`, exigindo `paid = true` e `amount` igual ao valor da cobrança;
+  - cada cobrança e cada `transaction_nsu` creditam **no máximo uma vez** (Z30).
+- **R10a. Crédito.** Seja `inicio = max(agora, fim do pago, fim do teste)`:
+  - primeiro pagamento ou mesmo plano: o fim do pago passa a ser `inicio + ciclo` (1 ou 12 meses);
+  - outro plano pago: o que resta do período pago do plano anterior vira dias do novo plano, na proporção dos preços mensais (arredondado para baixo), e o fim do pago passa a ser `agora + dias convertidos + ciclo`. O plano novo vale na hora.
+- **R11. Vencimento.**
+  - Carência de 7 dias depois do fim do pago (R9b).
+  - Avisos **no app**, para o dono: nos 3 últimos dias do teste, nos 7 dias antes do vencimento e durante a carência. Nesta fase não há e-mail de cobrança, porque os serviços do Esquadro não enviam e-mail (ADR-0020 §4).
+  - Depois da carência, o plano efetivo é o `inicial` (R9c). Dados só são apagados se a conta for encerrada, com aviso de 30 dias.
 
 ### Aprovação do cliente (RF-074) e contrato (RF-073)
 - **R12.** Link público por orçamento `enviado`: token aleatório de 256 bits, armazenado com hash, validade = validade do orçamento, revogável.
@@ -109,9 +143,16 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
 | T-SPEC-007-14 | Convite para e-mail que já é membro de outra empresa | 409 `EQUIPE_EMAIL_EM_USO`; nada criado |
 | T-SPEC-007-15 | Papel `projetista` chama `GET /v1/equipe` | 403 |
 | T-SPEC-007-16 | Único dono ativo + um convidado `dono` pendente; o ativo se remove | 409 `EQUIPE_ULTIMO_DONO` |
+| T-SPEC-007-17 | Empresa no `inicial` com 3 projetos ativos cria o 4º | 402 `PLANO_LIMITE_PROJETOS`; arquiva um e cria → 201 |
+| T-SPEC-007-18 | Teste de 14 dias termina sem pagamento | Plano efetivo `inicial` no 15º dia, sem carência; nada apagado |
+| T-SPEC-007-19 | Webhook com `paid: true` no corpo, mas o `payment_check` responde `paid: false` | Nada muda |
+| T-SPEC-007-20 | Oficina mensal pago no 10º dia do teste | Fim do pago = fim do teste + 1 mês |
+| T-SPEC-007-21 | `transaction_nsu` já creditado chega para outra cobrança | Recusado; nenhum crédito novo |
+| T-SPEC-007-22 | Empresa no `oficina` com 5 membros convida o 6º | 402 `PLANO_LIMITE_USUARIOS` |
 
 ## Histórico
 - v1.0 (2026-11-08) — Especificação inicial.
+- v1.4 (2026-11-12) — R9–R11 reescritos: planos com valores provisórios, teste de 14 dias, plano efetivo, bloqueio suave, cobrança por ciclo pela InfinitePay com confirmação no servidor e crédito proporcional na troca de plano (F3.5, ADR-0021); T-SPEC-007-17 a 22.
 - v1.3 (2026-11-12) — R23a–R23d: quem é membro, situação, convite, reenvio e remoção (F3.4d); T-SPEC-007-13 a 16.
 - v1.2 (2026-11-10) — R24: logo preparada no navegador (redução e conversão, inclusive de SVG) antes do envio.
 - v1.1 (2026-11-10) — R1 passa a Zitadel (ADR-0015); R7 cobre todas as rotas registradas; R18–R26 (autocadastro, equipe, perfil e padrão comercial — F3.4, ADR-0020).

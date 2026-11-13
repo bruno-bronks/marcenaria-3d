@@ -310,4 +310,32 @@ CREATE POLICY isolamento ON empresa.perfil TO esquadro_app
 GRANT SELECT, INSERT, UPDATE ON empresa.perfil TO esquadro_app;
 `,
   },
+  {
+    versao: 7,
+    nome: "assinatura da empresa e contagem de projetos ativos (SPEC-007 R9–R11, ADR-0021)",
+    sql: `
+-- Só fatos (Z29): o plano efetivo é calculado na leitura. Uma linha por empresa, criada no primeiro acesso (R9a).
+CREATE SCHEMA assinatura;
+GRANT USAGE ON SCHEMA assinatura TO esquadro_app;
+
+CREATE TABLE assinatura.assinatura (
+  tenant_id     uuid        PRIMARY KEY,
+  fim_teste     timestamptz NOT NULL,
+  plano_pago    text        CHECK (plano_pago IN ('oficina', 'industria')),
+  fim_pago      timestamptz,
+  criada_em     timestamptz NOT NULL DEFAULT now(),
+  atualizada_em timestamptz NOT NULL DEFAULT now(),
+  CHECK ((plano_pago IS NULL) = (fim_pago IS NULL))
+);
+ALTER TABLE assinatura.assinatura ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assinatura.assinatura FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON assinatura.assinatura TO esquadro_app
+  USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+-- F3.5a: só leitura e criação. A extensão do pago (UPDATE) chega com a cobrança (F3.5b), junto com a tabela de créditos.
+GRANT SELECT, INSERT ON assinatura.assinatura TO esquadro_app;
+
+-- Contagem dos projetos ativos (R9c) sem varrer os arquivados.
+CREATE INDEX projeto_ativos ON projeto (tenant_id) WHERE NOT arquivado;
+`,
+  },
 ];

@@ -10,6 +10,7 @@ import { METADADOS_CONVITE, criarEquipe } from "../src/application/equipe";
 import { criarLimitador, limitesDoCadastro, limitesDosConvites, DIA_MS } from "../src/application/limites";
 import { criarTravaPorChave } from "../src/application/trava";
 import { ZitadelSimulado, type Usuario } from "./zitadel-simulado";
+import { ProjetoSvcIndisponivel, criarLeitorDeLimite, type LerLimiteUsuarios } from "../src/adapters/out/projeto-svc";
 
 const PROJETO = "398864433880760367";
 const ORG_DONA = "398856000000000001";
@@ -61,7 +62,7 @@ function semear() {
   tokens.set("bronks", id("3001", ORG_DONA, ["dono"]));
 }
 
-async function montar(opcoes: { semEquipe?: boolean; limites?: ReturnType<typeof criarLimitador> } = {}): Promise<FastifyInstance> {
+async function montar(opcoes: { semEquipe?: boolean; limites?: ReturnType<typeof criarLimitador>; limiteUsuarios?: LerLimiteUsuarios } = {}): Promise<FastifyInstance> {
   const config = lerConfig({
     ZITADEL_URL: zitadel.url, ZITADEL_PROJETO_ID: PROJETO, ZITADEL_ORG_DONA_ID: ORG_DONA, ZITADEL_CHAVE: CHAVE_JSON,
     TURNSTILE_SECRET: "1x0000000000000000000000000000000AA", TURNSTILE_HOSTNAME: "marcenaria.bronks.ia.br", VERSAO_TERMOS: "2026-11-11",
@@ -73,6 +74,7 @@ async function montar(opcoes: { semEquipe?: boolean; limites?: ReturnType<typeof
     equipe: opcoes.semEquipe ? null : criarEquipe({
       zitadel: cliente, projetoId: PROJETO, orgDonaId: ORG_DONA, trava: criarTravaPorChave(),
       limites: opcoes.limites ?? limitesDosConvites(() => relogio),
+      limiteUsuarios: opcoes.limiteUsuarios ?? null,
       agora: () => new Date(relogio), dormir: async (ms) => { relogio += ms; },
     }),
     autenticar,
@@ -345,3 +347,56 @@ it("nenhum nome ou e-mail no log", async () => {
   const tudo = logs.join("\n");
   for (const pii of ["Davi", "davi@a.com.br", "Ana Lima", "ana@a.com.br", "Beto", "caio@a.com.br"]) expect(tudo).not.toContain(pii);
 });
+
+describe("limite de usuários do plano (R9c, T-SPEC-007-22)", () => {
+  const convite = (email: string) => ({ nome: "Pessoa Nova", email, papeis: ["leitura"] });
+  it("conta ativos e pendentes; no limite → 402 com limite e uso, sem criar nada; o token do dono segue para o projeto-svc", async () => {
+    const vistos: string[] = [];
+    await app.close();
+    app = await montar({ limiteUsuarios: async (auth) => { vistos.push(auth); return { plano: "inicial", limite: 3 }; } });
+    const r = await pedir("POST", "/v1/equipe/convites", "ana", convite("nova@a.com.br"));   // Ana, Beto e Caio (pendente) = 3
+    expect(r.statusCode).toBe(402);
+    expect(r.json()).toMatchObject({ codigo: "PLANO_LIMITE_USUARIOS", limite: 3, emUso: 3, plano: "inicial" });
+    expect(zitadel.ops()).not.toContain("usuario");
+    expect(vistos).toEqual(["Bearer ana"]);
+    // inativo não conta: bloqueado o Beto, cabe mais um
+    zitadel.usuarios.find((u) => u.id === "1002")!.bloqueado = true;
+    expect((await pedir("POST", "/v1/equipe/convites", "ana", convite("nova@a.com.br"))).statusCode).toBe(201);
+  });
+
+  it("sem limite (null) convida normalmente", async () => {
+    await app.close();
+    app = await montar({ limiteUsuarios: async () => ({ plano: "industria", limite: null }) });
+    expect((await pedir("POST", "/v1/equipe/convites", "ana", convite("x1@a.com.br"))).statusCode).toBe(201);
+  });
+
+  it("projeto-svc fora → 503 (falha fechada), sem criar nada", async () => {
+    await app.close();
+    app = await montar({ limiteUsuarios: async () => { throw new ProjetoSvcIndisponivel(503); } });
+    expect((await pedir("POST", "/v1/equipe/convites", "ana", convite("x2@a.com.br"))).statusCode).toBe(503);
+    expect(zitadel.ops()).not.toContain("usuario");
+  });
+
+  it("PROJETO_SVC_URL: opcional, mas, se vier, precisa ser http(s)://host[:porta]", () => {
+    expect(lerConfig({}).projetoSvcUrl).toBeNull();
+    expect(lerConfig({ PROJETO_SVC_URL: "http://projeto-svc:8080" }).projetoSvcUrl).toBe("http://projeto-svc:8080");
+    expect(() => lerConfig({ PROJETO_SVC_URL: "http://projeto-svc:8080/v1" })).toThrow(/PROJETO_SVC_URL/);
+    expect(() => lerConfig({ PROJETO_SVC_URL: "file:///etc" })).toThrow(/PROJETO_SVC_URL/);
+  });
+
+  it("leitor HTTP: repassa o Authorization, lê limites.usuarios e recusa respostas estranhas", async () => {
+    const chamadas: Array<{ url: string; auth: string | null }> = [];
+    const f = (corpo: unknown, status = 200) => (async (url: string, init?: RequestInit) => {
+      chamadas.push({ url: String(url), auth: new Headers(init?.headers).get("authorization") });
+      return Response.json(corpo, { status });
+    }) as unknown as typeof fetch;
+    expect(await criarLeitorDeLimite({ url: "http://projeto-svc:8080", fetch: f({ plano: "oficina", limites: { usuarios: 5 } }) })("Bearer t"))
+      .toEqual({ plano: "oficina", limite: 5 });
+    expect(chamadas[0]).toEqual({ url: "http://projeto-svc:8080/v1/assinatura", auth: "Bearer t" });
+    expect(await criarLeitorDeLimite({ url: "http://p", fetch: f({ plano: "industria", limites: { usuarios: null } }) })("x")).toEqual({ plano: "industria", limite: null });
+    await expect(criarLeitorDeLimite({ url: "http://p", fetch: f({}, 401) })("x")).rejects.toThrow(ProjetoSvcIndisponivel);
+    await expect(criarLeitorDeLimite({ url: "http://p", fetch: f({ plano: "x", limites: { usuarios: 0 } }) })("x")).rejects.toThrow(ProjetoSvcIndisponivel);
+    await expect(criarLeitorDeLimite({ url: "http://p", fetch: (async () => { throw new TypeError("rede"); }) as unknown as typeof fetch })("x")).rejects.toThrow(ProjetoSvcIndisponivel);
+  });
+});
+

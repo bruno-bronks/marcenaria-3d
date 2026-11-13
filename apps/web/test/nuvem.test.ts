@@ -25,7 +25,7 @@ describe("cliente da nuvem", () => {
   });
 
   it.each([
-    [401, {}, "nao-autenticado"], [403, {}, "sem-permissao"], [404, {}, "nao-encontrado"],
+    [401, {}, "nao-autenticado"], [402, { codigo: "PLANO_LIMITE_PROJETOS" }, "limite-do-plano"], [403, {}, "sem-permissao"], [404, {}, "nao-encontrado"],
     [409, { codigo: "PROJETO_JA_EXISTE" }, "ja-existe"], [409, { codigo: "PROJETO_CONFLITO" }, "conflito"],
     [502, {}, "sem-rede"], [503, {}, "sem-rede"], [429, {}, "sem-rede"], [422, {}, "servidor"],
   ])("HTTP %i → %s", async (status, corpo, motivo) => {

@@ -317,6 +317,58 @@ PAPEL ::= dono | projetista | producao | leitura
 
 A pré-condição de `AlterarPapeis` e de `Remover` inclui, por cálculo, **preservar Z23**. Quando `alvo?` é o único dono ativo da empresa e `dono ∉ novos?`, a operação é recusada com `EQUIPE_ULTIMO_DONO`. `Convidar` cria `u ∉ dom empresa` com `empresa' u = empresa ator?`, o que preserva Z24 e Z25.
 
+### Assinatura e cobrança (SPEC-007 R9–R11, ADR-0021)
+
+```
+PLANO ::= inicial | oficina | industria
+CICLO ::= mensal | anual
+SITUACAO ::= cortesia | ativa | carencia | teste | gratuita
+[COBRANCA, TRANSACAO]
+CARENCIA == 7 dias
+
+┌─ Assinatura ─────────────────────────────────────────
+│ cortesia : 𝔹
+│ fimTeste : INSTANTE
+│ planoPago : PLANO;  fimPago : INSTANTE ∪ {⊥}
+│ creditadas : COBRANCA ⇸ TRANSACAO               -- cobranças já creditadas e a transação de cada uma
+├──────────────────────────────────────────────────────
+│ creditadas ∈ COBRANCA ⤔ TRANSACAO                -- (Z30) injetiva: cada transação credita uma vez, cada cobrança uma vez
+│ fimPago ≠ ⊥ ⇒ planoPago ≠ inicial
+└──────────────────────────────────────────────────────
+
+efetivo : Assinatura × INSTANTE → PLANO × SITUACAO     -- (Z29) função total de (estado, agora)
+efetivo(a, t) =
+  (industria, cortesia)  se a.cortesia
+  (a.planoPago, ativa)   senão, se a.fimPago ≠ ⊥ ∧ t ≤ a.fimPago
+  (a.planoPago, carencia) senão, se a.fimPago ≠ ⊥ ∧ t ≤ a.fimPago + CARENCIA
+  (oficina, teste)       senão, se t < a.fimTeste
+  (inicial, gratuita)    senão
+
+┌─ Creditar ───────────────────────────────────────────
+│ Δ Assinatura
+│ c? : COBRANCA; x? : TRANSACAO; plano? : PLANO; ciclo? : CICLO; agora? : INSTANTE
+│ confirmado? : 𝔹                                   -- payment_check: paid ∧ amount = valor(c?)
+├──────────────────────────────────────────────────────
+│ confirmado? ∧ c? ∉ dom creditadas ∧ x? ∉ ran creditadas   -- senão: nada muda (idempotente)
+│ creditadas' = creditadas ∪ {c? ↦ x?}
+│ fimPago' ≥ agora? + duracao ciclo?                -- (Z31) quem paga recebe pelo menos o ciclo inteiro
+│ (fimPago = ⊥ ∨ plano? = planoPago) ⇒
+│     fimPago' = max(agora?, fimPago, fimTeste) + duracao ciclo?
+│ planoPago' = plano?
+└──────────────────────────────────────────────────────
+
+┌─ PodeCrescer ────────────────────────────────────────
+│ Ξ Assinatura
+│ recurso? : {projetos, usuarios}; emUso? : ℕ; agora? : INSTANTE
+├──────────────────────────────────────────────────────
+│ emUso? < limite(first(efetivo(θAssinatura, agora?)), recurso?)   -- senão PLANO_LIMITE_* (R9c); limite ilimitado = ∞
+└──────────────────────────────────────────────────────
+```
+
+- Z29 torna o plano efetivo uma **função pura** do estado e do relógio: nenhum job muda status. O mesmo cálculo roda no servidor e mostra o aviso no app.
+- Z30 é garantido no banco por `UNIQUE (cobranca)` e `UNIQUE (transacao)` na tabela de créditos, na mesma transação que estende `fimPago`.
+- Z31 vale também na troca de plano: os dias convertidos são ≥ 0, então o fim nunca fica antes de `agora + ciclo`.
+
 ### Flecha de prateleira (SPEC-001 R20–R25)
 
 ```
@@ -355,6 +407,8 @@ Propriedades derivadas (testadas com fast-check):
 | `AlterarVersao` | `status v? = rascunho` | `ORC_JA_EMITIDO` |
 | `Aprovar` | `status v? = enviado` | `ORC_TRANSICAO_INVALIDA` |
 | `AlterarPapeis`, `Remover` | Z23 preservado após a operação | `EQUIPE_ULTIMO_DONO` |
+| `PodeCrescer` (criar/desarquivar projeto, convidar) | uso < limite do plano efetivo | `PLANO_LIMITE_PROJETOS`, `PLANO_LIMITE_USUARIOS` |
+| `Creditar` | confirmado no servidor ∧ cobrança e transação inéditas | sem efeito (idempotente) |
 
 ## 8. Mapeamento Z → testes de propriedade
 
@@ -369,6 +423,8 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z15–Z19, T1, T2 | geradores de custos e configs; tolerância de 1 centavo | `packages/core/test/orcamento.prop.test.ts` |
 | Z20–Z21 | teste baseado em modelo (`fc.commands`) da máquina de status | `services/comercial/test/orcamento-status.model.test.ts` |
 | Z22 | gerador de pares de tenants × endpoints (todas as rotas registradas) | `services/projeto-svc/test/isolamento.test.ts` |
+| Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
+| Z30 | webhook e retorno repetidos, em ordem aleatória e concorrentes: um crédito por cobrança e por transação | `services/projeto-svc/test/assinatura.test.ts` |
 | Z23–Z25 | teste baseado em modelo da equipe (convidar, alterar, remover, em ordem aleatória e concorrente): sempre ≥ 1 dono ativo | `services/cadastro-svc/test/equipe.prop.test.ts` |
 | Determinismo | `hash(gerarPecas(m))` no Node = no navegador (Playwright) | `apps/web/e2e/determinismo.spec.ts` |
 

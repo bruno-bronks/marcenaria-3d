@@ -21,6 +21,7 @@ const MOTIVO_SYNC: Partial<Record<SituacaoSync, string>> = {
   pendente: "Sem conexão com o servidor agora. O orçamento é emitido a partir do projeto salvo na nuvem.",
   "sessao-expirada": "Sua sessão expirou. Entre de novo para emitir.",
   "outra-conta": "Este projeto pertence a outra conta neste navegador.",
+  "limite-do-plano": "Este projeto ainda não está na nuvem porque o plano da empresa chegou ao limite de projetos ativos, e o orçamento sai do projeto salvo na nuvem. Arquive um projeto ou mude de plano.",
   "somente-leitura": "Seu papel não permite emitir orçamentos.",
   enviando: "Ainda salvando na nuvem. Tente de novo em instantes.",
 };

@@ -33,6 +33,8 @@ export interface Config {
   versao: string;
   /** `null` quando falta ou é inválida alguma variável de `faltando`. */
   cadastro: ConfigCadastro | null;
+  /** projeto-svc interno (http://projeto-svc:8080), para ler o limite de usuários do plano (ADR-0021 §5). Sem ele, convites falham fechados. */
+  projetoSvcUrl: string | null;
   /** Nomes (só os nomes) das variáveis ausentes ou inválidas. */
   faltando: string[];
 }
@@ -56,6 +58,13 @@ export function lerChaveZitadel(json: string): ChaveZitadel {
   try { chavePrivada = createPrivateKey(c.key); } catch { throw new Error("ZITADEL_CHAVE com chave privada ilegível"); }
   if (chavePrivada.asymmetricKeyType !== "rsa") throw new Error("ZITADEL_CHAVE precisa ser RSA");
   return { keyId: c.keyId, userId: c.userId, chavePrivada };
+}
+
+/** URL de serviço interno do cluster: http, sem caminho. Inválida derruba a subida (erro de implantação). */
+function lerUrlInterna(v: string | undefined): string | null {
+  if (!v?.trim()) return null;
+  if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?$/.test(v.trim())) throw new Error("PROJETO_SVC_URL precisa ser http(s)://<host>[:porta], sem caminho");
+  return v.trim();
 }
 
 export function lerConfig(env: Record<string, string | undefined>): Config {
@@ -85,6 +94,7 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
   return {
     porta,
     host: env.HOST ?? "0.0.0.0",
+    projetoSvcUrl: lerUrlInterna(env.PROJETO_SVC_URL),
     nivelLog,
     versao: env.SERVICE_VERSION ?? "0.0.0-dev",
     cadastro: faltando.length === 0 && chave

@@ -13,7 +13,8 @@ export type SituacaoSync =
   | "sincronizado"
   | "pendente"         // sem rede ou erro temporário: tenta de novo sozinho
   | "sessao-expirada"
-  | "somente-leitura"; // papel sem escrita (produção/leitura): recebe, não envia
+  | "somente-leitura"  // papel sem escrita (produção/leitura): recebe, não envia
+  | "limite-do-plano"; // projeto novo além do limite do plano (R9c): fica só neste navegador até haver vaga
 
 export interface EditorSincronizavel {
   readonly projeto: ProjetoEditor;
@@ -76,6 +77,8 @@ export function criarSincronizador(d: DependenciasSync) {
     const motivo = e instanceof ErroNuvem ? e.motivo : "sem-rede";
     if (motivo === "nao-autenticado") { situacao = "sessao-expirada"; return; }
     if (motivo === "sem-permissao") { situacao = "somente-leitura"; return; }
+    // Sem nova tentativa automática: só abrir vaga (arquivar, mudar de plano) resolve; o próximo agendamento tenta de novo.
+    if (motivo === "limite-do-plano") { situacao = "limite-do-plano"; return; }
     if (!(e instanceof ErroNuvem)) console.error("sincronização", e);
     situacao = "pendente";
     tentativas++;

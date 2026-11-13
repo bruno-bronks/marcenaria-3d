@@ -61,7 +61,7 @@ export async function erroHttp(r: Response): Promise<Falha> {
   if (r.status === 401) return { ok: false, mensagem: "Sua sessão expirou. Entre de novo para continuar.", codigo: p.codigo };
   if (r.status === 403) return { ok: false, mensagem: "Só o dono da empresa gerencia a equipe.", codigo: p.codigo };
   if (r.status === 404) return { ok: false, mensagem: "Esse membro não está mais na equipe. A lista foi atualizada.", codigo: p.codigo };
-  if (r.status === 409 || r.status === 429) return { ok: false, mensagem: texto || "Não foi possível concluir.", codigo: p.codigo };
+  if (r.status === 402 || r.status === 409 || r.status === 429) return { ok: false, mensagem: texto || "Não foi possível concluir.", codigo: p.codigo };
   if (r.status === 422) return { ok: false, mensagem: p.detail || "Confira os dados do convite.", codigo: p.codigo };
   return { ok: false, mensagem: "Não foi possível concluir agora. Tente de novo em alguns minutos.", codigo: p.codigo };
 }
