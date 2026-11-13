@@ -14,6 +14,7 @@
   let a = $state<Assinatura | null>(null);
   let erro = $state<string | null>(null);
   let carregando = $state(false);
+  let indo = $state<string | null>(null);
 
   const logado = $derived(conta.estado !== "carregando" && !!conta.estado?.autenticado);
 
@@ -26,6 +27,13 @@
   }
   $effect(() => { if (logado) untrack(() => void carregar()); });
 
+  /** Vai para o Checkout da InfinitePay (a confirmação acontece na volta e pelo webhook, sempre no servidor). */
+  async function assinar(plano: "oficina" | "industria", ciclo: "mensal" | "anual") {
+    erro = null; indo = `${plano}-${ciclo}`;
+    const r = await api.pedirCobranca(plano, ciclo);
+    if (!r.ok) { indo = null; erro = r.mensagem; return; }
+    location.assign(r.cobranca.url);
+  }
   const usoProjetos = $derived(a ? (a.limites.projetosAtivos === null ? `${a.uso.projetosAtivos} ativos (sem limite)` : `${a.uso.projetosAtivos} de ${a.limites.projetosAtivos} ativos`) : "");
   const cheio = $derived(!!a && a.limites.projetosAtivos !== null && a.uso.projetosAtivos >= a.limites.projetosAtivos);
 </script>
@@ -74,6 +82,19 @@
           <p class="hint">O anual vale 12 meses e custa 10 mensalidades; no cartão, pode ser parcelado em até 12x.</p>
           {#if !a.cobrancaHabilitada}
             <p class="msg">A assinatura pelo app abre em breve. Os valores acima ainda podem mudar.</p>
+          {:else}
+            {#if a.cobrancaPendente}
+              <p class="msg atencao">Há um link de pagamento aberto ({NOME_PLANO[a.cobrancaPendente.plano]}, {a.cobrancaPendente.ciclo}, {preco(a.cobrancaPendente.valor)}).
+                <a class="btn sm pri" href={a.cobrancaPendente.url} rel="noopener">Continuar o pagamento</a></p>
+            {/if}
+            <div class="assinar" role="group" aria-label="Assinar um plano">
+              {#each a.planos.filter((p) => p.mensal > 0) as p (p.id)}
+                {@const id = p.id as "oficina" | "industria"}
+                <button class="btn pri" type="button" disabled={!!indo} onclick={() => assinar(id, "mensal")}>{indo === `${id}-mensal` ? "Abrindo…" : `${p.nome} mensal · ${preco(p.mensal)}`}</button>
+                {#if p.anual !== null}<button class="btn" type="button" disabled={!!indo} onclick={() => assinar(id, "anual")}>{indo === `${id}-anual` ? "Abrindo…" : `${p.nome} anual · ${preco(p.anual)}`}</button>{/if}
+              {/each}
+            </div>
+            <p class="hint">O pagamento é feito na página da InfinitePay (Pix ou cartão). Ao voltar, o Esquadro confere o pagamento e o plano passa a valer.</p>
           {/if}
         </div>
       {/if}
@@ -101,6 +122,7 @@
   .msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); margin: 10px 0 0; }
   .erro { border-color: var(--danger); color: var(--danger); }
   .atencao { border-color: var(--pencil); }
+  .assinar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (max-width: 640px) { .tabela { font-size: 13px; } .tabela th, .tabela td { padding: 6px 4px; } }
 </style>

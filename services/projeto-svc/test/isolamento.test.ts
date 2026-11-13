@@ -21,6 +21,7 @@ import { tratadoresOutbox } from "../src/modulos/producao/tratadores";
 import { criarRepositorioEmpresa } from "../src/modulos/empresa/repositorio";
 import { criarRepositorioAssinatura } from "../src/modulos/assinatura/repositorio";
 import { criarServicoAssinatura } from "../src/modulos/assinatura/servico";
+import { criarInfinitePay } from "../src/modulos/assinatura/infinitepay";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO = "398864433880760367";
 const ORG_A = "398856000000000501", ORG_B = "398856000000000502";
@@ -32,7 +33,16 @@ let app: FastifyInstance;
 let token: (org: string) => Promise<string>;
 const rotas = new Set<string>();
 /** Recursos da empresa A que a B tenta alcançar. */
-const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "" };
+const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "", cobranca: "" };
+/** InfinitePay simulada: cria links e NUNCA confirma pagamento (nenhum caso aqui pode creditar nada). */
+const checks: unknown[] = [];
+const fetchIp = (async (url: string, init?: RequestInit) => {
+  const c = JSON.parse(String(init?.body));
+  if (url.endsWith("/links")) return Response.json({ url: `https://checkout.infinitepay.io/x/${c.order_nsu}` });
+  checks.push(c);
+  return Response.json({ success: false, paid: false });
+}) as unknown as typeof fetch;
+
 /** PNG mínimo (só o cabeçalho que o servidor lê). */
 const png = (w: number, h: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
   0, 0, w >> 8, w & 255, 0, 0, h >> 8, h & 255, 8, 6, 0, 0, 0, 0, 0, 0, 0]);
@@ -47,13 +57,13 @@ beforeAll(async () => {
     [`urn:zitadel:iam:org:project:${PROJETO}:roles`]: Object.fromEntries(PAPEIS.map((p) => [p, { [org]: "x" }])),
   }).setProtectedHeader({ alg: "RS256", kid: "k1" }).setSubject(`u-${org}`).setIssuer(ISSUER).setAudience(PROJETO).setIssuedAt().setExpirationTime("5m")
     .sign(par.privateKey as webcrypto.CryptoKey).then((t) => `Bearer ${t}`);
-  const config = lerConfig({ LOG_LEVEL: "silent", OIDC_ISSUER: ISSUER, OIDC_AUDIENCE: PROJETO });
+  const config = lerConfig({ LOG_LEVEL: "silent", OIDC_ISSUER: ISSUER, OIDC_AUDIENCE: PROJETO, COBRANCA_HABILITADA: "true", INFINITEPAY_HANDLE: "esquadro", APP_URL: "https://app.exemplo.com" });
   const producao = criarRepositorioProducao(pool);
   app = criarApp({
     config, verificacoes: [],
     projetos: criarRepositorioProjetos(pool), catalogo: criarRepositorioCatalogo(pool),
     comercial: criarRepositorioComercial(pool), linkPublico: criarRepositorioLinkPublico(pool), producao, empresa: criarRepositorioEmpresa(pool),
-    assinatura: criarServicoAssinatura({ repo: criarRepositorioAssinatura(pool), config: config.assinatura }),
+    assinatura: criarServicoAssinatura({ repo: criarRepositorioAssinatura(pool), config: config.assinatura, infinitepay: criarInfinitePay({ handle: "esquadro", fetch: fetchIp }) }),
     autenticar: autenticadorOidc({ ...config.oidc!, chaves: createLocalJWKSet({ keys: [jwk] }) }),
     aoRegistrarRota: (m, url) => rotas.add(`${m} ${url}`),
   });
@@ -82,6 +92,10 @@ beforeAll(async () => {
   const lg = await app.inject({ method: "PUT", url: "/v1/empresa/logo", headers: { authorization: auth, "content-type": "image/png" }, payload: png(40, 20) });
   expect(lg.statusCode).toBe(200);
   A.logoHash = lg.json().logo.hash;
+  // Cobrança (link) da A.
+  const cob = await app.inject({ method: "POST", url: "/v1/assinatura/cobrancas", headers: { authorization: auth }, payload: { plano: "oficina", ciclo: "mensal" } });
+  expect(cob.statusCode).toBe(201);
+  A.cobranca = cob.json().id;
 });
 afterAll(async () => { await app.close(); await pool.end(); });
 
@@ -138,6 +152,23 @@ const CASOS: [rota: string, caso: Caso][] = [
     const daA = (await pedir(await token(ORG_A), "GET", "/v1/assinatura")).json();
     expect(daA.uso.projetosAtivos).toBeGreaterThanOrEqual(1);
     expect(daB.uso.projetosAtivos).toBe(0);
+  }],
+  ["POST /v1/assinatura/cobrancas", async (b) => {   // a cobrança nasce SEMPRE na empresa do token
+    const r = await pedir(b, "POST", "/v1/assinatura/cobrancas", { plano: "oficina", ciclo: "mensal" });
+    expect(r.statusCode).toBe(201);
+    expect(r.json().id).not.toBe(A.cobranca);
+    expect((await pedir(await token(ORG_A), "GET", "/v1/assinatura")).json().cobrancaPendente.id).toBe(A.cobranca);
+  }],
+  ["POST /v1/assinatura/cobrancas/:cobrancaId/confirmar", async (b) => {
+    const r = await pedir(b, "POST", `/v1/assinatura/cobrancas/${A.cobranca}/confirmar`, { slug: "s", transactionNsu: "t" });
+    expect(r.statusCode).toBe(404);
+    expect(checks).toHaveLength(0);   // nem chegou a consultar a InfinitePay
+  }],
+  // Webhook público: escopo = o order_nsu; a InfinitePay (aqui, sempre "não pago") decide, e nada vaza na resposta.
+  ["POST /v1/cobrancas/webhook", async (b) => {
+    const r = await pedir(b, "POST", "/v1/cobrancas/webhook", { order_nsu: A.cobranca, invoice_slug: "s", transaction_nsu: "t" });
+    expect(r.json()).toEqual({ ok: true });
+    expect((await pedir(await token(ORG_A), "GET", "/v1/assinatura")).json().planoPago).toBeNull();
   }],
   ["POST /v1/projetos/:id/operacoes", async (b) => {
     naoEncontrado(await pedir(b, "POST", `/v1/projetos/${A.projeto}/operacoes`, { dispositivoId: "invasor", operacoes: [{ seq: 1, comando: { t: "projeto.renomear", nome: "Invadido" } }] }));

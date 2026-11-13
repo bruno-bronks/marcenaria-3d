@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import {
-  criarAssinaturaApi, diasAte, limite, preco, resumoDaSituacao, textoDoAviso, type Assinatura,
+  MENSAGEM_CONFIRMACAO, criarAssinaturaApi, diasAte, lerRetornoPagamento, limite, preco, resumoDaSituacao, textoDoAviso, urlSemRetorno, type Assinatura,
 } from "../src/lib/assinatura";
 import PainelPlano from "../src/ui/PainelPlano.svelte";
 import BarraTopo from "../src/ui/BarraTopo.svelte";
@@ -143,3 +143,56 @@ describe("Projetos: arquivar e desarquivar (R9c)", () => {
     expect(screen.queryByRole("button", { name: "Arquivar" })).toBeNull();
   });
 });
+
+describe("cobrança pela InfinitePay (R10, F3.5b)", () => {
+  const ID = "3f1c2a9e-7b4d-4c2a-9e1f-0a1b2c3d4e5f";
+  it("lê o retorno da InfinitePay e limpa a barra de endereço", () => {
+    const busca = `?retorno=pagamento&cobranca=${ID}&receipt_url=https%3A%2F%2Fx&order_nsu=${ID}&slug=abc&capture_method=pix&transaction_nsu=T123`;
+    expect(lerRetornoPagamento(busca)).toEqual({ cobranca: ID, slug: "abc", transacao: "T123" });
+    expect(lerRetornoPagamento("?slug=abc&transaction_nsu=T")).toBeNull();
+    expect(lerRetornoPagamento(`?retorno=pagamento&cobranca=${ID}&slug=abc`)).toBeNull();
+    expect(lerRetornoPagamento("?retorno=pagamento&cobranca=../../x&slug=a&transaction_nsu=b")).toBeNull();
+    expect(urlSemRetorno(`https://app.exemplo.com/${busca}&outro=1#x`)).toBe("/?outro=1#x");
+    expect(urlSemRetorno(`https://app.exemplo.com/${busca}`)).toBe("/");
+    expect(MENSAGEM_CONFIRMACAO.creditada).toMatch(/Pagamento confirmado/);
+  });
+
+  it("api: pedir cobrança e confirmar o retorno", async () => {
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/v1/assinatura/cobrancas") return JSON.parse(String(init!.body)).plano === "industria" ? resp(409, { codigo: "COBRANCA_DESABILITADA" })
+        : resp(201, { id: ID, plano: "oficina", ciclo: "anual", valor: 149_000, url: "https://checkout.infinitepay.io/x", criadaEm: "2026-11-12T00:00:00Z" });
+      if (url.endsWith("/confirmar")) return resp(200, { resultado: "creditada" });
+      return resp(404);
+    });
+    const api = criarAssinaturaApi(f as unknown as typeof fetch);
+    expect(await api.pedirCobranca("oficina", "anual")).toMatchObject({ ok: true, cobranca: { url: "https://checkout.infinitepay.io/x" } });
+    expect(JSON.parse(String(f.mock.calls[0]![1]!.body))).toEqual({ plano: "oficina", ciclo: "anual" });
+    expect(await api.pedirCobranca("industria", "mensal")).toMatchObject({ ok: false, codigo: "COBRANCA_DESABILITADA" });
+    expect(await api.confirmar({ cobranca: ID, slug: "abc", transacao: "T123" })).toEqual({ ok: true, resultado: "creditada" });
+    expect(f.mock.calls[2]![0]).toBe(`/v1/assinatura/cobrancas/${ID}/confirmar`);
+    expect(JSON.parse(String(f.mock.calls[2]![1]!.body))).toEqual({ slug: "abc", transactionNsu: "T123" });
+  });
+
+  it("painel: com a cobrança ligada, o dono escolhe plano e ciclo e vai para o link; link aberto aparece", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    try {
+      const a = base({
+        cobrancaHabilitada: true,
+        cobrancaPendente: { id: ID, plano: "oficina", ciclo: "mensal", valor: 14_900, url: "https://checkout.infinitepay.io/aberto", criadaEm: "2026-11-12T00:00:00Z" },
+      });
+      const f = vi.fn(async (url: string) => (url === "/v1/assinatura" ? resp(200, a)
+        : resp(201, { id: ID, plano: "industria", ciclo: "anual", valor: 399_000, url: "https://checkout.infinitepay.io/novo", criadaEm: "x" })));
+      const c = conta(["dono"]); await c.carregar();
+      render(PainelPlano, { conta: c, api: criarAssinaturaApi(f as unknown as typeof fetch) });
+      const grupo = await vi.waitFor(() => screen.getByRole("group", { name: "Assinar um plano" }));
+      expect(within(grupo).getAllByRole("button").map((b) => b.textContent!.replace(/\s/g, " "))).toEqual([
+        "Oficina mensal · R$ 149,00", "Oficina anual · R$ 1.490,00", "Indústria mensal · R$ 399,00", "Indústria anual · R$ 3.990,00",
+      ]);
+      expect((screen.getByRole("link", { name: "Continuar o pagamento" }) as HTMLAnchorElement).href).toBe("https://checkout.infinitepay.io/aberto");
+      await fireEvent.click(within(grupo).getByRole("button", { name: /Indústria anual/ }));
+      await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.infinitepay.io/novo"));
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+

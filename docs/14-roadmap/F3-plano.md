@@ -130,5 +130,5 @@
 ### Incrementos
 | # | Entrega | Depende do dono da VPS |
 |---|---|---|
-| F3.5a | Assinatura e plano efetivo (core), teste de 14 dias, cortesia, `GET /v1/assinatura`, limite de projetos (com arquivar e desarquivar), limite de usuários no convite, painel Plano e avisos | não |
-| F3.5b | Cobrança: link InfinitePay, webhook, confirmação no servidor, crédito idempotente e proporcional, retorno do navegador | InfiniteTag (handle) e "Habilitar checkout integrado" na conta InfinitePay; valores definitivos; Termos de Uso §6 atualizados |
+| F3.5a | Assinatura e plano efetivo (core), teste de 14 dias, cortesia, `GET /v1/assinatura`, limite de projetos (com arquivar e desarquivar), limite de usuários no convite, painel Plano e avisos | não — ✅ em produção (2026-11-12), contrato 1.12.0 |
+| F3.5b | Cobrança: link InfinitePay, webhook, confirmação no servidor, crédito idempotente e proporcional, retorno do navegador | ✅ código e contrato 1.13.0, **cobrança desligada**. Falta para ligar: "Habilitar checkout integrado" na conta, valores definitivos, Termos §6 atualizados e um pagamento real de R$ 1,00 (estornado) |

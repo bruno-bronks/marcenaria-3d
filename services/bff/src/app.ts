@@ -173,12 +173,15 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
     escopo.addContentTypeParser("*", { parseAs: "buffer" }, (_req, corpo, feito) => feito(null, corpo));
 
     escopo.all("/v1/*", async (req, reply) => {
-      if (ESCRITA.has(req.method) && !mesmaOrigem(req)) return problema(reply, 403, "ORIGEM_RECUSADA", "Origem não permitida");
+      // Webhook da InfinitePay (ADR-0021 §6): servidor→servidor, sem Origin e sem sessão. Não confia no corpo: o
+      // projeto-svc só usa o order_nsu para confirmar no payment_check. É a ÚNICA escrita sem verificação de origem.
+      const webhook = req.method === "POST" && /^\/v1\/cobrancas\/webhook(\?|$)/.test(req.url);
+      if (ESCRITA.has(req.method) && !webhook && !mesmaOrigem(req)) return problema(reply, 403, "ORIGEM_RECUSADA", "Origem não permitida");
       // Cadastro (ADR-0020): público e SEM token de usuário — o serviço com credencial administrativa nunca recebe tokens.
       const cadastro = /^\/v1\/cadastro(\/|\?|$)/.test(req.url);
       // Equipe (F3.4d): também no cadastro-svc, mas COM o token do usuário — é dele que vêm a organização e o papel.
       const equipe = /^\/v1\/equipe(\/|\?|$)/.test(req.url);
-      const s = cadastro ? null : await sessaoValida(req, reply);
+      const s = cadastro || webhook ? null : await sessaoValida(req, reply);
       const cab: Record<string, string> = {};
       for (const h of CABECALHOS_IDA) { const v = req.headers[h]; if (typeof v === "string") cab[h] = v; }
       cab["x-request-id"] = req.id;

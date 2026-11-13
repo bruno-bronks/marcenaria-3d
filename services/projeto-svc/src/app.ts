@@ -74,7 +74,7 @@ export function criarApp({ config, verificacoes, projetos, catalogo, comercial, 
   // Limite de projetos ativos do plano efetivo (R9c), quando o módulo de assinatura está ligado.
   const limiteDeProjetos = assinatura ? async (tenant: string) => { const e = await assinatura.estado(tenant); return { plano: e.efetivo.plano, limite: e.plano.projetosAtivos }; } : undefined;
   if (projetos && autenticar) registrarRotasProjetos(app, { repo: projetos, autenticar, problema, limiteDeProjetos });
-  if (projetos && assinatura && autenticar) registrarRotasAssinatura(app, { servico: assinatura, contarProjetosAtivos: (t) => projetos.contarAtivos(t), autenticar, problema });
+  if (projetos && assinatura && autenticar) registrarRotasAssinatura(app, { servico: assinatura, contarProjetosAtivos: (t) => projetos.contarAtivos(t), autenticar, problema, agora });
   if (catalogo && autenticar) registrarRotasCatalogo(app, { repo: catalogo, autenticar, problema });
   if (comercial && autenticar) registrarRotasComercial(app, { repo: comercial, autenticar, problema, agora });
   if (linkPublico && autenticar) registrarRotasPublicas(app, { repo: linkPublico, autenticar, problema, agora });

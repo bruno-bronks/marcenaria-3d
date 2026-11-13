@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.12.0
+  version: 1.13.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -882,6 +882,120 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '403':
           $ref: '#/components/responses/Proibido'
+
+  /v1/assinatura/cobrancas:
+    post:
+      tags: [assinatura]
+      operationId: pedirCobranca
+      summary: Cria (ou reaproveita) o link de pagamento de um plano e ciclo (só o dono)
+      description: >-
+        Gera uma cobrança (id = order_nsu) e o link do Checkout da InfinitePay. Um link pendente do mesmo plano e
+        ciclo, criado há menos de 7 dias, é reaproveitado (R10). O pagamento só vale depois da confirmação no
+        servidor (payment_check). Com a cobrança desligada (valores provisórios), responde 409 COBRANCA_DESABILITADA.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CobrancaEntrada'
+      responses:
+        '201':
+          description: Cobrança com o link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cobranca'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '409':
+          description: 'COBRANCA_DESABILITADA: a assinatura pelo app ainda não está aberta.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '422':
+          description: 'COBRANCA_PLANO_INVALIDO: plano grátis ou ciclo inexistente para o plano.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+  /v1/assinatura/cobrancas/{cobrancaId}/confirmar:
+    parameters:
+      - name: cobrancaId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [assinatura]
+      operationId: confirmarCobranca
+      summary: Confirma no servidor o pagamento que voltou pelo navegador (retorno da InfinitePay)
+      description: >-
+        O navegador repassa `slug` e `transactionNsu` recebidos no retorno. O servidor consulta o payment_check e, se o
+        pagamento estiver confirmado com o valor da cobrança, credita a assinatura (uma vez só, Z30). Repetir é seguro.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmacaoEntrada'
+      responses:
+        '200':
+          description: Resultado da confirmação
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoConfirmacao'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+  /v1/cobrancas/webhook:
+    post:
+      tags: [assinatura]
+      operationId: webhookInfinitePay
+      summary: Aviso de pagamento da InfinitePay (público, sem assinatura)
+      description: >-
+        O corpo NUNCA é usado como verdade (o webhook da InfinitePay não é assinado): ele só dispara o payment_check
+        com o handle do Esquadro (ADR-0021 §6). order_nsu desconhecido ou pagamento não confirmado → 200 sem efeito.
+        Falha ao consultar a InfinitePay → 503, para ela reenviar. Sem sessão e sem verificação de origem no BFF.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookInfinitePay'
+      responses:
+        '200':
+          description: Recebido (com ou sem efeito)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+        '400':
+          description: Corpo ilegível.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '429':
+          $ref: '#/components/responses/LimiteExcedido'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
 
   /v1/equipe:
     get:
@@ -3064,3 +3178,85 @@ components:
         cobrancaHabilitada:
           type: boolean
           description: false enquanto os valores forem provisórios (ADR-0021 §4).
+        cobrancaPendente:
+          description: Link aberto, ainda não pago, criado há menos de 7 dias (só para o dono).
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/Cobranca'
+
+    Ciclo:
+      type: string
+      enum: [mensal, anual]
+    CobrancaEntrada:
+      type: object
+      additionalProperties: false
+      required: [plano, ciclo]
+      properties:
+        plano:
+          type: string
+          enum: [oficina, industria]
+        ciclo:
+          $ref: '#/components/schemas/Ciclo'
+    Cobranca:
+      type: object
+      required: [id, plano, ciclo, valor, url, criadaEm]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: É também o order_nsu na InfinitePay.
+        plano:
+          $ref: '#/components/schemas/PlanoId'
+        ciclo:
+          $ref: '#/components/schemas/Ciclo'
+        valor:
+          type: integer
+          minimum: 100
+          description: Centavos.
+        url:
+          type: string
+          format: uri
+          description: Link do Checkout da InfinitePay.
+        criadaEm:
+          type: string
+          format: date-time
+    ConfirmacaoEntrada:
+      type: object
+      additionalProperties: false
+      required: [slug, transactionNsu]
+      properties:
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 200
+        transactionNsu:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ResultadoConfirmacao:
+      type: object
+      required: [resultado]
+      properties:
+        resultado:
+          type: string
+          enum: [creditada, ja_creditada, nao_confirmada, transacao_reutilizada]
+          description: >-
+            creditada = pagamento confirmado e assinatura estendida; ja_creditada = já tinha sido (repetição);
+            nao_confirmada = a InfinitePay não confirma o pagamento com esse valor; transacao_reutilizada = a
+            transação já creditou outra cobrança.
+        assinatura:
+          $ref: '#/components/schemas/Assinatura'
+    WebhookInfinitePay:
+      type: object
+      additionalProperties: true
+      required: [order_nsu]
+      properties:
+        order_nsu:
+          type: string
+          maxLength: 200
+        invoice_slug:
+          type: string
+          maxLength: 200
+        transaction_nsu:
+          type: string
+          maxLength: 200

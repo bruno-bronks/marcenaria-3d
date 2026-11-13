@@ -4,7 +4,7 @@
   import PainelEmpresa from "./ui/PainelEmpresa.svelte";
   import PainelEquipe from "./ui/PainelEquipe.svelte";
   import PainelPlano from "./ui/PainelPlano.svelte";
-  import { criarAssinaturaApi, textoDoAviso, type Assinatura } from "./lib/assinatura";
+  import { MENSAGEM_CONFIRMACAO, criarAssinaturaApi, lerRetornoPagamento, textoDoAviso, urlSemRetorno, type Assinatura } from "./lib/assinatura";
   import { criarEmpresaSessao, type EmpresaSessao } from "./lib/empresa-sessao.svelte";
   import type { Editor } from "./lib/editor.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
@@ -52,12 +52,22 @@
   function abrirEquipe() { equipeAberta = true; return irPara("equipe"); }
   function abrirPlano() { planoAberto = true; return irPara("plano"); }
   async function carregarAssinatura() { const r = await assinaturaApi.obter(); assinatura = r.ok ? r.assinatura : null; }
+  // Volta do Checkout da InfinitePay (R10): confirma no servidor com os dados do retorno e limpa a barra de endereço.
+  const retorno = lerRetornoPagamento(location.search);
+  if (location.search.includes("retorno=pagamento")) history.replaceState(history.state, "", urlSemRetorno(location.href));
+  async function confirmarRetorno() {
+    if (!retorno) return;
+    const r = await assinaturaApi.confirmar(retorno);
+    avisar(r.ok ? MENSAGEM_CONFIRMACAO[r.resultado] : r.mensagem);
+    await carregarAssinatura();
+    if (r.ok && r.resultado === "creditada") abrirPlano();
+  }
   // Empresa da sessão: lida ao entrar (o padrão comercial vale para projetos novos); descartada ao sair.
   $effect(() => {
     const e = conta.estado;
     if (e === "carregando") return;
     untrack(() => {
-      if (e?.autenticado) { void empresa.carregar(); void carregarAssinatura(); }
+      if (e?.autenticado) { void empresa.carregar(); if (retorno) void confirmarRetorno(); else void carregarAssinatura(); }
       else if (e) { empresa.limpar(); empresaAberta = false; equipeAberta = false; planoAberto = false; assinatura = null; }
     });
   });

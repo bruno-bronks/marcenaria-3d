@@ -38,6 +38,6 @@ export {
 } from "./empresa/perfil";
 export {
   IDS_PLANO, PLANOS_PADRAO, DIA_MS, TESTE_DIAS, CARENCIA_DIAS, AVISO_TESTE_DIAS, AVISO_VENCIMENTO_DIAS, VALOR_MINIMO,
-  planoEfetivo, avisoDaAssinatura, novaAssinatura, planoPorId, podeCrescer, somarMeses, mesesDoCiclo, valorDoCiclo, creditar, validarPlanos,
+  planoEfetivo, avisoDaAssinatura, NOME_CICLO, novaAssinatura, planoPorId, podeCrescer, somarMeses, mesesDoCiclo, valorDoCiclo, creditar, validarPlanos,
   type PlanoId, type Ciclo, type Situacao, type Plano, type Assinatura, type Efetivo, type Aviso,
 } from "./assinatura/planos";

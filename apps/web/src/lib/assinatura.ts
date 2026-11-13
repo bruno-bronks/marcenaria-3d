@@ -16,7 +16,11 @@ export interface Assinatura {
   aviso: { tipo: "teste_acabando" | "vencimento_proximo" | "carencia"; ate: string } | null;
   planos?: Plano[];
   cobrancaHabilitada: boolean;
+  cobrancaPendente?: Cobranca | null;
 }
+export type Ciclo = "mensal" | "anual";
+export interface Cobranca { id: string; plano: PlanoId; ciclo: Ciclo; valor: number; url: string; criadaEm: string }
+export type ResultadoConfirmacao = "creditada" | "ja_creditada" | "nao_confirmada" | "transacao_reutilizada";
 export interface ResumoArquivado { id: string; nome: string; qtdModulos: number; atualizadoEm: string }
 
 export const NOME_PLANO: Record<PlanoId, string> = { inicial: "Inicial", oficina: "Oficina", industria: "Indústria" };
@@ -56,6 +60,28 @@ export function resumoDaSituacao(a: Assinatura): string {
   }
 }
 
+/** Parâmetros que a InfinitePay acrescenta ao redirect_url (ADR-0021): o necessário para confirmar no servidor. */
+export interface RetornoPagamento { cobranca: string; slug: string; transacao: string }
+export function lerRetornoPagamento(busca: string): RetornoPagamento | null {
+  const q = new URLSearchParams(busca);
+  if (q.get("retorno") !== "pagamento") return null;
+  const cobranca = q.get("cobranca") ?? q.get("order_nsu"), slug = q.get("slug"), transacao = q.get("transaction_nsu");
+  if (!cobranca || !/^[0-9a-f-]{36}$/i.test(cobranca) || !slug || !transacao) return null;
+  return { cobranca, slug, transacao };
+}
+/** Remove da barra de endereço os parâmetros do retorno (o recarregar não repete a confirmação). */
+export function urlSemRetorno(href: string): string {
+  const u = new URL(href);
+  for (const k of ["retorno", "cobranca", "order_nsu", "slug", "transaction_nsu", "receipt_url", "capture_method"]) u.searchParams.delete(k);
+  return u.pathname + (u.search === "?" ? "" : u.search) + u.hash;
+}
+export const MENSAGEM_CONFIRMACAO: Record<ResultadoConfirmacao, string> = {
+  creditada: "Pagamento confirmado. Obrigado! O plano já está valendo.",
+  ja_creditada: "Este pagamento já estava confirmado.",
+  nao_confirmada: "O pagamento ainda não foi confirmado pela InfinitePay. Se você pagou, a confirmação chega em alguns minutos.",
+  transacao_reutilizada: "Este comprovante já foi usado em outra cobrança. Fale com o suporte.",
+};
+
 export type Falha = { ok: false; mensagem: string; codigo?: string };
 const SEM_CONEXAO: Falha = { ok: false, mensagem: "Sem conexão com o servidor agora." };
 
@@ -85,6 +111,23 @@ export function criarAssinaturaApi(f: typeof fetch = (...a) => fetch(...a)) {
       let r: Response;
       try { r = await chamar("/v1/projetos?arquivados=true&limite=100"); } catch { return SEM_CONEXAO; }
       return r.status === 200 ? { ok: true, itens: ((await r.json()) as { itens: ResumoArquivado[] }).itens } : falha(r);
+    },
+    async pedirCobranca(plano: Exclude<PlanoId, "inicial">, ciclo: Ciclo): Promise<{ ok: true; cobranca: Cobranca } | Falha> {
+      let r: Response;
+      try { r = await chamar("/v1/assinatura/cobrancas", { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ plano, ciclo }) }); }
+      catch { return SEM_CONEXAO; }
+      if (r.status === 201) return { ok: true, cobranca: (await r.json()) as Cobranca };
+      if (r.status === 409) return { ok: false, mensagem: "A assinatura pelo app ainda não está aberta.", codigo: "COBRANCA_DESABILITADA" };
+      return falha(r);
+    },
+    async confirmar(c: RetornoPagamento): Promise<{ ok: true; resultado: ResultadoConfirmacao } | Falha> {
+      let r: Response;
+      try {
+        r = await chamar(`/v1/assinatura/cobrancas/${encodeURIComponent(c.cobranca)}/confirmar`, {
+          method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ slug: c.slug, transactionNsu: c.transacao }),
+        });
+      } catch { return SEM_CONEXAO; }
+      return r.status === 200 ? { ok: true, resultado: ((await r.json()) as { resultado: ResultadoConfirmacao }).resultado } : falha(r);
     },
     arquivar: (id: string) => acao(id, "arquivar"),
     desarquivar: (id: string) => acao(id, "desarquivar"),

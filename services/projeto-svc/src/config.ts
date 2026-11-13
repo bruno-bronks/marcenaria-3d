@@ -22,6 +22,8 @@ export interface Config {
   oidc?: { issuer: string; audiencia: string };
   /** Planos e assinatura (ADR-0021 §3–4): PLANOS (JSON, opcional), ASSINATURA_CORTESIA (ids de organização do Zitadel), COBRANCA_HABILITADA. */
   assinatura: ConfigAssinatura;
+  /** InfiniteTag (sem o $), pública: cria links e confirma pagamentos (ADR-0021 §6). */
+  infinitepayHandle: string | null;
 }
 
 export function lerConfig(env: Record<string, string | undefined>): Config {
@@ -44,6 +46,11 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
   const orgsCortesia = (env.ASSINATURA_CORTESIA ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   for (const o of orgsCortesia) if (!/^[0-9]{1,30}$/.test(o)) throw new Error(`ASSINATURA_CORTESIA: id de organização inválido (${o})`);
   if (![undefined, "", "true", "false"].includes(env.COBRANCA_HABILITADA)) throw new Error("COBRANCA_HABILITADA precisa ser true ou false");
+  const handle = env.INFINITEPAY_HANDLE?.trim().replace(/^\$/, "") || null;
+  if (handle && !/^[a-z0-9_-]{1,64}$/.test(handle)) throw new Error("INFINITEPAY_HANDLE inválido (a InfiniteTag, sem o $)");
+  const urlApp = env.APP_URL?.trim() || null;
+  if (urlApp && !/^https:\/\/[a-z0-9.-]+$/.test(urlApp)) throw new Error("APP_URL precisa ser https://<domínio>, sem barra no fim");
+  if (env.COBRANCA_HABILITADA === "true" && (!handle || !urlApp)) throw new Error("COBRANCA_HABILITADA=true exige INFINITEPAY_HANDLE e APP_URL");
   return {
     porta,
     host: env.HOST ?? "0.0.0.0",
@@ -54,6 +61,7 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
     urlMigracao: env.MIGRATION_DATABASE_URL,
     tenantPadrao: env.TENANT_PADRAO,
     oidc: issuer && audiencia ? { issuer, audiencia } : undefined,
-    assinatura: { planos, cortesia: new Set(orgsCortesia.map(tenantDaOrganizacao)), cobrancaHabilitada: env.COBRANCA_HABILITADA === "true" },
+    assinatura: { planos, cortesia: new Set(orgsCortesia.map(tenantDaOrganizacao)), cobrancaHabilitada: env.COBRANCA_HABILITADA === "true", urlApp },
+    infinitepayHandle: handle,
   };
 }

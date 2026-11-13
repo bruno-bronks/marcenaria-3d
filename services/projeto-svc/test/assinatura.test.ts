@@ -185,7 +185,7 @@ describe("configuração (ADR-0021 §4)", () => {
     expect(() => lerConfig({ PLANOS: "{" })).toThrow(/JSON/);
     expect(() => lerConfig({ ASSINATURA_CORTESIA: "abc" })).toThrow(/ASSINATURA_CORTESIA/);
     expect(() => lerConfig({ COBRANCA_HABILITADA: "sim" })).toThrow(/COBRANCA_HABILITADA/);
-    const c = lerConfig({ PLANOS: JSON.stringify(PLANOS_PADRAO.map((p) => (p.id === "oficina" ? { ...p, mensal: 9_900, anual: 99_000 } : p))), COBRANCA_HABILITADA: "true" });
+    const c = lerConfig({ PLANOS: JSON.stringify(PLANOS_PADRAO.map((p) => (p.id === "oficina" ? { ...p, mensal: 9_900, anual: 99_000 } : p))), COBRANCA_HABILITADA: "true", INFINITEPAY_HANDLE: "bruno-fernandes-x3v", APP_URL: "https://marcenaria.bronks.ia.br" });
     expect(c.assinatura.planos[1]!.mensal).toBe(9_900);
     expect(c.assinatura.cobrancaHabilitada).toBe(true);
   });

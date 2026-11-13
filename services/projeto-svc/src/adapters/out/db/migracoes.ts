@@ -338,4 +338,59 @@ GRANT SELECT, INSERT ON assinatura.assinatura TO esquadro_app;
 CREATE INDEX projeto_ativos ON projeto (tenant_id) WHERE NOT arquivado;
 `,
   },
+  {
+    versao: 8,
+    nome: "cobranças e créditos da assinatura (SPEC-007 R10–R10a, Z30, ADR-0021 §6)",
+    sql: `
+-- Cobrança = um link do Checkout da InfinitePay (id = order_nsu). Imutável: o link nasce junto com a linha.
+CREATE TABLE assinatura.cobranca (
+  id         uuid        PRIMARY KEY,
+  tenant_id  uuid        NOT NULL,
+  plano      text        NOT NULL CHECK (plano IN ('oficina', 'industria')),
+  ciclo      text        NOT NULL CHECK (ciclo IN ('mensal', 'anual')),
+  valor      integer     NOT NULL CHECK (valor >= 100),
+  url        text        NOT NULL CHECK (url ~ '^https://' AND length(url) <= 500),
+  criada_em  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX cobranca_recentes ON assinatura.cobranca (tenant_id, criada_em DESC);
+
+-- Z30: cada cobrança e cada transação da InfinitePay creditam no máximo uma vez. As UNIQUE valem entre empresas
+-- (restrições não passam pelo RLS): uma transação de uma empresa nunca credita outra.
+CREATE TABLE assinatura.credito (
+  cobranca_id     uuid        PRIMARY KEY REFERENCES assinatura.cobranca (id),
+  tenant_id       uuid        NOT NULL,
+  transacao       text        NOT NULL UNIQUE CHECK (length(transacao) BETWEEN 1 AND 200),
+  slug            text        NOT NULL CHECK (length(slug) BETWEEN 1 AND 200),
+  valor_pago      integer     NOT NULL CHECK (valor_pago >= 0),
+  metodo          text        CHECK (length(metodo) <= 40),
+  parcelas        integer     CHECK (parcelas BETWEEN 1 AND 12),
+  origem          text        NOT NULL CHECK (origem IN ('webhook', 'retorno')),
+  fim_pago_antes  timestamptz,
+  fim_pago_depois timestamptz NOT NULL,
+  creditado_em    timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE assinatura.cobranca ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assinatura.cobranca FORCE  ROW LEVEL SECURITY;
+ALTER TABLE assinatura.credito  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assinatura.credito  FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON assinatura.cobranca TO esquadro_app USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+CREATE POLICY isolamento ON assinatura.credito  TO esquadro_app USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+-- Append-only para a aplicação; só o fim do pago (e o plano pago) da assinatura mudam, e só junto de um crédito.
+GRANT SELECT, INSERT ON assinatura.cobranca TO esquadro_app;
+GRANT SELECT, INSERT ON assinatura.credito  TO esquadro_app;
+GRANT UPDATE (plano_pago, fim_pago, atualizada_em) ON assinatura.assinatura TO esquadro_app;
+
+-- Único ponto sem empresa definida (o webhook): devolve SÓ a empresa dona de uma cobrança.
+-- A função roda como esquadro_dono, que também passa pelo RLS (FORCE): esta política deixa ele ler as cobranças.
+CREATE POLICY empresa_da_cobranca ON assinatura.cobranca FOR SELECT TO esquadro_dono USING (true);
+CREATE FUNCTION assinatura.empresa_da_cobranca(p_id uuid)
+  RETURNS uuid
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+    SELECT c.tenant_id FROM assinatura.cobranca c WHERE c.id = p_id
+  $f$;
+REVOKE ALL ON FUNCTION assinatura.empresa_da_cobranca(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION assinatura.empresa_da_cobranca(uuid) TO esquadro_app;
+`,
+  },
 ];

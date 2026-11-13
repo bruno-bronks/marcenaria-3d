@@ -236,6 +236,21 @@ describe("proxy /v1", () => {
     expect(outro.json().servico).toBe("projeto");
   });
 
+  it("webhook da InfinitePay: sem Origin e sem sessão chega ao projeto-svc SEM token; só POST e só esse caminho", async () => {
+    const r = await app.inject({ method: "POST", url: "/v1/cobrancas/webhook", headers: { "content-type": "application/json" }, payload: '{"order_nsu":"x"}' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ servico: "projeto", url: "/v1/cobrancas/webhook", authorization: null, cookie: null, corpo: '{"order_nsu":"x"}' });
+    // com sessão aberta, o token também não segue
+    const { sessao } = await entrar();
+    const logado = await app.inject({ method: "POST", url: "/v1/cobrancas/webhook", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, "content-type": "application/json" }, payload: "{}" });
+    expect(logado.json().authorization).toBeNull();
+    // outras escritas sem origem continuam barradas
+    for (const url of ["/v1/cobrancas/webhookx", "/v1/cobrancas", "/v1/assinatura/cobrancas"]) {
+      expect((await app.inject({ method: "POST", url, headers: { "content-type": "application/json" }, payload: "{}" })).statusCode).toBe(403);
+    }
+    expect((await app.inject({ method: "PUT", url: "/v1/cobrancas/webhook", headers: { "content-type": "application/json" }, payload: "{}" })).statusCode).toBe(403);
+  });
+
   it("/v1/exportacoes vai para o producao-svc, com token e cabeçalhos do arquivo de volta", async () => {
     const { sessao } = await entrar();
     const r = await app.inject({ method: "GET", url: "/v1/exportacoes/csv?projetoId=p1&rev=1", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } });

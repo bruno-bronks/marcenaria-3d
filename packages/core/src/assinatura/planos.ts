@@ -114,6 +114,7 @@ export function somarMeses(instante: number, meses: number): number {
 }
 
 export const mesesDoCiclo = (c: Ciclo) => (c === "anual" ? 12 : 1);
+export const NOME_CICLO: Record<Ciclo, string> = { mensal: "mensal", anual: "anual" };
 
 /** Valor de uma cobrança em centavos; null = combinação inexistente (plano grátis ou sem anual). */
 export function valorDoCiclo(p: Plano, c: Ciclo): number | null {

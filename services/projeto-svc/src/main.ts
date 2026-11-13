@@ -11,6 +11,7 @@ import { criarRepositorioProducao, type RepositorioProducao } from "./modulos/pr
 import { criarRepositorioEmpresa, type RepositorioEmpresa } from "./modulos/empresa/repositorio";
 import { criarRepositorioAssinatura } from "./modulos/assinatura/repositorio";
 import { criarServicoAssinatura, type ServicoAssinatura } from "./modulos/assinatura/servico";
+import { criarInfinitePay } from "./modulos/assinatura/infinitepay";
 import { iniciarConsumidor } from "./modulos/producao/consumidor-outbox";
 import { tratadoresOutbox } from "./modulos/producao/tratadores";
 import { autenticadorFixo, autenticadorOidc, type Autenticador } from "@esquadro/identidade";
@@ -42,7 +43,10 @@ if (config.urlBanco) {
   encerrarBanco = () => pool.end();
   // A API de projetos só é servida com autenticação: sem ela, qualquer pessoa leria e alteraria projetos (LGPD).
   if (autenticar) { projetos = repo; catalogo = criarRepositorioCatalogo(pool); comercial = criarRepositorioComercial(pool); linkPublico = criarRepositorioLinkPublico(pool); producao = criarRepositorioProducao(pool); empresa = criarRepositorioEmpresa(pool);
-    assinatura = criarServicoAssinatura({ repo: criarRepositorioAssinatura(pool), config: config.assinatura }); }
+    assinatura = criarServicoAssinatura({
+      repo: criarRepositorioAssinatura(pool), config: config.assinatura,
+      infinitepay: config.infinitepayHandle ? criarInfinitePay({ handle: config.infinitepayHandle }) : null,
+    }); }
   // Consumidor da outbox (ADR-0019): aprovação vira ordem de produção. Roda mesmo sem API (as mensagens não podem esperar o login).
   const repoProducao = producao ?? criarRepositorioProducao(pool);
   const consumidor = iniciarConsumidor(pool, tratadoresOutbox(repoProducao), {

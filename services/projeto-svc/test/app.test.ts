@@ -69,7 +69,7 @@ describe("configuração (12-factor)", () => {
     expect(lerConfig({})).toEqual({
       porta: 8080, host: "0.0.0.0", nivelLog: "info", versao: "0.0.0-dev", tempoEncerramentoMs: 20000,
       // planos provisórios, nenhuma cortesia e cobrança DESLIGADA (ADR-0021 §4)
-      assinatura: { planos: PLANOS_PADRAO, cortesia: new Set(), cobrancaHabilitada: false },
+      assinatura: { planos: PLANOS_PADRAO, cortesia: new Set(), cobrancaHabilitada: false, urlApp: null }, infinitepayHandle: null,
     });
   });
 
