@@ -3,7 +3,7 @@ dono: time-plataforma
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-bff
   # Atualizado após cada release (digest da imagem assinada).
-  digest: "sha256:c31ffcd15ce7ad17b8e92c89474902f89ccb890c39894cd85351380b4548ca69"   # 0.1.0-9b803bb
+  digest: "sha256:4f9f22230c7f5b0c745e3e456f991d743b6cb427c55f50f1b66c88e5d46904c0"   # 0.1.0-0e2a074
 replicas: 1                  # 1 réplica: a renovação de sessão é coordenada em memória (ADR-0016)
 # Borda = nginx do host (ADR-0013): /auth e /v1 → 127.0.0.1:30083
 servico:

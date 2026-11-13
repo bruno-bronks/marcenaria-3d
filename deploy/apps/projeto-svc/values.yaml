@@ -3,7 +3,7 @@ dono: time-projeto
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-projeto-svc
   # Atualizado por PR automático do workflow release.yml (nunca à mão).
-  digest: "sha256:c99240f13cdff956ed9a02021b8fd7d37543910ebefa862f933c94791de06e99"   # 0.1.0-6813fd5
+  digest: "sha256:eaf736bbdf2f152be2f5d7f3401882b514708fd6a1695d6d88dafc382b1fc74f"   # 0.1.0-0e2a074
 replicas: 1
 # F2.3: só o BFF chama o projeto-svc (ClusterIP + NetworkPolicy); o nginx do host não fala mais com ele.
 servico:
@@ -27,6 +27,9 @@ env:
   ASSINATURA_CORTESIA: "398858314491953198"
   # Valores dos planos ainda provisórios (padrão do código): a cobrança fica desligada até os definitivos e os Termos novos.
   COBRANCA_HABILITADA: "false"
+  # F3.5b (ADR-0021 §6): InfiniteTag da conta da Bronks Technology (CNPJ), sem o $. Pública: só cria links e confirma.
+  INFINITEPAY_HANDLE: bruno-fernandes-x3v
+  APP_URL: https://marcenaria.bronks.ia.br   # retorno do navegador e webhook da cobrança
 # Postgres nativo da VPS (ADR-0014): credenciais só no Secret criado pelo preparar-postgres.sh
 envDeSecret:
   - { nome: DATABASE_URL, secret: postgres-projeto, chave: DATABASE_URL }
@@ -39,5 +42,20 @@ saidaPara:
       - { port: 5432, protocol: TCP }
   - to:
       - ipBlock: { cidr: 2.25.140.67/32 }   # chaves públicas do Zitadel (https://auth.bronks.ia.br/oauth/v2/keys)
+    ports:
+      - { port: 443, protocol: TCP }
+  # F3.5b (ADR-0021 §6): Checkout da InfinitePay (https://api.checkout.infinitepay.io), sem IP fixo publicado. Libera a
+  # internet pública SÓ na 443, sem redes privadas, link-local e CGNAT (como o cadastro-svc). Com egress por FQDN,
+  # trocar por api.checkout.infinitepay.io.
+  - to:
+      - ipBlock:
+          cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10
+            - 169.254.0.0/16
+            - 127.0.0.0/8
     ports:
       - { port: 443, protocol: TCP }
