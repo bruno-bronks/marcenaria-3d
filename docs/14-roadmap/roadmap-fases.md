@@ -79,7 +79,7 @@ gantt
 ## F4 — Produção avançada (6 semanas)
 - Corte otimizado no servidor (work queue), retalhos, Sistema 32, minifix detalhado.
 - Croqui 2D com cotas, book técnico PDF, DXF por peça com camadas por ferramenta, exportação CorteCloud/LeoPlan.
-- **Pronto quando:** ganho medido de aproveitamento ≥ 5 pontos percentuais vs. estratégia rápida no corpus; arquivos aceitos pelos softwares de destino.
+- **Pronto quando:** corte otimizado nunca pior que o rápido e no mínimo teórico de chapas em ≥ 85 % dos grupos do corpus (critério revisto em 2026-11-14, ver [F4-plano](F4-plano.md) §4.4); arquivos aceitos pelos softwares de destino.
 - RF: 012 (completo), 025–026, 055–056.
 
 ## F5 — IA: agentes, RAG, GraphRAG e MCP (8 semanas, paralela à F4)
