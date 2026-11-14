@@ -1,10 +1,11 @@
 <!--
-Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-11-11, sem revisão jurídica.
-Versão: 2026-11-11 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
+Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-11-14, sem revisão jurídica.
+Versão anterior: 2026-11-11 (antes dos planos e da cobrança).
+Versão: 2026-11-14 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
 -->
 # Política de Privacidade do Esquadro
 
-**Versão de 11 de novembro de 2026**
+**Versão de 14 de novembro de 2026**
 
 Esta política explica quais dados pessoais o Esquadro trata, por que, com quem compartilha e como você exerce seus direitos, conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, "LGPD").
 
@@ -21,7 +22,8 @@ Esta política explica quais dados pessoais o Esquadro trata, por que, com quem 
 | Quem | Dados | Para quê | Base legal (LGPD, art. 7º) |
 |---|---|---|---|
 | Quem se cadastra e os usuários convidados | Nome, e-mail, empresa, papel na equipe, data e IP do aceite destes documentos | Criar e manter a conta, autenticar, enviar convites e avisos do serviço | Execução de contrato (V) e cumprimento de obrigação legal (II) |
-| Perfil da marcenaria | Nome, razão social, CPF/CNPJ, telefone, e-mail comercial, endereço, logo e cor | Mostrar a identidade da marcenaria nas propostas | Execução de contrato (V) |
+| Perfil da marcenaria | Nome, razão social, CPF/CNPJ, telefone, e-mail comercial, endereço, logo e cor | Mostrar a identidade da marcenaria nas propostas e emitir a nota fiscal da assinatura | Execução de contrato (V) e cumprimento de obrigação legal (II) |
+| Assinatura e pagamentos da marcenaria | Plano, períodos pagos e, de cada pagamento, o identificador da transação, o valor, a forma de pagamento e o número de parcelas. **Não recebemos dados de cartão:** o pagamento é feito na página da InfinitePay | Liberar o plano pago, comprovar pagamentos e cumprir obrigações fiscais | Execução de contrato (V) e cumprimento de obrigação legal (II) |
 | Clientes finais (como operador) | Nome, telefone, endereço, projeto, orçamento e decisão (aprovação/ajuste) com nome informado, data e IP | Gerar proposta, link de aprovação e ordem de produção | Definida pela marcenaria (controladora) |
 | Qualquer visitante | IP e dados técnicos de requisição | Segurança, prevenção de fraude e de abuso (inclusive antirrobô no cadastro) | Legítimo interesse (IX) |
 
@@ -36,6 +38,7 @@ Não usamos os dados para publicidade, não vendemos dados e não fazemos perfis
 | Fornecedor | Para quê | Onde |
 |---|---|---|
 | Hostinger | Servidor (VPS) onde o Esquadro e o banco de dados funcionam | Brasil |
+| InfinitePay (CloudWalk) | Pagamento da assinatura (Pix e cartão). Quem paga informa os dados direto na página da InfinitePay; o Esquadro só recebe a confirmação | Brasil |
 | Brevo (Sendinblue SAS) | Envio dos e-mails do serviço (convites, confirmação de e-mail) | União Europeia (França) |
 | Cloudflare (Turnstile) | Verificação antirrobô no formulário de cadastro | Estados Unidos e rede global |
 | ImprovMX | Encaminhamento dos e-mails enviados aos endereços do domínio (por exemplo, este canal de privacidade) | Fora do Brasil |
@@ -48,6 +51,7 @@ Os dados do serviço ficam em servidor no Brasil. Alguns fornecedores tratam dad
 ## 7. Por quanto tempo guardamos
 - **Conta e perfil:** enquanto a conta estiver ativa; depois do encerramento, por até 6 meses para backup e segurança, salvo obrigação legal de guarda.
 - **Orçamentos emitidos e aprovações:** pelo prazo necessário para comprovar a relação comercial e cumprir obrigações legais e fiscais da marcenaria (em geral, 5 anos). Na exclusão, os dados pessoais do cliente final são anonimizados e os valores são mantidos.
+- **Pagamentos da assinatura:** pelo prazo exigido pela legislação fiscal (em geral, 5 anos), mesmo depois do encerramento da conta.
 - **Registros de acesso:** pelo menos 6 meses, como exige o Marco Civil da Internet (art. 15), e só pelo tempo necessário à segurança.
 
 ## 8. Seus direitos

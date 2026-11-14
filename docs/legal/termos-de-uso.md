@@ -1,10 +1,11 @@
 <!--
-Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-11-11, sem revisão jurídica.
-Versão: 2026-11-11 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
+Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-11-14, sem revisão jurídica.
+Versão anterior: 2026-11-11 (antes dos planos e da cobrança).
+Versão: 2026-11-14 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
 -->
 # Termos de Uso do Esquadro
 
-**Versão de 11 de novembro de 2026**
+**Versão de 14 de novembro de 2026**
 
 Estes termos regem o uso do **Esquadro** (https://marcenaria.bronks.ia.br), fornecido pela **Bronks Technology Comércio e Serviço de Informática Ltda.**, CNPJ 12.658.744/0001-87, com sede no Rio de Janeiro/RJ. Ao criar uma conta, você declara que leu e aceita estes termos e a [Política de Privacidade](politica-de-privacidade.md).
 
@@ -42,9 +43,20 @@ Não é permitido:
 - revender o acesso sem acordo.
 
 ## 6. Planos e pagamento
-Enquanto não houver planos pagos, o uso é gratuito. Quando houver, os planos, os limites e os preços serão informados no serviço **antes** da contratação, e nenhuma cobrança será feita sem a sua escolha. A cobrança será por período, por link de pagamento. Em caso de atraso:
-- depois de um período de carência, a conta passa a **somente leitura**, e as exportações continuam disponíveis;
-- os dados não são apagados sem aviso prévio de 30 dias.
+1. **Planos.** Há um plano gratuito (Inicial) e planos pagos. Os limites de cada plano (pessoas na equipe e projetos ativos) e os preços aparecem no serviço, no painel **Plano**, **antes** da contratação. Nenhuma cobrança é feita sem a escolha do dono da conta.
+2. **Teste.** Toda conta nova começa com **14 dias do plano Oficina**, sem cobrança e sem pedir cartão. Ao fim do teste, sem pagamento, a conta passa ao plano Inicial.
+3. **Pagamento.**
+   - A cobrança é por período, **mensal** ou **anual**, por link de pagamento da InfinitePay, com Pix ou cartão (o anual pode ser parcelado no cartão, nas condições da InfinitePay).
+   - **Não há renovação automática nem débito automático:** a cada período, o dono gera um novo link e paga.
+   - O plano passa a valer quando a InfinitePay confirma o pagamento. Um pagamento feito durante o teste começa a contar no fim do teste.
+   - Na troca de um plano pago por outro, o tempo que falta do plano anterior é convertido em dias do novo plano, na proporção dos preços mensais.
+4. **Vencimento.** Depois do fim do período pago há **7 dias de carência**, com o plano mantido. Passada a carência, a conta passa ao plano Inicial:
+   - **nada é apagado:** os projetos, orçamentos, propostas e exportações continuam acessíveis e editáveis;
+   - enquanto a conta estiver acima dos limites do plano Inicial, só fica impedido **criar ou reativar projetos** e **convidar pessoas**. Arquivar projetos libera vagas.
+5. **Desistência e reembolso.** O dono pode desistir de um pagamento em até **7 dias** depois de feito e receber o valor de volta, pedindo pelo contato no fim destes termos (art. 49 do Código de Defesa do Consumidor, quando aplicável). Fora desse prazo, o período já pago não é reembolsado, salvo quando a lei exigir.
+6. **Preços.** Os preços podem mudar. A mudança vale só para os próximos períodos e é avisada no serviço com pelo menos **30 dias** de antecedência.
+7. **Nota fiscal.** A nota fiscal do serviço é emitida pela Bronks Technology em nome da marcenaria, com os dados do perfil da empresa.
+8. **Dados.** Os dados só são apagados quando a conta é encerrada, com aviso prévio de 30 dias (item 9).
 
 ## 7. Disponibilidade
 Buscamos manter o serviço disponível, mas pode haver interrupções para manutenção ou por falhas. O editor funciona sem internet e sincroniza ao reconectar. Recomendamos exportar os arquivos de produção de que precisar.
