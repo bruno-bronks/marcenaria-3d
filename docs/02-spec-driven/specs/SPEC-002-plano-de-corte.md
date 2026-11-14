@@ -2,10 +2,10 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.0) |
+| Status | Aprovado (v1.2) |
 | Requisitos | RF-020…RF-026, RNF-001, RNF-002, RNF-013 |
 | Contexto | Engenharia |
-| Serviço | `@esquadro/core` (estratégia rápida) e `engenharia-svc` (estratégia otimizada) |
+| Serviço | `@esquadro/core` (as duas estratégias; roda no Web Worker do editor e nos serviços — [ADR-0022](../../04-arquitetura/adr/ADR-0022-corte-otimizado-no-core.md)) |
 | Fonte no protótipo | `packSheets`, trecho de agrupamento em `computeAll`, `sheetSvg`, `renderCorte` |
 
 ## 1. Objetivo
@@ -22,7 +22,8 @@ interface ConfigChapa { sheetL: Mm; sheetW: Mm; trim: Mm; kerf: Mm }   // padrã
 interface PecaCorte   { L: Mm; W: Mm; canRot: boolean; part: Peca }
 interface Colocacao   { x: Mm; y: Mm; w: Mm; h: Mm; rot: boolean; p: PecaCorte } // w,h já incluem kerf
 interface Chapa       { used: Colocacao[]; free: Retangulo[]; area: number }    // area = Σ L·W (mm²)
-interface ResultadoCorte { sheets: Chapa[]; over: PecaCorte[]; estrategia: "maxrects-bssf" | "otimizada"; }
+interface ResultadoCorte { sheets: Chapa[]; over: PecaCorte[]; referencia?: { estrategia: string; chapas: number; area: number } }
+type NomeEstrategia = "rapida" | "otimizada-v1";   // settings.corte do projeto (R14)
 ```
 
 ## 4. Regras
@@ -36,8 +37,11 @@ interface ResultadoCorte { sheets: Chapa[]; over: PecaCorte[]; estrategia: "maxr
 - **R7 — Nova chapa.** Se a peça não cabe em nenhuma chapa aberta, abre uma nova. Se não cabe nem numa chapa vazia → vai para `over`.
 - **R8 — Sobras (`over`).** `over ≠ ∅` é **erro bloqueante** para exportações de produção (SPEC-005) e aparece na UI com medida da peça e da área útil.
 - **R9 — Aproveitamento.** `aprov(chapa) = area / (SW·SH)`, exibido em % inteiro.
-- **R10 — Estratégia otimizada** (RF-025, servidor). Executa várias ordenações (área, perímetro, lado maior, aleatórias com semente fixa) × heurísticas (BSSF, BLSF, BAF, Bottom-Left) e, opcionalmente, busca local (troca de peças entre chapas) com limite de tempo de 1,5 s; devolve o melhor resultado por (1) menos chapas, (2) maior aproveitamento da última chapa. **Semente determinística** derivada do hash do grupo → mesmo resultado para a mesma entrada (RNF-013).
-- **R11 — Nunca piorar.** A estratégia otimizada só é usada se for ≥ a rápida no critério da R10; senão retorna a rápida.
+- **R10 — Estratégia otimizada `otimizada-v1`** (RF-025; revista na v1.2). Executa 6 ordenações (área, perímetro, lado maior e lado menor decrescentes, mais 2 embaralhamentos) × 4 heurísticas MaxRects (BSSF, BLSF, BAF e Bottom-Left), sempre com R13; depois, uma busca local com **número fixo de passos**: retira as peças da última chapa e tenta reencaixá-las nas anteriores em ordens diferentes. Escolhe por (1) menos chapas, (2) menor área ocupada na última chapa, (3) a primeira tentativa na ordem fixa. Os embaralhamentos usam um gerador pseudoaleatório puro com **semente = hash canônico das peças do grupo** e da configuração. **O limite é por número de tentativas, nunca por tempo**: parar por relógio faria o navegador e o servidor darem cortes diferentes para a mesma entrada (RNF-013). O tempo é meta de desempenho (§8), não regra.
+- **R11 — Nunca piorar.** A otimizada inclui a rápida entre as tentativas e só devolve outra se for melhor no critério da R10; e o resultado escolhido passa pelo validador de Z7–Z14 — se falhar (defeito), devolve a rápida.
+- **R14 — Escolha por projeto** (v1.2). `settings.corte ∈ {"rapida", "otimizada-v1"}`; ausente ou desconhecido = `rapida`. Projetos novos criados no editor nascem com `otimizada-v1`. O orçamento congelado e a ordem de produção guardam o campo junto com os demais parâmetros de corte, então recalcular reproduz exatamente o mesmo plano ([SPEC-003](SPEC-003-orcamento-custos.md) R13).
+- **R15 — Versão congelada** (v1.2). O comportamento de uma estratégia nomeada nunca muda depois de publicada: qualquer melhoria vira um nome novo (`otimizada-v2`). Mudar `otimizada-v1` é *breaking change* e quebraria a verificação de orçamentos emitidos.
+- **R16 — Comparação** (v1.2). Com `otimizada-v1`, o resultado de cada grupo traz `referencia = { estrategia: "rapida", chapas, area }`, e o editor mostra o ganho em chapas e em aproveitamento.
 - **R13 — Kerf entre peças** (adicionada na Fase F0). Uma peça só é colocada num retângulo livre se, além da própria medida, sobrar o kerf até o vizinho; a exigência é dispensada apenas no lado em que o retângulo encosta na borda da área útil. **O protótipo não fazia isso** e podia encostar duas peças sem o corte entre elas (violação de Z11, inclusive no projeto demo "Cozinha — exemplo"): na serra, uma das peças sairia até `kerf` mm menor. A estratégia `maxRectsBSSF` do core aplica R13; `maxRectsBSSFLegado` reproduz o protótipo só para caracterização. Nos projetos de referência sem o defeito, o resultado das duas é idêntico.
 - **R12 — Retalhos** (RF-026, Could). Retângulos livres com ambos os lados ≥ 300 mm na última chapa são registrados como retalho reutilizável.
 
@@ -46,8 +50,8 @@ interface ResultadoCorte { sheets: Chapa[]; over: PecaCorte[]; estrategia: "maxr
 | Operação | Entrada | Saída | Onde |
 |---|---|---|---|
 | `empacotar(pecas, cfg)` | `PecaCorte[]`, `ConfigChapa` | `ResultadoCorte` | core |
-| `planoDeCorte(projeto, estrategia)` | Projeto | `{ grupo, resultado }[]` | `POST /v1/corte/planos` |
-| Evento | — | `esquadro.engenharia.corte.calculado.v1` | NATS |
+| `estrategiaPorNome(nome)` | `settings.corte` | `EstrategiaCorte` (`rapida` se desconhecido) | core |
+| `consolidar(projeto)` | Projeto | plano por grupo, com a estratégia de `settings.corte` | core (editor e serviços) |
 
 ## 6. Erros
 
@@ -55,7 +59,6 @@ interface ResultadoCorte { sheets: Chapa[]; over: PecaCorte[]; estrategia: "maxr
 |---|---|
 | `CORTE_PECA_NAO_CABE` | Peça em `over` (aviso no plano; bloqueio na exportação) |
 | `CORTE_CONFIG_INVALIDA` | `trim·2 ≥ sheetW`, `kerf < 0`, `kerf > 10` |
-| `CORTE_TEMPO_EXCEDIDO` | Estratégia otimizada estourou o orçamento de tempo — retorna o melhor até então com `parcial: true` |
 
 ## 7. Exemplos
 
@@ -69,11 +72,15 @@ interface ResultadoCorte { sheets: Chapa[]; over: PecaCorte[]; estrategia: "maxr
 | T-SPEC-002-06 | Propriedades (fast-check, 10 000 casos) | Sem sobreposição; tudo dentro da área útil; colocadas + sobra = n; veio respeitado |
 | T-SPEC-002-07 | 4 peças 1365 × 915 **sem veio**, kerf 0 | Estratégia rápida usa **2 chapas** (BSSF gira a 1ª peça: sobra 465 < 915). Ótimo = 1 → caso de referência para a estratégia otimizada (R10) |
 | T-SPEC-002-08 | Contraexemplo do fast-check (30 peças, chapa 300 × 200, kerf 1) | Legado viola Z11; `maxRectsBSSF` não |
+| T-SPEC-002-09 | T-SPEC-002-07 com `otimizada-v1` | 1 chapa; `referencia.chapas = 2` |
+| T-SPEC-002-10 | Propriedades (fast-check) para cada heurística e para `otimizada-v1` | Z7–Z14; chapas(otimizada) ≤ chapas(rápida) (Z32) |
+| T-SPEC-002-11 | Mesma entrada calculada no Node (servidor) e no Web Worker do navegador (E2E) | Mesmo plano, colocação por colocação (Z33) |
+| T-SPEC-002-12 | Projeto sem `settings.corte` | Plano idêntico ao da v1.1 (orçamentos emitidos continuam conferindo) |
 
 > Observação sobre T-SPEC-002-01: o protótipo soma kerf a toda peça (`w = pw + kerf`) e verifica `pw ≤ f.w` **antes** de somar kerf, então uma peça de exatamente o tamanho útil cabe. A regra R4 formaliza esse comportamento.
 
 ## 8. Qualidade
-RNF-001 (servidor p95 < 2 s, 300 peças), RNF-002 (navegador), RNF-013 (determinismo). Benchmarks em `packages/core/bench/corte.bench.ts` com corpus fixo de 20 projetos reais anonimizados.
+RNF-001 (servidor p95 < 2 s, 300 peças), RNF-002 (navegador; a otimizada roda no Web Worker, depois da rápida), RNF-013 (determinismo). Benchmark em `packages/core/bench/` com corpus de 20 projetos sintéticos gerados com semente fixa, mais projetos reais anonimizados quando houver ([F4-plano](../../14-roadmap/F4-plano.md) §4.1 define a métrica de ganho).
 
 ## 9. Observabilidade
 Span `corte.calcular` com `corte.estrategia`, `corte.pecas`, `corte.chapas`, `corte.aproveitamento_medio`, `corte.duracao_ms`. Histograma `corte_aproveitamento_ratio` por estratégia (mede o objetivo de negócio "≥ 82 %").
@@ -82,5 +89,6 @@ Span `corte.calcular` com `corte.estrategia`, `corte.pecas`, `corte.chapas`, `co
 Nenhuma bloqueante. Futuro: corte guilhotinável obrigatório para seccionadora (ADR quando entrar).
 
 ## Histórico
+- v1.2 (2026-11-14) — Fase F4: R10 limitada por tentativas (não por tempo) para manter o determinismo entre navegador e servidor; R11 com validador; R14 escolha por projeto; R15 versão congelada; R16 comparação; `CORTE_TEMPO_EXCEDIDO` removido; T-SPEC-002-09…12.
 - v1.1 (2026-11-08) — Fase F0: R13 (kerf entre peças) após violação de Z11 encontrada no protótipo; T-SPEC-002-03 corrigido (exige veio) e T-SPEC-002-07/08 adicionados.
 - v1.0 (2026-11-08) — Especificação inicial.

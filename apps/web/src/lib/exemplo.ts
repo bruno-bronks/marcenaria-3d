@@ -7,6 +7,7 @@ export function projetoExemplo(gerarId: GeradorId): ProjetoEditor {
   return normalizarProjeto({
     id: gerarId(),
     name: "Cozinha — exemplo",
+    settings: { corte: "otimizada-v1" }, // projetos novos já nascem com o corte otimizado (SPEC-002 R14)
     client: { name: "", phone: "", addr: "" },
     room: { w: 3400, d: 2600, h: 2650, wallR: false, floor: "madeira" },
     modules: [
@@ -23,5 +24,5 @@ export function projetoExemplo(gerarId: GeradorId): ProjetoEditor {
 }
 
 export function projetoVazio(gerarId: GeradorId, nome: string): ProjetoEditor {
-  return normalizarProjeto({ id: gerarId(), name: nome, modules: [] }, gerarId);
+  return normalizarProjeto({ id: gerarId(), name: nome, settings: { corte: "otimizada-v1" }, modules: [] }, gerarId);
 }

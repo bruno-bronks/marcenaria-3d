@@ -56,10 +56,10 @@ const comEmpresa = async <T>(org: string, f: (c: pgLib.PoolClient) => Promise<T>
 
 let n = 0;
 /** Projeto emitido, enviado e APROVADO pelo cliente; devolve o orçamento. */
-async function aprovado(org = ORG_A) {
+async function aprovado(org = ORG_A, corte?: string) {
   let k = 0;
   const p = normalizarProjeto({ id: `op-${++n}`, name: `Cozinha ${n}`, client: { name: "Maria", phone: "(11) 99999-0000", addr: "Rua A, 1" },
-    settings: { margem: 42 }, modules: [criarModulo("balcao", { x: 0 }, () => `o${n}-${++k}`)] }, () => `o${n}-${++k}`);
+    settings: { margem: 42, ...(corte ? { corte } : {}) }, modules: [criarModulo("balcao", { x: 0 }, () => `o${n}-${++k}`)] }, () => `o${n}-${++k}`);
   const auth = await token(org);
   const cp = await app.inject({ method: "POST", url: "/v1/projetos", headers: { authorization: auth }, payload: { projeto: p } });
   const o = (await app.inject({ method: "POST", url: "/v1/orcamentos", headers: { authorization: auth }, payload: { projetoId: p.id, rev: cp.json().rev } })).json();
@@ -70,8 +70,8 @@ async function aprovado(org = ORG_A) {
 }
 const ordensDo = (org: string, orcamentoId: string) =>
   comEmpresa(org, (c) => c.query<{ id: string; numero: number; status: string }>("SELECT id, numero, status FROM producao.ordem WHERE orcamento_id = $1", [orcamentoId])).then((r) => r.rows);
-async function ordemDe(org = ORG_A) {
-  const a = await aprovado(org);
+async function ordemDe(org = ORG_A, corte?: string) {
+  const a = await aprovado(org, corte);
   await consumir();
   const [o] = await ordensDo(org, a.orcamentoId);
   expect(o).toBeDefined();
@@ -212,5 +212,11 @@ describe("base de produção", () => {
     expect(chaves.filter((k) => /preco|precos|custo|total|vista|parcela|margem|client|phone|addr/i.test(k))).toEqual([]);
     expect(JSON.stringify(b)).not.toMatch(/Maria|99999|Rua A/);
     for (const it of b.itens) expect(Object.keys(it).every((k) => ["ref", "nome", "fab", "tipo", "cor", "tex"].includes(k))).toBe(true);
+  });
+
+  it("leva a estratégia de corte do orçamento aprovado (SPEC-002 R14): a produção corta como foi orçado", async () => {
+    const o = await ordemDe(ORG_A, "otimizada-v1");
+    const b = (await app.inject({ method: "GET", url: `/v1/ordens/${o.ordemId}/base-producao`, headers: { authorization: await token(ORG_A, ["producao"]) } })).json();
+    expect(b.projeto.settings.corte).toBe("otimizada-v1");
   });
 });

@@ -21,7 +21,8 @@ export interface RepositorioAssinatura {
   obterOuCriar(tenant: string, agora: number): Promise<FatosAssinatura>;
   /** Link mais recente ainda não creditado e com menos de 7 dias (filtrado por plano e ciclo, se informados). */
   cobrancaPendente(tenant: string, agora: number, filtro?: { plano: PlanoId; ciclo: Ciclo }): Promise<Cobranca | null>;
-  gravarCobranca(tenant: string, c: { id: string; plano: PlanoId; ciclo: Ciclo; valor: number; url: string }): Promise<Cobranca>;
+  /** `criadaEm`: do mesmo relógio que `cobrancaPendente` usa (nunca o `now()` do banco: dois relógios divergem). */
+  gravarCobranca(tenant: string, c: { id: string; plano: PlanoId; ciclo: Ciclo; valor: number; url: string; criadaEm: number }): Promise<Cobranca>;
   obterCobranca(tenant: string, id: string): Promise<Cobranca | null>;
   /** Sem empresa definida (webhook): a empresa dona da cobrança, ou null. */
   empresaDaCobranca(id: string): Promise<string | null>;
@@ -64,8 +65,8 @@ export function criarRepositorioAssinatura(pool: pg.Pool): RepositorioAssinatura
     }),
 
     gravarCobranca: (tenant, k) => comTenant(pool, tenant, async (c) => {
-      await c.query("INSERT INTO assinatura.cobranca (id, tenant_id, plano, ciclo, valor, url) VALUES ($1, $2, $3, $4, $5, $6)",
-        [k.id, tenant, k.plano, k.ciclo, k.valor, k.url]);
+      await c.query("INSERT INTO assinatura.cobranca (id, tenant_id, plano, ciclo, valor, url, criada_em) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [k.id, tenant, k.plano, k.ciclo, k.valor, k.url, new Date(k.criadaEm)]);
       return daCobranca((await c.query<LinhaCobranca>(`${SELECAO_COBRANCA} WHERE c.id = $1`, [k.id])).rows[0]!);
     }),
 

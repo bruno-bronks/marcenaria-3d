@@ -149,11 +149,12 @@ describe("aplicação do padrão em projeto novo", () => {
     ed.novoProjeto({ nome: "A", config: padrao });
     expect(ed.projeto.settings).toMatchObject(padrao);
     ed.novoProjeto({ nome: "B", base: "exemplo", config: { margem: 70 } });
-    expect(ed.projeto.settings).toEqual({ ...CONFIG_PADRAO, margem: 70 });
+    expect(ed.projeto.settings).toEqual({ ...CONFIG_PADRAO, corte: "otimizada-v1", margem: 70 });
+    // o padrão da empresa não inclui a estratégia de corte: projeto novo sempre nasce otimizado (SPEC-002 R14)
     ed.novoProjeto({ nome: "C" });
-    expect(ed.projeto.settings).toEqual(CONFIG_PADRAO);
+    expect(ed.projeto.settings).toEqual({ ...CONFIG_PADRAO, corte: "otimizada-v1" });
     ed.novoProjeto({ nome: "D", config: null });
-    expect(ed.projeto.settings).toEqual(CONFIG_PADRAO);
+    expect(ed.projeto.settings).toEqual({ ...CONFIG_PADRAO, corte: "otimizada-v1" });
   });
 
   it("botão Novo: com login e empresa carregada usa o padrão; na demonstração e sem empresa carregada, não", async () => {
@@ -497,7 +498,7 @@ describe("Orçamento: Usar o padrão da empresa", () => {
     expect(ed.historico.log.length).toBe(antes + 1);
     expect(avisar).toHaveBeenCalledWith("Padrão da empresa aplicado ao projeto");
     ed.desfazer();
-    expect(ed.projeto.settings).toEqual(CONFIG_PADRAO);
+    expect(ed.projeto.settings).toEqual({ ...CONFIG_PADRAO, corte: "otimizada-v1" });
     conf.mockRestore();
   });
 

@@ -50,7 +50,7 @@ export function criarServicoAssinatura({ repo, config, infinitepay = null, agora
         redirectUrl: `${config.urlApp}/?retorno=pagamento&cobranca=${id}`,
         webhookUrl: `${config.urlApp}/v1/cobrancas/webhook`,
       });
-      return repo.gravarCobranca(tenant, { id, plano, ciclo, valor, url });
+      return repo.gravarCobranca(tenant, { id, plano, ciclo, valor, url, criadaEm: agora() });
     },
 
     /**

@@ -5,7 +5,7 @@ import { buscarItem, precoChapa } from "../catalogo/precos";
 import { CONFIG_PADRAO } from "../modulo/tipos-modulo";
 import { gerarPecas } from "../pecas/gerador";
 import { calcularFerragens } from "../ferragens/calcular";
-import { maxRectsBSSF } from "../corte/maxrects-bssf";
+import { estrategiaPorNome } from "../corte/otimizada";
 import type { EstrategiaCorte, PecaCorte, ResultadoCorte } from "../corte/estrategia";
 import { metrosDeFita, paraCentavos, precoVenda, ratearCentavos } from "../orcamento/preco";
 
@@ -46,9 +46,9 @@ export interface OpcoesConsolidar { catalogo?: readonly ItemCatalogo[]; estrateg
  */
 export function consolidar(P: Projeto, opts: OpcoesConsolidar = {}): ResultadoProjeto {
   const catalogo = opts.catalogo ?? CATALOGO_BASE;
-  const estrategia = opts.estrategia ?? maxRectsBSSF;
   const item = (ref: Ref) => buscarItem(catalogo, ref);
   const S: ConfigProjeto = { ...CONFIG_PADRAO, ...(P.settings || {}) };
+  const estrategia = opts.estrategia ?? estrategiaPorNome(S.corte);
 
   const parts: PecaConsolidada[] = [];
   const hw: Record<Ref, number> = {};

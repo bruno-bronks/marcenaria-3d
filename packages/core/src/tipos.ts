@@ -58,6 +58,8 @@ export interface ConfigProjeto {
   sheetL: Mm; sheetW: Mm; kerf: Mm; trim: Mm; chargeMode: "inteira" | "area" | string; perdaFita: number;
   moM2: number; instalacao: number; frete: number; margem: number; impostos: number; descontoVista: number;
   parcelas: number; prazo: number; validade: number; garantia: number;
+  /** Estratégia do plano de corte (SPEC-002 R14): "rapida" | "otimizada-v1"; ausente = rápida. */
+  corte?: string;
 }
 
 export interface Ambiente { w: Mm; d: Mm; h: Mm; wallR: boolean; floor: string }

@@ -24,7 +24,7 @@ export interface ResumoOrdem {
 /** Só o técnico: o que a produção precisa para cortar e montar. Nada de preço, margem ou dado do cliente. */
 export interface BaseProducao {
   ordemId: string; codigo: string; projetoRev: number;
-  projeto: Omit<SnapshotOrcamento["projeto"], "client" | "settings"> & { settings: Pick<SnapshotOrcamento["config"], "sheetL" | "sheetW" | "kerf" | "trim" | "chargeMode" | "perdaFita"> };
+  projeto: Omit<SnapshotOrcamento["projeto"], "client" | "settings"> & { settings: Pick<SnapshotOrcamento["config"], "sheetL" | "sheetW" | "kerf" | "trim" | "chargeMode" | "perdaFita" | "corte"> };
   itens: Pick<ItemCatalogoCentavos, "ref" | "nome" | "fab" | "tipo" | "cor" | "tex">[];
 }
 
@@ -95,7 +95,8 @@ export function criarRepositorioProducao(pool: pg.Pool): RepositorioProducao {
       const cfg = l.snapshot.config;
       return {
         ordemId: id, codigo: codigoOrdem(l.numero), projetoRev: l.projeto_rev,
-        projeto: { ...tecnico, settings: { sheetL: cfg.sheetL, sheetW: cfg.sheetW, kerf: cfg.kerf, trim: cfg.trim, chargeMode: cfg.chargeMode, perdaFita: cfg.perdaFita } },
+        // corte só quando o orçamento o tinha (SPEC-002 R14): ausente = rápida, como foi orçado
+        projeto: { ...tecnico, settings: { sheetL: cfg.sheetL, sheetW: cfg.sheetW, kerf: cfg.kerf, trim: cfg.trim, chargeMode: cfg.chargeMode, perdaFita: cfg.perdaFita, ...(cfg.corte ? { corte: cfg.corte } : {}) } },
         itens: l.snapshot.itens.map(({ ref, nome, fab, tipo, cor, tex }) => ({ ref, nome, fab, tipo, cor, tex })),
       };
     }),

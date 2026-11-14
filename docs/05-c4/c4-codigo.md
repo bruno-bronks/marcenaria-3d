@@ -105,7 +105,7 @@ classDiagram
   Consolidador --> CalculadoraOrcamento
 ```
 
-`MultiHeuristica` mora em `engenharia-svc` (usa tempo de parede e *worker threads*); o core só define a interface e a implementação rápida.
+`MultiHeuristica` é a estratégia `otimizada-v1` e mora no próprio core: pura, limitada por número de tentativas e sem relógio ([ADR-0022](../04-arquitetura/adr/ADR-0022-corte-otimizado-no-core.md)).
 
 ## 3. Assinaturas públicas
 

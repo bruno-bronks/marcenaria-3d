@@ -9,6 +9,8 @@ export interface GrupoResumo {
   SW: number; SH: number; trim: number;
   chapas: { aproveitamento: number; colocacoes: ColocacaoResumo[] }[];
   sobra: string[];
+  /** Com a estratégia otimizada: chapas e área da última chapa que a rápida usaria (SPEC-002 R16). */
+  referencia: { chapas: number; area: number } | null;
 }
 export interface LinhaChapaResumo { ref: string; nome: string; fab: string; t: number; qty: number; unit: number; cost: number; area: number; fitaM: number; fitaCost: number; sheets: number }
 export interface LinhaFerragemResumo { ref: string; nome: string; fab: string; q: number; unit: number; cost: number }
@@ -42,12 +44,34 @@ export function calcularResumo(p: Projeto, catalogo?: readonly ItemCatalogo[]): 
         colocacoes: s.used.map((u) => ({ code: u.p.part.code, x: u.x, y: u.y, w: u.w, h: u.h, rot: u.rot })),
       })),
       sobra: g.resultado.over.map((o) => o.part.code),
+      referencia: g.resultado.referencia ? { chapas: g.resultado.referencia.chapas, area: g.resultado.referencia.area } : null,
     })),
     linhas: R.lines.map((l) => ({ ref: l.ref, nome: l.item?.nome ?? l.ref, fab: l.item?.fab ?? "—", t: l.t, qty: l.qty, unit: l.unit, cost: l.cost, area: l.area, fitaM: l.fitaM, fitaCost: l.fitaCost, sheets: l.sheets })),
     ferragens: R.hwLines.map((h) => ({ ref: h.ref, nome: h.item?.nome ?? h.ref, fab: h.item?.fab ?? "—", q: h.q, unit: h.unit, cost: h.cost })),
     matCost: R.matCost, fitaCost: R.fitaCost, hwCost: R.hwCost, mo: R.mo, custo: R.custo,
     comMargem: R.comMargem, total: R.total, vista: R.vista,
     perMod: R.perMod, areaPecas: R.areaPecas, frontArea: R.frontArea, temSobra: R.temSobra, estrutura: R.estrutura,
+  };
+}
+
+/**
+ * Totais do plano de corte para o painel: chapas e aproveitamento (área das peças ÷ área útil das chapas) e,
+ * com a estratégia otimizada, os mesmos números da rápida — o ganho que o editor mostra (RF-025).
+ */
+export function resumoDoCorte(grupos: readonly GrupoResumo[]): { chapas: number; aproveitamento: number; rapida: { chapas: number; aproveitamento: number } | null } {
+  let chapas = 0, pecas = 0, util = 0, chapasR = 0, utilR = 0, comReferencia = false;
+  for (const g of grupos) {
+    const area = g.SW * g.SH;
+    const ocupada = g.chapas.reduce((s, c) => s + c.aproveitamento * area, 0);
+    chapas += g.chapas.length; pecas += ocupada; util += g.chapas.length * area;
+    const nR = g.referencia ? g.referencia.chapas : g.chapas.length;
+    if (g.referencia) comReferencia = true;
+    chapasR += nR; utilR += nR * area;
+  }
+  return {
+    chapas,
+    aproveitamento: util ? pecas / util : 0,
+    rapida: comReferencia ? { chapas: chapasR, aproveitamento: utilR ? pecas / utilR : 0 } : null,
   };
 }
 

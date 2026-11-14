@@ -18,7 +18,7 @@ Um serviço existe se tiver **(a)** um bounded context próprio, **(b)** dados p
 |---|---|---|---|---|---|---|---|
 | **bff** | Borda | TS / Fastify | Sessão OIDC, agregação, rate limit, limites de plano, SSE para notificações | Valkey (sessão) | `/v1/*` público | — | `producao.arquivo.gerado` |
 | **projeto-svc** | Projeto | TS | Projetos, módulos, revisões append-only, sync do op-log, importação do protótipo | `projeto` | `/v1/projetos*` | `projeto.*` | — |
-| **engenharia-svc** | Engenharia | TS + `@esquadro/core` | Peças, ferragens, validação, corte rápido/otimizado, cache por hash | `engenharia` (cache, retalhos) | `/v1/engenharia/*`, `/v1/corte/*` | `engenharia.corte.*` | `projeto.atualizado`, `corte.solicitado` |
+| **engenharia-svc** (adiado: o corte otimizado roda no core, [ADR-0022](../04-arquitetura/adr/ADR-0022-corte-otimizado-no-core.md)) | Engenharia | TS + `@esquadro/core` | Peças, ferragens, validação, corte rápido/otimizado, cache por hash | `engenharia` (cache, retalhos) | `/v1/engenharia/*`, `/v1/corte/*` | `engenharia.corte.*` | `projeto.atualizado`, `corte.solicitado` |
 | **catalogo-svc** | Catálogo | TS | Itens, importação, preços históricos, conectores, cofre de credenciais | `catalogo`, Valkey | `/v1/catalogo/*`, `/v1/conectores*` | `catalogo.*` | — |
 | **comercial-svc** | Comercial | TS | Orçamentos versionados, proposta PDF, link público, aprovação, planos/cobrança, contrato | `comercial`, MinIO | `/v1/orcamentos*`, `/v1/publico/*`, webhooks | `comercial.*` | `catalogo.preco.alterado`, `producao.ordem.*` |
 | **producao-svc** | Produção | TS | Ordem de produção, CSV, DXF, etiquetas, book, exportadores CNC | `producao`, MinIO | `/v1/exportacoes`, `/v1/jobs/*` | `producao.*` | `comercial.orcamento.aprovado` |

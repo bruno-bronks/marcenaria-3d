@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.13.0
+  version: 1.14.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -356,9 +356,7 @@ paths:
                 - type: object
                   properties:
                     estrategia:
-                      type: string
-                      enum: [rapida, otimizada]
-                      default: rapida
+                      $ref: '#/components/schemas/EstrategiaCorte'
       responses:
         '200':
           description: Plano calculado
@@ -2142,6 +2140,10 @@ components:
         settings:
           type: object
           additionalProperties: true
+          description: Configuração do projeto (ConfigComercial) e, desde a 1.14.0, `corte` (estratégia do plano de corte, SPEC-002 R14).
+          properties:
+            corte:
+              $ref: '#/components/schemas/EstrategiaCorte'
         modules:
           type: array
           maxItems: 200
@@ -2377,16 +2379,20 @@ components:
         rot:
           type: boolean
 
+    EstrategiaCorte:
+      type: string
+      enum: [rapida, otimizada-v1]
+      default: rapida
+      description: |
+        Estratégia do plano de corte (SPEC-002 R10–R15, ADR-0022). Ausente = rapida. O comportamento de uma
+        estratégia publicada nunca muda; melhorias entram com nome novo (otimizada-v2).
+
     PlanoDeCorte:
       type: object
       required: [estrategia, grupos, hash]
       properties:
         estrategia:
-          type: string
-          enum: [rapida, otimizada]
-        parcial:
-          type: boolean
-          default: false
+          $ref: '#/components/schemas/EstrategiaCorte'
         hash:
           type: string
         config:
@@ -2432,6 +2438,21 @@ components:
                 description: Códigos de peças que não cabem (bloqueia produção).
                 items:
                   type: string
+              referencia:
+                type: object
+                description: Só com otimizada-v1 — resultado da estratégia rápida no mesmo grupo, para mostrar o ganho (SPEC-002 R16).
+                required: [estrategia, chapas, area]
+                properties:
+                  estrategia:
+                    type: string
+                    const: rapida
+                  chapas:
+                    type: integer
+                    minimum: 0
+                  area:
+                    type: integer
+                    minimum: 0
+                    description: Área ocupada na última chapa, em mm².
 
     ItemCatalogo:
       type: object
@@ -2853,6 +2874,8 @@ components:
               additionalProperties: false
               required: [sheetL, sheetW, kerf, trim, chargeMode, perdaFita]
               properties:
+                corte:
+                  $ref: '#/components/schemas/EstrategiaCorte'
                 sheetL:
                   $ref: '#/components/schemas/Mm'
                 sheetW:

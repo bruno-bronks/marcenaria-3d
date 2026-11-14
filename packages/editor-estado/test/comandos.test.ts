@@ -169,6 +169,11 @@ describe("validação (SPEC-001 §3)", () => {
   it("configuração e ambiente rejeitam números negativos ou não finitos", () => {
     expect(aplicar(projetoBase(), { t: "config.alterar", campos: { margem: -1 } }).ok).toBe(false);
     expect(aplicar(projetoBase(), { t: "config.alterar", campos: { kerf: Number.NaN } }).ok).toBe(false);
+    // estratégia de corte (SPEC-002 R14): só os nomes publicados
+    expect(aplicar(projetoBase(), { t: "config.alterar", campos: { corte: "otimizada-v1" } }).ok).toBe(true);
+    expect(aplicar(projetoBase(), { t: "config.alterar", campos: { corte: "rapida" } }).ok).toBe(true);
+    const r = aplicar(projetoBase(), { t: "config.alterar", campos: { corte: "otimizada-v9" } });
+    expect(r.ok === false && r.violacoes[0]!.campo).toBe("corte");
     expect(aplicar(projetoBase(), { t: "ambiente.alterar", campos: { w: 0 } }).ok).toBe(false);
     expect(aplicar(projetoBase(), { t: "projeto.renomear", nome: "   " }).ok).toBe(false);
   });

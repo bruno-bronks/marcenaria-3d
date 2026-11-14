@@ -226,6 +226,23 @@ describe("etiquetas (T-SPEC-005-05)", () => {
   });
 });
 
+describe("estratégia de corte do projeto (SPEC-002 R14, ADR-0022)", () => {
+  it("o DXF segue settings.corte: com otimizada-v1, 4 quartos de chapa lisos saem em 1 chapa (rápida: 2)", async () => {
+    const quartos = (pid: string, corte?: string) => {
+      const m = criarModulo("painel", { w: 1365, h: 915, mat: "DTX-BRD", matF: "DTX-BRD" }, id);
+      return normalizarProjeto({ id: pid, name: "Quartos", modules: [m, { ...m, id: id() }, { ...m, id: id() }, { ...m, id: id() }],
+        settings: { kerf: 0, ...(corte ? { corte } : {}) } }, id); // serra 0: os 4 quartos fecham a área útil exata
+    };
+    projetos.set("quartos-r", { rev: 1, projeto: quartos("quartos-r") });
+    projetos.set("quartos-o", { rev: 1, projeto: quartos("quartos-o", "otimizada-v1") });
+    const chapas = (dxf: string) => dxf.split(/\r?\n/).filter((l, i, xs) => l === "CHAPA" && xs[i - 1] === "8").length;
+    const r = chapas((await baixar("dxf", {}, ["producao"], "quartos-r")).body);
+    const o = chapas((await baixar("dxf", {}, ["producao"], "quartos-o")).body);
+    expect(r).toBeGreaterThan(0);
+    expect(o * 2).toBe(r); // o mesmo contorno por chapa: metade das chapas
+  });
+});
+
 describe("reprodutibilidade (T-SPEC-005-06)", () => {
   it("mesma revisão, duas execuções: SHA-256 iguais (CSV, DXF e etiquetas)", async () => {
     for (const tipo of ["csv", "dxf", "etiquetas"]) {

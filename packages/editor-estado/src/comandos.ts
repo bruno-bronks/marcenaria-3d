@@ -1,4 +1,4 @@
-import { validarModulo, type Modulo, type OverridePeca, type Violacao } from "@esquadro/core";
+import { ESTRATEGIAS_CORTE, validarModulo, type Modulo, type OverridePeca, type Violacao } from "@esquadro/core";
 import { CAMPOS_REMOVIVEIS, type CamposModulo, type Comando, type ProjetoEditor, type ResultadoAplicacao } from "./tipos";
 
 export interface OpcoesAplicar {
@@ -84,6 +84,8 @@ export function aplicar(p: ProjetoEditor, c: Comando, opts: OpcoesAplicar = {}):
       return { ok: true, projeto: { ...p, client: { ...p.client, ...c.campos } }, inverso: { t: "cliente.alterar", campos: anteriores(p.client, c.campos) } };
     case "config.alterar": {
       const v = validar ? numerosValidos(c.campos, false) : [];
+      if (validar && "corte" in c.campos && !(ESTRATEGIAS_CORTE as readonly unknown[]).includes(c.campos.corte))
+        v.push({ campo: "corte", codigo: "VALOR_INVALIDO", mensagem: `Estratégia de corte desconhecida. Use ${ESTRATEGIAS_CORTE.join(" ou ")}.` });
       if (v.length) return { ok: false, violacoes: v };
       return { ok: true, projeto: { ...p, settings: { ...p.settings, ...c.campos } }, inverso: { t: "config.alterar", campos: anteriores(p.settings, c.campos) } };
     }

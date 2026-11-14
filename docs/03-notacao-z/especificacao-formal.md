@@ -176,9 +176,19 @@ Ocupação com kerf de uma colocação `k` em `c`: o retângulo semiaberto
 `Empacotar` não fixa o algoritmo: **qualquer** implementação cujo resultado satisfaz o invariante de `PlanoDeCorte` é correta. Otimalidade (menor `nChapas`) é objetivo, não invariante — medida por benchmark (RNF-001) e por `corte_aproveitamento_ratio`.
 
 ```
--- Monotonia da estratégia otimizada (SPEC-002 R11)
-∀ c, ps, tx • nChapas(EmpacotarOtimizado c ps tx) ≤ nChapas(EmpacotarRapido c ps tx)
+ESTRATEGIA ::= rapida | otimizadaV1
+empacotar : ESTRATEGIA → (ConfigChapa × 𝔽 Peca × (REF → TEXTURA) → PlanoDeCorte)   -- função TOTAL
+
+-- (Z32) nunca piorar (SPEC-002 R11)
+∀ c, ps, tx • let o == empacotar otimizadaV1 (c, ps, tx); r == empacotar rapida (c, ps, tx) •
+    o.nChapas < r.nChapas ∨ (o.nChapas = r.nChapas ∧ areaUltima o ≤ areaUltima r)
+
+-- (Z33) determinismo (SPEC-002 R10, R15): empacotar é função; o resultado depende só da entrada,
+-- nunca de relógio, de fonte aleatória externa ou do ambiente (navegador × servidor)
+∀ e : ESTRATEGIA; x₁, x₂ : ConfigChapa × 𝔽 Peca × (REF → TEXTURA) • x₁ = x₂ ⇒ empacotar e x₁ = empacotar e x₂
 ```
+
+Z33 é trivialmente verdadeira para uma função matemática; o que ela proíbe na implementação é o que transformaria `empacotar` em relação: parar por tempo, `Math.random`, `Date`, ordem de iteração não especificada. A regra de pureza do core (`pureza.test.ts`) e o teste T-SPEC-002-11 (Node × navegador) são a sua verificação.
 
 ## 5. Orçamento
 
@@ -419,10 +429,10 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z1–Z5 | `fc.property(arbModulo, m => checaPecas(m, gerarPecas(m)))` | `packages/core/test/pecas.prop.test.ts` |
 | Z6 | monotonia de `canecos` em `fc.nat()` | `packages/core/test/ferragens.prop.test.ts` |
 | Z7–Z14 | `fc.property(arbCfg, arbPecas, (c, ps) => validaPlano(empacotar(ps, c)))` — 10 000 execuções no CI noturno, 500 no PR | `packages/core/test/corte.prop.test.ts` |
-| Monotonia otimizada | `nChapas(otim) ≤ nChapas(rapido)` | `services/engenharia/test/corte-otimizado.prop.test.ts` |
 | Z15–Z19, T1, T2 | geradores de custos e configs; tolerância de 1 centavo | `packages/core/test/orcamento.prop.test.ts` |
 | Z20–Z21 | teste baseado em modelo (`fc.commands`) da máquina de status | `services/comercial/test/orcamento-status.model.test.ts` |
 | Z22 | gerador de pares de tenants × endpoints (todas as rotas registradas) | `services/projeto-svc/test/isolamento.test.ts` |
+| Z32, Z33 | para cada heurística e para `otimizada-v1`: Z7–Z14; `o.nChapas ≤ r.nChapas`; duas execuções iguais; mesmo resultado no Node e no navegador (E2E) | `packages/core/test/corte-otimizado.prop.test.ts`, `apps/web/e2e/corte.spec.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
 | Z30 | webhook e retorno repetidos, em ordem aleatória e concorrentes: um crédito por cobrança e por transação | `services/projeto-svc/test/assinatura.test.ts` |
 | Z23–Z25 | teste baseado em modelo da equipe (convidar, alterar, remover, em ordem aleatória e concorrente): sempre ≥ 1 dono ativo | `services/cadastro-svc/test/equipe.prop.test.ts` |

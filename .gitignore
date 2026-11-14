@@ -10,3 +10,6 @@ playwright-report/
 __pycache__/
 # grafo de código do graphify (gerado; usado pelo roteador de modelos)
 graphify-out/
+
+# Projetos reais para o benchmark de corte (dados de clientes nunca vão para o git)
+packages/core/bench/reais/

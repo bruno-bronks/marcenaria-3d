@@ -2,24 +2,44 @@
   import type { ConfigProjeto } from "@esquadro/core";
   import type { Editor } from "../lib/editor.svelte";
   import { pct } from "../lib/formato";
+  import { resumoDoCorte } from "../lib/calculo";
   import CampoNumero from "./CampoNumero.svelte";
 
   let { editor }: { editor: Editor } = $props();
   const R = $derived(editor.resultado);
   const S = $derived(editor.projeto.settings);
   const porCodigo = $derived(new Map((R?.pecas ?? []).map((p) => [p.code, p])));
-  const total = $derived((R?.grupos ?? []).reduce((a, g) => a + g.chapas.length, 0));
+  const rc = $derived(resumoDoCorte(R?.grupos ?? []));
+  const total = $derived(rc.chapas);
+  const otimizada = $derived(S.corte === "otimizada-v1");
+  const economia = $derived(rc.rapida ? rc.rapida.chapas - rc.chapas : 0);
   const ajustes: [keyof ConfigProjeto, string, number][] = [["sheetL", "Chapa · comprimento", 10], ["sheetW", "Chapa · largura", 10], ["kerf", "Espessura da serra", 0.5], ["trim", "Refilo por lado", 1]];
   const FS = 120;
 </script>
 
 {#if R}
+  <div class="estrategia">
+    <label for="corte-estrategia">Otimização do corte</label>
+    <select id="corte-estrategia" value={otimizada ? "otimizada-v1" : "rapida"} onchange={(e) => editor.alterarConfig({ corte: e.currentTarget.value })}>
+      <option value="otimizada-v1">Otimizada: testa várias arrumações e fica com a que gasta menos chapa</option>
+      <option value="rapida">Rápida: uma arrumação só</option>
+    </select>
+  </div>
   <div class="settings">
     {#each ajustes as [chave, rotulo, passo] (chave)}
       <CampoNumero {rotulo} {passo} min={0} valor={Number(S[chave])} aoAlterar={(v) => editor.alterarConfig({ [chave]: v })} />
     {/each}
   </div>
-  <p class="hint" data-testid="total-chapas">{total} chapas no total. Chapas amadeiradas mantêm o veio no sentido do comprimento; lisas podem girar (↻).</p>
+  <p class="hint" data-testid="total-chapas">{total} chapas no total, aproveitamento de {pct(rc.aproveitamento)}. Chapas amadeiradas mantêm o veio no sentido do comprimento; lisas podem girar (↻).</p>
+  {#if rc.rapida}
+    <p class="hint" data-testid="ganho-corte">
+      {#if economia > 0}
+        A otimização economizou {economia} {economia === 1 ? "chapa" : "chapas"}: o corte rápido usaria {rc.rapida.chapas}, com aproveitamento de {pct(rc.rapida.aproveitamento)}.
+      {:else}
+        O corte rápido usaria o mesmo número de chapas.
+      {/if}
+    </p>
+  {/if}
 
   {#each R.grupos as g (g.mat + g.t)}
     {#if g.sobra.length}
@@ -56,5 +76,8 @@
 
 <style>
   figure { margin: 0; }
+  .estrategia { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 14px; }
+  .estrategia label { font-weight: 600; }
+  .estrategia select { max-width: 100%; }
   .sheets { margin-bottom: 18px; }
 </style>
