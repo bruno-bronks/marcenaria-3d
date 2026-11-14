@@ -22,7 +22,7 @@ env:
   ZITADEL_ORG_DONA_ID: "398858314491953198"   # organização Esquadro (dona do projeto); não é segredo
   TURNSTILE_HOSTNAME: marcenaria.bronks.ia.br
   # Versão (data) dos Termos de Uso e da Política de Privacidade publicados; o formulário envia a mesma.
-  VERSAO_TERMOS: "2026-11-11"
+  VERSAO_TERMOS: "2026-11-14"
   # F3.5a (ADR-0021 §5): limite de usuários do plano, lido no projeto-svc com o token do dono. Sem ele, convites falham fechados.
   PROJETO_SVC_URL: http://projeto-svc     # Service no mesmo namespace (porta 80)
 # Secrets criados pelo dono da VPS direto no servidor (nunca no Git).
