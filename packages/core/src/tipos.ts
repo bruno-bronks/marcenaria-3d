@@ -11,9 +11,11 @@ export type TipoModulo = "balcao" | "aereo" | "gaveteiro" | "torre" | "estante" 
 export type Papel = "corpo" | "frente" | "fundo" | "gaveta";
 export type GeradorId = () => string;
 
+/** Face ou topo por onde a ferramenta entra (SPEC-001 R27); ausente = "A". */
+export type Face = "A" | "B" | "C1" | "C2" | "L1" | "L2";
 export type Operacao =
-  | { k: "furo"; x: number; y: number; d: number; prof?: number; auto?: boolean }
-  | { k: "rasgo"; x: number; y: number; len: number; wid: number; prof?: number; dir?: "L" | "W"; auto?: boolean };
+  | { k: "furo"; x: number; y: number; d: number; prof?: number; face?: Face; auto?: boolean }
+  | { k: "rasgo"; x: number; y: number; len: number; wid: number; prof?: number; dir?: "L" | "W"; face?: Face; auto?: boolean };
 
 export interface OverridePeca { mat?: Ref; edges?: Edges; ops?: Operacao[] }
 
@@ -34,6 +36,9 @@ export interface Modulo {
   ov: Record<string, OverridePeca>;
   /** Uso das prateleiras (carga da validação estrutural, SPEC-001 R20); sem o campo, vale o padrão do tipo. */
   uso?: "livros" | "louca" | "roupas" | "decoracao";
+  /** Sistema 32 (SPEC-001 R15) e furação de minifix (R26). Ausentes = desligados (R28). */
+  s32?: boolean;
+  minifix?: boolean;
 }
 
 export interface Peca {

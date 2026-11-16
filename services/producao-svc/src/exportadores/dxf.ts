@@ -6,7 +6,7 @@ import { ascii, config, type Arquivo, type Contexto } from "./comum";
 
 export const CAMADAS = [
   { nome: "CHAPA", cor: 8 }, { nome: "CORTE", cor: 7 }, { nome: "FURO", cor: 1 }, { nome: "RASGO", cor: 5 }, { nome: "TEXTO", cor: 3 },
-  { nome: "RETALHO", cor: 4 },
+  { nome: "RETALHO", cor: 4 }, { nome: "FURO_B", cor: 6 },
 ] as const;
 type Camada = (typeof CAMADAS)[number]["nome"];
 const ESPACO_ENTRE_CHAPAS = 300;
@@ -55,9 +55,12 @@ export function exportarDxf(ctx: Contexto): Arquivo {
   }
 
   function usinagem(o: Operacao, x: number, y: number, rot: boolean) {
+    // SPEC-005 v1.3 / SPEC-001 R27: face A como antes; face B em FURO_B; topos ficam para o DXF por peça.
+    const face = o.face ?? "A";
+    if (face !== "A" && face !== "B") return;
     // Peça girada 90°: o eixo do comprimento da peça vira o eixo Y da chapa (T-SPEC-005-03).
     const px = rot ? x + o.y : x + o.x, py = rot ? y + o.x : y + o.y;
-    if (o.k === "furo") { circulo("FURO", px, py, o.d / 2); return; }
+    if (o.k === "furo") { circulo(face === "B" ? "FURO_B" : "FURO", px, py, o.d / 2); return; }
     const aoLongo = (o.dir !== "W") !== rot;
     const w = aoLongo ? o.len : o.wid, h = aoLongo ? o.wid : o.len;
     retangulo("RASGO", px - w / 2, py - h / 2, w, h);

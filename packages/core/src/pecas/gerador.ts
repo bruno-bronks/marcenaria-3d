@@ -1,6 +1,7 @@
 import type { Edges, Modulo, Operacao, Papel, Peca } from "../tipos";
 import { canecos } from "./furacao";
 import { geometria, type Geometria } from "./geometria";
+import { furacaoDeMontagem } from "./montagem";
 
 type Caixa = readonly [number, number, number, number, number, number]; // x0 y0 z0 sx sy sz
 type Extra = Partial<Pick<Peca, "grain" | "door" | "handle" | "shelf" | "drawer" | "slide">> & { ops?: Operacao[] };
@@ -95,7 +96,7 @@ export function gerarPecas(m: Modulo): Peca[] {
     ];
   }
   const g = geometria(m);
-  return GERADORES_CAIXA.flatMap((gerar) => gerar(m, g));
+  return furacaoDeMontagem(m, g, GERADORES_CAIXA.flatMap((gerar) => gerar(m, g)));
 }
 
 /** Overrides cujas chaves não correspondem a nenhuma peça gerada (aviso PROJETO_OVERRIDE_ORFAO). */

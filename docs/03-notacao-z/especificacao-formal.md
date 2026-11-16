@@ -83,6 +83,22 @@ gerarPecas : Modulo → 𝔽 Peca
 
 `gerarPecas` é **função** (não relação): para a mesma entrada existe exatamente uma saída. Isso é a formalização de RF-013 / RNF-013 (determinismo).
 
+### Furação de montagem (SPEC-001 R15, R26, R27)
+
+```
+FACE ::= A | B | C1 | C2 | L1 | L2
+-- (Z35) toda operação cabe na peça
+∀ p : Peca; o : ran p.ops •
+    (o.face ∈ {A, B} ⇒ o.d/2 ≤ o.x ≤ p.L − o.d/2 ∧ o.d/2 ≤ o.y ≤ p.W − o.d/2 ∧ o.prof < p.t) ∧
+    (o.face ∈ {L1, L2} ⇒ o.x ∈ {0, p.L} ∧ o.d/2 ≤ o.y ≤ p.W − o.d/2 ∧ o.d < p.t ∧ o.prof < p.L) ∧
+    (o.face ∈ {C1, C2} ⇒ o.y ∈ {0, p.W} ∧ o.d/2 ≤ o.x ≤ p.L − o.d/2 ∧ o.d < p.t ∧ o.prof < p.W)
+
+-- (Z36) minifix consistente com a ferragem (módulo com minifix ligado)
+let pecasM == gerarPecas m; tambores == #{ o : furos pecasM | o.d = 15 } •
+    tambores = #{ o : furos pecasM | o.d = 8 ∧ o.face ∈ {L1, L2} } = #{ o : furos pecasM | o.d = 5 ∧ o.prof = 11 } ∧
+    (m.div = 0 ∨ (temInterior m ∧ yt m − yb m ≥ 100) ⇒ tambores = hw m HAF-MINIFIX)
+```
+
 ### Canecos de dobradiça
 
 ```
@@ -448,6 +464,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z22 | gerador de pares de tenants × endpoints (todas as rotas registradas) | `services/projeto-svc/test/isolamento.test.ts` |
 | Z32, Z33 | para cada heurística e para `otimizada-v1`: Z7–Z14; `o.nChapas ≤ r.nChapas`; duas execuções iguais; mesmo resultado no Node e no navegador (E2E) | `packages/core/test/corte-otimizado.prop.test.ts`, `apps/web/e2e/corte.spec.ts` |
 | Z34 | retalhos de qualquer plano válido: dentro da área útil, lados ≥ 300, disjuntos (com kerf) das peças e entre si | `packages/core/test/retalhos.prop.test.ts` |
+| Z35, Z36 | módulos válidos com `s32` e `minifix`: furos dentro da peça; tambores = Ø 8 de topo = Ø 5 de minifix = `HAF-MINIFIX` | `packages/core/test/furacao.prop.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
 | Z30 | webhook e retorno repetidos, em ordem aleatória e concorrentes: um crédito por cobrança e por transação | `services/projeto-svc/test/assinatura.test.ts` |
 | Z23–Z25 | teste baseado em modelo da equipe (convidar, alterar, remover, em ordem aleatória e concorrente): sempre ≥ 1 dono ativo | `services/cadastro-svc/test/equipe.prop.test.ts` |

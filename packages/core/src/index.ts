@@ -13,6 +13,7 @@ export {
   type ItemBruto, type RelatorioImportacao, type ResultadoNormalizacao, type LinhaTabela, type ItemCatalogoCentavos,
 } from "./catalogo/importar";
 export { canecos, qtdCanecos } from "./pecas/furacao";
+export { S32, MINIFIX } from "./pecas/montagem";
 export { geometria, type Geometria } from "./pecas/geometria";
 export { gerarPecas, overridesOrfaos } from "./pecas/gerador";
 export { calcularFerragens } from "./ferragens/calcular";

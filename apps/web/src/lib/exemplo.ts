@@ -3,7 +3,7 @@ import { criarModulo, normalizarProjeto, type GeradorId } from "@esquadro/core";
 import type { ProjetoEditor } from "@esquadro/editor-estado";
 
 export function projetoExemplo(gerarId: GeradorId): ProjetoEditor {
-  const m = (tipo: Parameters<typeof criarModulo>[0], over: Parameters<typeof criarModulo>[1]) => criarModulo(tipo, over, gerarId);
+  const m = (tipo: Parameters<typeof criarModulo>[0], over: Parameters<typeof criarModulo>[1]) => criarModulo(tipo, { s32: true, minifix: true, ...over }, gerarId);
   return normalizarProjeto({
     id: gerarId(),
     name: "Cozinha — exemplo",

@@ -57,6 +57,11 @@ describe("SPEC-001 — módulo paramétrico", () => {
       expect(validarModulo(criarModulo(t, {}, ids())), t).toEqual([]);
   });
 
+  it("validarModulo rejeita porta estreita demais para o caneco (achado do Z35)", () => {
+    expect(validarModulo(criarModulo("balcao", { w: 150, doors: 4, drawers: 0, shelves: 0 }, ids())).map((x) => x.campo)).toContain("doors");
+    expect(validarModulo(criarModulo("balcao", { w: 172, doors: 4, drawers: 0, shelves: 0 }, ids()))).toEqual([]);   // 172/4 − 3 = 40
+  });
+
   it("validarModulo rejeita gaveta em caixa rasa (corrediça mínima de 250 mm sairia pelo fundo)", () => {
     const v = validarModulo(criarModulo("gaveteiro", { d: 200 }, ids()));
     expect(v.map((x) => x.campo)).toContain("d");

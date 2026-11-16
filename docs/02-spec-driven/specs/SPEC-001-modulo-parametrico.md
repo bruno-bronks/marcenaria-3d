@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.0) |
+| Status | Aprovado (v1.3) |
 | Requisitos | RF-001…RF-013, RF-080, RF-081, RNF-002, RNF-013 |
 | Contexto | Projeto (estado) + Engenharia (geração) |
 | Serviço | `projeto-svc` (persistência), `@esquadro/core` (geração, usado por `apps/web` e `engenharia-svc`) |
@@ -40,9 +40,11 @@ interface Peca {
   door?: { left: boolean }; handle?: boolean; shelf?: boolean; drawer?: number; slide?: Mm;
 }
 
+type Face = "A" | "B" | "C1" | "C2" | "L1" | "L2";      // v1.3 (R27); ausente = "A"
 type Operacao =
-  | { k: "furo";  x: Mm; y: Mm; d: Mm; prof?: Mm; auto?: boolean }
-  | { k: "rasgo"; x: Mm; y: Mm; len: Mm; wid: Mm; prof?: Mm; dir: "L"|"W"; auto?: boolean };
+  | { k: "furo";  x: Mm; y: Mm; d: Mm; prof?: Mm; face?: Face; auto?: boolean }
+  | { k: "rasgo"; x: Mm; y: Mm; len: Mm; wid: Mm; prof?: Mm; dir: "L"|"W"; face?: Face; auto?: boolean };
+// Modulo (v1.3): s32?: boolean; minifix?: boolean — ausentes = desligados (R28)
 ```
 
 **Limites de entrada** (validados por Zod no core; violação = erro `MODULO_PARAMETRO_INVALIDO`):
@@ -54,7 +56,7 @@ type Operacao =
 | `d` | caixa e tampo 150 (painel livre) | 1200 | **com gaveta: ≥ 276** (corrediça mínima 250 + fundo 6 + folga 20) |
 | `t` | 15 | 25 | valores aceitos 15, 18, 25 |
 | `rot`, `x`, `y`, `z` | — | — | `rot ∈ {0, 90, 180, 270}`; posição ≥ 0 |
-| `doors` | 0 | 6 | altura da porta (`doorExt − 3`) ≥ 200 mm |
+| `doors` | 0 | 6 | altura da porta (`doorExt − 3`) ≥ 200 mm; largura de cada porta (`w/doors − 3`) ≥ 40 mm (v1.3: o caneco Ø 35 a 22,5 mm da borda precisa caber — achado do Z35) |
 | `drawers` | 0 | 8 | altura de cada frente ≥ 100 mm |
 | `shelves` | 0 | 12 | zona interna `yt − yb > t` quando houver prateleira ou divisória |
 | `div` | 0 | 6 | vão `bayW ≥ 150` |
@@ -79,7 +81,10 @@ Constantes: fundo `bt = 6`, folga de frente `gap = 3`.
 - **R12 — Overrides.** Override em `ov[key]` substitui `mat` e `edges` e **acrescenta** `ops` às automáticas. Chave inexistente após regeneração é preservada e sinalizada como "override órfão" (não descartada).
 - **R13 — Arredondamento.** `L` e `W` são arredondados para inteiro com `Math.round` — mesma função em TS e Python (half-up para positivos).
 - **R14 — Ferragens** (`hardwareFor`): dobradiças = soma de canecos automáticos das portas; 1 puxador por peça com `handle`; corrediças = `drawers` (pares); pés `GEN-PE-100` = 6 se `w > 900` senão 4; `GEN-SUP-PRAT` = 4 por prateleira; `HAF-MINIFIX` = `8 + 4·div + (4 se portas e gavetas)`. Painel e tampo não recebem caixa nem minifix.
-- **R15 — Sistema 32** (novo, RF-012): laterais com prateleira recebem linhas de furos Ø 5 mm, passo 32 mm, a 37 mm das bordas frontal e traseira, começando a 64 mm da base e terminando a 64 mm do topo; desligável por módulo.
+- **R15 — Sistema 32** (RF-012; detalhada na v1.3). Com `s32` ligado e prateleiras na zona interna (`shelves > 0` e `temInterior`), as laterais e as divisórias recebem duas fileiras de furos Ø 5 mm, profundidade 12 mm, nas faces voltadas para a zona interna (lateral esquerda: A; lateral direita: B; divisória: A e B):
+  - fileiras a 37 mm da borda frontal e a 37 mm da traseira da própria peça (`y = 37` e `y = W − 37`);
+  - na altura do módulo, de `Y₀ = max(64, yb + 32)` até `Y₁ = min(h − 64, yt − 32)`, um furo a cada 32 mm a partir de `Y₀` (o último ≤ `Y₁`); assim nada cai na zona das gavetas nem perto da travessa;
+  - na peça, `x = Y − y0` da peça (a lateral começa no chão do módulo; a divisória, em `yb`).
 - **R16 — Códigos de peça.** Ao consolidar o projeto, peças recebem `P1…Pn` na ordem: módulos na ordem do projeto, peças na ordem de geração. Códigos são estáveis enquanto a ordem não mudar.
 - **R17 — Persistência.** Autosave com *debounce* de 1,5 s; cada salvamento cria uma revisão (`rev` monotônico). Escrita com `If-Match: <rev>`; conflito → `409 PROJETO_CONFLITO`.
 - **R18 — Offline.** O editor guarda alterações em IndexedDB como operações (*op-log*) e reenvia ao reconectar; conflito de campo é resolvido por "último a escrever vence" por campo de módulo, com aviso ao usuário.
@@ -117,6 +122,20 @@ Constantes: fundo `bt = 6`, folga de frente `gap = 3`.
   - **sugestão**: a menor espessura de chapa que atende (entre as espessuras com preço no catálogo) **ou** o maior vão que atende na espessura atual (para dividir o vão), sempre arredondados a favor da segurança.
 - **R25 — Determinismo.** A validação é pura (mesma entrada, mesmo resultado), não altera peças nem preço e roda no `consolidar` junto com o plano de corte.
 
+### Furação de montagem (v1.3, RF-012)
+- **R26 — Minifix** (padrão Häfele Minifix 15). Com `minifix` ligado, cada **junta** entre uma peça que encosta pela ponta (E) e uma peça que a recebe pela face (F) gera, em **duas posições de profundidade** (a 37 mm da frente e a 37 mm do fundo da peça E, medidas no móvel):
+  - em E, na face voltada para a zona interna: tambor Ø 15 mm a 24 mm da ponta, profundidade 13,5 mm (`t ≥ 18`) ou 12,5 mm (`t = 15`);
+  - em E, no topo da ponta (`L1` em `x = 0`, `L2` em `x = L`): furo Ø 8 mm, profundidade 34 mm, no meio da espessura;
+  - em F, na face que recebe E: furo Ø 5 mm, profundidade 11 mm, no meio da espessura de E.
+
+  Juntas: base e topo com as duas laterais (E = base/topo); travessa com as duas laterais (E = travessa); cada divisória com a peça de baixo e a de cima da zona interna (E = divisória; F = base, topo ou travessa). Divisória com menos de 100 mm de altura não recebe minifix (os dois tambores não caberiam). O total de tambores é `8 + 4·div + 4` (se há travessa), o mesmo `HAF-MINIFIX` da R14 sempre que as divisórias existem como peça (`temInterior`) e têm pelo menos 100 mm.
+- **R27 — Faces e topos.** A posição `(x, y)` de toda operação está no plano da peça: `x` ao longo de `L` (de `L1` a `L2`), `y` ao longo de `W` (de `C1`, a borda frontal, a `C2`), como nas etiquetas. `face` diz de onde a ferramenta entra:
+  - `A` e `B` são as faces grandes: horizontais (base, topo, travessa, prateleira), A = de cima; verticais (laterais, divisórias), A = voltada para a direita (+X); frentes (portas, gavetas), A = de trás. Os canecos de dobradiça (R9) ficam na face A;
+  - `C1`, `C2`, `L1`, `L2` são os topos (bordas); o furo entra pela borda, no meio da espessura, até `prof`.
+
+  O DXF do plano de corte desenha a face A como antes e a face B na camada `FURO_B`; furos de topo não aparecem no plano da chapa ([SPEC-005](SPEC-005-exportacoes-producao.md) §4).
+- **R28 — Ligar e desligar.** `s32` e `minifix` são campos do módulo, editáveis no inspetor. **Ausentes = desligados**: projetos e orçamentos existentes continuam com as mesmas peças. Módulos novos criados no editor nascem com os dois ligados. Painel e tampo nunca recebem furação de montagem.
+
 
 ## 5. Operações
 
@@ -148,6 +167,10 @@ Constantes: fundo `bt = 6`, folga de frente `gap = 3`.
 | T-SPEC-001-05 | `gaveteiro` padrão | 29 peças (5 da caixa + 4 gavetas × 6); sem portas, travessa ou prateleiras; 4 corrediças; 4 pés |
 | T-SPEC-001-06 | Projeto demo (`demoProject`) | Snapshot dourado da lista consolidada (gerado do protótipo na Fase 0) |
 | T-SPEC-001-07 | Qualquer módulo válido (fast-check) | Toda peça com `L > 0`, `W > 0`, `t ∈ {6, m.t}`; toda caixa `[x0, y0, z0, sx, sy, sz]` contida em `[0, w] × [0, h] × [0, d]` (frentes podem avançar até `d + t`) |
+| T-SPEC-001-24 | `estante` padrão (1000 × 1800 × 320, 4 prateleiras, 1 divisória), `s32` | Laterais: 2 fileiras (y = 37 e 277) × 53 furos (x = 64…1728); lateral esquerda na face A, direita na B. Divisória (L 1764, W 294): 2 fileiras (y = 37 e 257) × 53 furos (x = 46…1710) em cada face |
+| T-SPEC-001-25 | A mesma estante, `minifix` | 12 tambores (base 4, topo 4, divisória 4) = `HAF-MINIFIX`; base: Ø 15 em x = 24 e 940, y = 37 e 277, face A; Ø 8 em L1 e L2; lateral esquerda: Ø 5 em x = 9 e 1791, face A; base recebe a divisória em x = 482, y = 57 e 277 |
+| T-SPEC-001-26 | Qualquer módulo válido (fast-check) com `s32` e `minifix` | Z35: toda operação de face fica inteira dentro da peça; de topo, dentro da borda e com `prof` menor que a outra medida. Z36: tambores = furos Ø 8 = furos Ø 5 de minifix, e = `HAF-MINIFIX` quando há divisórias como peça ou `div = 0` |
+| T-SPEC-001-27 | Módulo sem `s32` e `minifix` | Peças idênticas às da v1.2 (caracterização inalterada) |
 | T-SPEC-001-20 | `estante` 800 × 2000 × 560, `t = 15`, `div = 0`, MDF (E 2.200), livros | Prateleira com vão 770, profundidade 534: δ ≈ 6,79 mm > L/150 = 5,13 → **crítico**; longo prazo ≈ 22,1 mm |
 | T-SPEC-001-21 | `torre` 900 × 2300 × 600, MDF 18 mm, roupas | Vão 864, profundidade 574: δ ≈ 2,32 mm ≤ L/300 = 2,88 → sem aviso |
 | T-SPEC-001-22 | O mesmo da T-20, com `uso = decoracao` | δ ≈ 1,36 mm → sem aviso |
@@ -164,6 +187,7 @@ Spans `core.gerar_pecas` (atributos `modulo.tipo`, `pecas.qtd`), `projeto.salvar
 2. `fundo` usa `L = h`, `W = w` sem descontar encaixe em canal; confirmar com marceneiros se o fundo é sobreposto (atual) ou encaixado (−10 mm + rasgo).
 
 ## Histórico
+- v1.3 (2026-11-16) — F4.3: R15 Sistema 32 detalhada, R26 minifix (Häfele Minifix 15), R27 faces e topos, R28 campos `s32`/`minifix` (ausentes = desligados); largura mínima de porta (40 mm), encontrada pelo Z35; T-SPEC-001-24…27; Z35–Z36.
 - v1.2 (2026-11-11) — R20–R25: validação estrutural da flecha de prateleira (RF-014), com critério e cargas decididos pelo produto.
 - v1.1 (2026-11-08) — Fase F0: limites de entrada completados a partir dos contraexemplos do fast-check; caracterização bit a bit de `buildParts`, `hingeHoles` e `hardwareFor` em 21 projetos.
 - v1.0 (2026-11-08) — Especificação inicial a partir do protótipo.

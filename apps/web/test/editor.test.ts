@@ -35,6 +35,17 @@ describe("editor", () => {
     expect(ed.projeto.modules.at(-1)!.x).toBe(ed.projeto.room.w - 800);   // limitado pela parede
   });
 
+  it("módulo novo e projeto de exemplo nascem com Sistema 32 e minifix (SPEC-001 R28); dá para desligar", async () => {
+    const { ed } = await novo();
+    expect(ed.projeto.modules.every((m) => m.s32 === true && m.minifix === true)).toBe(true);   // exemplo
+    ed.novoProjeto();
+    ed.adicionarModulo("estante");
+    const m = ed.projeto.modules[0]!;
+    expect([m.s32, m.minifix]).toEqual([true, true]);
+    expect(ed.alterarModulo(m.id, { s32: false }).ok).toBe(true);
+    expect(ed.projeto.modules[0]!.s32).toBe(false);
+  });
+
   it("alterar inválido não muda o projeto e expõe a violação", async () => {
     const { ed } = await novo();
     const id = ed.projeto.modules[0]!.id;

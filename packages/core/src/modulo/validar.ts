@@ -9,6 +9,8 @@ const ROTACOES = [0, 90, 180, 270];
 const PROFUNDIDADE_MIN_GAVETA = 276;
 const FRENTE_GAVETA_MIN = 100;
 const ALTURA_PORTA_MIN = 200;
+/** O caneco Ø 35 fica a 22,5 mm da borda (R9): a porta precisa de pelo menos 22,5 + 17,5 mm de largura (achado do Z35). */
+const LARGURA_PORTA_MIN = 40;
 const VAO_MIN = 150;
 
 const erro = (campo: string, mensagem: string, codigo = "MODULO_PARAMETRO_INVALIDO"): Violacao => ({ campo, codigo, mensagem });
@@ -53,6 +55,7 @@ export function validarModulo(m: Modulo): Violacao[] {
     if (g.fh < FRENTE_GAVETA_MIN) out.push(erro("drawers", `Cada frente de gaveta precisa ter pelo menos ${FRENTE_GAVETA_MIN} mm de altura.`));
   }
   if (g.nP > 0 && g.doorExt - g.gap < ALTURA_PORTA_MIN) out.push(erro("doors", `A porta precisa ter pelo menos ${ALTURA_PORTA_MIN} mm de altura.`));
+  if (g.nP > 0 && m.w / g.nP - g.gap < LARGURA_PORTA_MIN) out.push(erro("doors", `Cada porta precisa ter pelo menos ${LARGURA_PORTA_MIN} mm de largura (a dobradiça não cabe). Use menos portas ou um módulo mais largo.`));
   if (g.temInterior && (g.nDiv > 0 || g.nS > 0)) {
     if (g.yt - g.yb <= m.t) out.push(erro("h", "Não sobra altura interna para divisórias ou prateleiras."));
     if (g.bayW < VAO_MIN) out.push(erro("div", `Cada vão entre divisórias precisa ter pelo menos ${VAO_MIN} mm.`));

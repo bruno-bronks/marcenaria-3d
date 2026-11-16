@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em execução — F4.1 no ar (2026-11-14); F4.2 pronta (2026-11-16) |
+| Status | Em execução — F4.1 e F4.2 no ar; F4.3 pronta (2026-11-16) |
 | Fase | F4 do [roadmap](roadmap-fases.md) |
 | Requisitos | RF-012 (completo), RF-025, RF-026, RF-055, RF-056 |
 | Entradas | [SPEC-001](../02-spec-driven/specs/SPEC-001-modulo-parametrico.md) (R15), [SPEC-002](../02-spec-driven/specs/SPEC-002-plano-de-corte.md) (R10–R12), [SPEC-005](../02-spec-driven/specs/SPEC-005-exportacoes-producao.md) (§4, §7), [especificação formal](../03-notacao-z/especificacao-formal.md) §4 |
@@ -77,6 +77,11 @@ Medição no corpus sintético (`pnpm --filter @esquadro/core bench`):
 
 ## 4a. F4.2 — Retalhos (2026-11-16)
 Feito: SPEC-002 v1.3 (R12 detalhada), Z34, SPEC-005 v1.2 (camada `RETALHO`), contrato 1.15.0; `retalhos()` no core (escolha gulosa determinística, kerf entre retalho e peça e entre retalhos, só a última chapa), retalhos hachurados no plano de corte do editor e retângulo + medida na camada `RETALHO` do DXF. Não mudam preço nem número de chapas. O CSV de 14 colunas continua só com peças.
+
+## 4b. F4.3 — Sistema 32 e minifix (2026-11-16)
+Feito: SPEC-001 v1.3 (R15 detalhada, R26 minifix Häfele 15, R27 faces e topos, R28 campos `s32`/`minifix`), Z35–Z36, SPEC-005 v1.3 (camada `FURO_B`), contrato 1.16.0. No core, `furacaoDeMontagem`: fileiras Ø 5 a cada 32 mm nas laterais e divisórias, só na zona das prateleiras; em cada junta, tambor Ø 15, furo de topo Ø 8 e pino Ø 5, com a contagem igual ao `HAF-MINIFIX` da ferragem. Editor: módulos novos e o projeto de exemplo nascem com os dois ligados; inspetor liga e desliga. Módulos antigos não mudam.
+
+**Achado do Z35:** o validador aceitava portas mais estreitas que o caneco da dobradiça (balcão de 150 mm com 4 portas = portas de 34,5 mm, caneco para fora). Agora cada porta precisa de pelo menos 40 mm de largura.
 
 ## 5. Gate de saída da F4
 - Corte otimizado: nunca pior que o rápido (Z32) e no mínimo teórico em ≥ 85 % dos grupos do corpus; p95 ≤ 300 ms por projeto no navegador; ganho medido e publicado (§4.4).

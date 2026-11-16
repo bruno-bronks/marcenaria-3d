@@ -69,6 +69,10 @@
         </select></div>
       <div class="field"><label for="pes">Pés reguláveis</label>
         <input id="pes" type="checkbox" checked={m.feet} onchange={(e) => alterar({ feet: e.currentTarget.checked })} /></div>
+      <div class="field"><label for="s32">Sistema 32 (furos das prateleiras)</label>
+        <input id="s32" type="checkbox" checked={!!m.s32} onchange={(e) => alterar({ s32: e.currentTarget.checked })} /></div>
+      <div class="field"><label for="minifix">Furação de minifix</label>
+        <input id="minifix" type="checkbox" checked={!!m.minifix} onchange={(e) => alterar({ minifix: e.currentTarget.checked })} /></div>
       {#if temUso(m.type)}
         <div class="field"><label for="uso">Uso das prateleiras</label>
           <select id="uso" value={m.uso ?? ""} onchange={(e) => alterar(camposDeUso(e.currentTarget.value))}>

@@ -127,7 +127,7 @@ describe("DXF (T-SPEC-005-02/03)", () => {
     const valor = (var_: string) => pares[pares.indexOf(var_) + 2];
     expect(valor("$INSUNITS")).toBe("4");
     expect(valor("$ACADVER")).toBe("AC1009");
-    for (const c of ["CHAPA", "CORTE", "FURO", "RASGO", "TEXTO", "RETALHO"]) expect(r.body).toContain(`\r\n2\r\n${c}\r\n`);
+    for (const c of ["CHAPA", "CORTE", "FURO", "RASGO", "TEXTO", "RETALHO", "FURO_B"]) expect(r.body).toContain(`\r\n2\r\n${c}\r\n`);
     expect(r.body).toMatch(/0\r\nLINE\r\n8\r\nCORTE/);
     expect(r.body).toMatch(/0\r\nCIRCLE\r\n8\r\nFURO/);
     expect(r.body.trimEnd().endsWith("0\r\nEOF")).toBe(true);
@@ -147,6 +147,24 @@ describe("DXF (T-SPEC-005-02/03)", () => {
     const dxf = exportarDxf(ctx).conteudo.split("\r\n");
     const i = dxf.indexOf("CIRCLE");
     expect([dxf[i + 4], dxf[i + 6], dxf[i + 10]]).toEqual([String(S.trim + 500 + 22.5), String(S.trim + 300 + 100), "17.5"]);
+  });
+
+  it("faces (SPEC-005 v1.3, SPEC-001 R27): face A em FURO, face B em FURO_B, furo de topo fora do plano da chapa", () => {
+    const projeto = projetoDemo();
+    const r = consolidar(projeto);
+    const peca = { ...r.parts[0]!, ops: [
+      { k: "furo" as const, x: 100, y: 50, d: 5 },
+      { k: "furo" as const, x: 200, y: 50, d: 15, face: "B" as const },
+      { k: "furo" as const, x: 0, y: 50, d: 8, face: "L1" as const, prof: 34 },
+    ] };
+    const ctx: Contexto = {
+      projeto, rev: 1, appUrl: APP_URL, item: (ref) => buscarItem(CATALOGO_BASE, ref),
+      resultado: { ...r, cut: [{ mat: peca.mat, t: peca.t, item: null, area: 0, wood: false, pecas: [peca], retalhos: [],
+        resultado: { over: [], sheets: [{ free: [], area: 0, used: [{ x: 0, y: 0, w: peca.L, h: peca.W, rot: false, p: { L: peca.L, W: peca.W, canRot: true, part: peca } }] }] } }] },
+    };
+    const dxf = exportarDxf(ctx).conteudo.split("\r\n");
+    const circulos = dxf.flatMap((l, i) => (l === "CIRCLE" ? [{ camada: dxf[i + 2], r: dxf[i + 10] }] : []));
+    expect(circulos).toEqual([{ camada: "FURO", r: "2.5" }, { camada: "FURO_B", r: "7.5" }]);
   });
 
   it("retalhos (SPEC-005 v1.2, SPEC-002 R12): um retângulo na camada RETALHO por retalho, com a medida no TEXTO", async () => {

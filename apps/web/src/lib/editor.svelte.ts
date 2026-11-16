@@ -140,7 +140,8 @@ export function criarEditor(deps: DependenciasEditor) {
     // ---------- módulos (regras do addModule do protótipo) ----------
     adicionarModulo(tipo: TipoModulo) {
       const p = historico.projeto;
-      const m = criarModulo(tipo, {}, gerarId);
+      // Módulos novos já nascem com Sistema 32 e minifix (SPEC-001 R28); os antigos, sem os campos, ficam como estão.
+      const m = criarModulo(tipo, { s32: true, minifix: true }, gerarId);
       m.x = Math.min(proximoX(p.modules, tipo), Math.max(0, p.room.w - m.w));
       m.nome = `${TIPOS_MODULO[tipo].nome} ${p.modules.filter((o) => o.type === tipo).length + 1}`;
       const r = executar({ t: "modulo.adicionar", modulo: m });

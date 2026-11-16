@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.15.0
+  version: 1.16.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -2021,6 +2021,12 @@ components:
           type: string
           enum: [livros, louca, roupas, decoracao]
           description: 'Uso das prateleiras (carga da validação estrutural, SPEC-001 R20). Sem o campo, vale o padrão do tipo. Em `modulo.alterar`, `uso: null` remove o campo (volta ao padrão).'
+        s32:
+          type: boolean
+          description: Sistema 32 nas laterais e divisórias (SPEC-001 R15, R28). Ausente = desligado.
+        minifix:
+          type: boolean
+          description: Furação de minifix nas juntas da caixa (SPEC-001 R26, R28). Ausente = desligado.
         shelves:
           type: integer
           minimum: 0
@@ -2078,6 +2084,11 @@ components:
               exclusiveMinimum: 0
             prof:
               type: number
+            face:
+              type: string
+              enum: [A, B, C1, C2, L1, L2]
+              default: A
+              description: Face ou topo de entrada da ferramenta (SPEC-001 R27).
             auto:
               type: boolean
         - type: object
@@ -2100,6 +2111,11 @@ components:
             dir:
               type: string
               enum: [L, W]
+            face:
+              type: string
+              enum: [A, B, C1, C2, L1, L2]
+              default: A
+              description: Face ou topo de entrada da ferramenta (SPEC-001 R27).
             auto:
               type: boolean
       discriminator:
