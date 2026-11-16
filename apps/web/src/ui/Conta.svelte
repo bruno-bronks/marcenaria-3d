@@ -7,14 +7,17 @@
 
   let menu: HTMLDetailsElement | undefined = $state();
 
-  onMount(async () => {
+  onMount(() => {
     const params = new URLSearchParams(location.search);
     if (params.get("login") === "recusado") {
       avisar("Seu usuário não tem acesso ao Esquadro. Fale com o dono da conta.");
       params.delete("login");
       history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash);
     }
-    await conta.carregar();
+    // Se o servidor não responder agora (ex.: 502 passageiro num deploy), a conta tenta de novo sozinha.
+    let desmontado = false, parar = () => {};
+    void conta.carregar().then(() => { if (!desmontado) parar = conta.vigiar(); });
+    return () => { desmontado = true; parar(); };
   });
 
   const sessao = $derived(conta.estado !== "carregando" && conta.estado?.autenticado ? conta.estado : null);

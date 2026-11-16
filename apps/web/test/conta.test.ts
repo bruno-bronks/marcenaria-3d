@@ -13,6 +13,56 @@ import { calcularResumo } from "../src/lib/calculo";
 const tick = () => new Promise((r) => setTimeout(r, 10));
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
 
+describe("conta: volta sozinha depois de uma falha passageira do servidor", () => {
+  const servico = (respostas: (Awaited<ReturnType<ServicoSessao["obter"]>>)[]) => {
+    const obter = vi.fn(async () => (respostas.length > 1 ? respostas.shift()! : respostas[0]!));
+    return { obter, entrar: vi.fn(), sair: vi.fn() } as unknown as ServicoSessao & { obter: typeof obter };
+  };
+
+  it("offline: tenta de novo em 5 s, 10 s, 20 s… (até 60 s) e para quando o servidor responde", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = servico([null, null, { autenticado: false }]);
+      const c = criarConta(s);
+      await c.carregar();
+      expect(c.estado).toBeNull();
+      const parar = c.vigiar();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(s.obter).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(s.obter).toHaveBeenCalledTimes(2);                 // 5 s: ainda fora
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(s.obter).toHaveBeenCalledTimes(3);                 // +10 s: respondeu
+      expect(c.estado).toEqual({ autenticado: false });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(s.obter).toHaveBeenCalledTimes(3);                 // respondeu: não insiste mais
+      parar();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("offline: a rede voltar ou a aba voltar a ficar visível tenta na hora; parar() desliga tudo", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = servico([null, { autenticado: true, usuario: { nome: "B" }, papeis: [] }]);
+      const c = criarConta(s);
+      await c.carregar();
+      const parar = c.vigiar();
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(c.autenticado).toBe(true);
+      parar();
+      const s2 = servico([null]);
+      const c2 = criarConta(s2);
+      await c2.carregar();
+      c2.vigiar()();                                             // parada imediata
+      window.dispatchEvent(new Event("online"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(s2.obter).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe("serviço de sessão", () => {
   it("lê a sessão do BFF com o cookie da própria origem", async () => {
     const f = vi.fn(async () => resposta({ autenticado: true, usuario: { nome: "Bruno" }, papeis: ["dono"] }));
