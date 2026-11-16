@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.3) |
+| Status | Aprovado (v1.4) |
 | Requisitos | RF-050…RF-056, RNF-081 |
 | Contexto | Produção (e Comercial para proposta/WhatsApp) |
 | Serviço | `producao-svc` (CSV, DXF, etiquetas, book, CorteCloud/LeoPlan), `comercial-svc` (proposta PDF, WhatsApp) |
@@ -31,7 +31,14 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 - Camadas: `CHAPA` (contorno da chapa), `CORTE` (contorno de cada peça, incluindo kerf), `FURO` (`CIRCLE` com raio `d/2`), `RASGO` (retângulo), `TEXTO` (código e medidas, ASCII — acentos transliterados), `RETALHO` (v1.2: contorno de cada retalho da SPEC-002 R12, com o texto `RETALHO LxW` na camada `TEXTO`).
 - Chapas lado a lado com espaçamento de 300 mm; origem da peça = `trim + colocação`; operações transformadas pela rotação da peça.
 - **Faces (v1.3, [SPEC-001](SPEC-001-modulo-parametrico.md) R27):** operações da face A nas camadas `FURO`/`RASGO`, como antes; da face B, na camada `FURO_B` (posição vista pela face A); furos de topo (`C1`, `C2`, `L1`, `L2`) não entram no plano da chapa — vão para o DXF por peça (F4.4).
-- **DXF por peça** (RF-056): um arquivo por peça com camadas por ferramenta (`FURO_35`, `FURO_5`, `FURO_8`, `RASGO_4`, `CONTORNO`), profundidade no nome da camada (`FURO_35_P13`), padrão compatível com nesting de CNC.
+- **DXF por peça** (RF-056; detalhado na v1.4). Tipo `dxf-pecas`, síncrono (R3a), mesmas origens e papéis do `dxf` (projeto na revisão ou ordem de produção) e a mesma pré-condição R2. Sai um **ZIP** (`slug-dxf-pecas-r<rev>.zip`, ou `<OP>-slug-dxf-pecas.zip` na ordem) com um DXF por peça, `<codigo>-<slug do nome>.dxf`, na ordem dos códigos:
+  - DXF R12 ASCII, `$INSUNITS = 4`, origem no canto `L1`/`C1` da peça (`x` ao longo de `L`, `y` ao longo de `W`, como na [SPEC-001](SPEC-001-modulo-parametrico.md) R27), **visto pela face A**;
+  - `CONTORNO`: retângulo `L × W`;
+  - furos da face A: `CIRCLE` na camada `FURO_<d>` ou, com profundidade, `FURO_<d>_P<prof>` (ex.: `FURO_35`, `FURO_15_P13_5`, `FURO_5_P12`; decimal com `_`, porque o R12 não aceita ponto no nome da camada); da face B, o mesmo nome com `_B` (ex.: `FURO_5_P12_B`), na posição vista pela face A;
+  - furos de topo: `LINE` da borda para dentro da peça, com o comprimento da profundidade, na camada `TOPO_<borda>_FURO_<d>_P<prof>` (ex.: `TOPO_L1_FURO_8_P34`);
+  - rasgos: retângulo na camada `RASGO_<largura>` ou `RASGO_<largura>_P<prof>` (com `_B` na face B);
+  - `TEXTO`: código, nome, `L × W × t`, material e "vista pela face A" (ASCII);
+  - ZIP sem compressão, com data fixa (1980-01-01) e ordem fixa: o mesmo projeto e revisão geram o mesmo ZIP byte a byte (R5).
 - **CorteCloud / LeoPlan**: exportadores implementam a porta `ExportadorProducao` (Strategy); formato e mapeamento de campos ficam em `producao-svc/adapters/out/exportadores/*`. Cada um tem teste dourado com arquivo aceito pelo software de destino.
 
 ## 5. Etiquetas (RF-052)
@@ -58,11 +65,15 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 | T-SPEC-005-04 | Plano com sobra | `422 PRODUCAO_PLANO_COM_SOBRA` |
 | T-SPEC-005-05 | Etiqueta | QR decodificado = URL esperada; nenhum nome/telefone de cliente |
 | T-SPEC-005-06 | Mesma rev, 2 execuções | SHA-256 iguais (CSV e DXF) |
+| T-SPEC-005-07 | `dxf-pecas` do projeto demo | ZIP válido (CRC de cada entrada confere); uma entrada por peça, nomes `P1-…dxf` na ordem; cada DXF abre no `ezdxf` sem erro |
+| T-SPEC-005-08 | Base da estante com minifix | No DXF da base: `FURO_15_P13_5` (4), `TOPO_L1_FURO_8_P34` (2), `TOPO_L2_FURO_8_P34` (2), `FURO_5_P11` (2); contorno 964 × 314 |
+| T-SPEC-005-09 | `dxf-pecas` duas vezes | SHA-256 iguais |
 
 ## 9. Observabilidade
 Span `exportacao.gerar` (`exportacao.tipo`, `exportacao.bytes`), métrica `exportacao_total{tipo}` — indica uso real de produção (sinal de valor de produto).
 
 ## Histórico
+- v1.4 (2026-11-16) — DXF por peça (`dxf-pecas`): ZIP determinístico, camadas por ferramenta, profundidade e face, furos de topo (F4.4).
 - v1.3 (2026-11-16) — camada `FURO_B`; furos de topo fora do plano da chapa (F4.3).
 - v1.2 (2026-11-14) — camada `RETALHO` no DXF (F4.2).
 - v1.0 (2026-11-08) — Especificação inicial.

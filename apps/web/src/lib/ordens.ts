@@ -11,7 +11,7 @@ export interface ResumoOrdem {
 export interface EventoOrdem { de: StatusOrdem | null; para: StatusOrdem; em: string; autor: string }
 export interface DetalheOrdem extends ResumoOrdem { eventos: EventoOrdem[] }
 
-export type TipoArquivoOrdem = "csv" | "dxf" | "etiquetas";
+export type TipoArquivoOrdem = "csv" | "dxf" | "dxf-pecas" | "etiquetas";
 export type Falha = { ok: false; mensagem: string };
 
 export const ROTULO_STATUS: Record<StatusOrdem, string> = {
@@ -102,15 +102,16 @@ export function criarOrdens(f: typeof fetch = (...a) => fetch(...a)) {
 
     urlArquivo,
 
-    /** CSV e DXF: baixa o conteúdo (o nome vem do cabeçalho do servidor). */
-    async baixar(tipo: "csv" | "dxf", ordem: Pick<ResumoOrdem, "id" | "codigo">): Promise<{ ok: true; nome: string; blob: Blob } | Falha> {
+    /** CSV, DXF e DXF por peça (ZIP): baixa o conteúdo (o nome vem do cabeçalho do servidor). */
+    async baixar(tipo: "csv" | "dxf" | "dxf-pecas", ordem: Pick<ResumoOrdem, "id" | "codigo">): Promise<{ ok: true; nome: string; blob: Blob } | Falha> {
       let r: Response;
       try { r = await f(urlArquivo(tipo, ordem.id), { credentials: "same-origin" }); } catch { return SEM_CONEXAO; }
       if (!r.ok) {
         const e = await erroHttp(r);
         return r.status === 404 ? e : { ok: false, mensagem: r.status === 401 || r.status === 403 ? e.mensagem : "Não foi possível gerar o arquivo agora. Tente de novo." };
       }
-      return { ok: true, nome: nomeDoCabecalho(r.headers.get("content-disposition"), `${ordem.codigo}.${tipo}`), blob: await r.blob() };
+      const padrao = tipo === "dxf-pecas" ? `${ordem.codigo}-pecas.zip` : `${ordem.codigo}.${tipo}`;
+      return { ok: true, nome: nomeDoCabecalho(r.headers.get("content-disposition"), padrao), blob: await r.blob() };
     },
   };
 }

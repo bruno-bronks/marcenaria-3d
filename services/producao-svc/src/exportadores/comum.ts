@@ -36,7 +36,9 @@ export interface Contexto {
   empresa?: IdentidadeEmpresa;
 }
 
-export interface Arquivo { conteudo: string; tipoMime: string; extensao: string; /** inline = abre no navegador para imprimir */ inline?: boolean }
+export interface Arquivo { conteudo: string | Uint8Array; tipoMime: string; extensao: string; /** inline = abre no navegador para imprimir */ inline?: boolean }
+/** Arquivo de texto (CSV, DXF, HTML): a maioria dos exportadores. */
+export type ArquivoTexto = Arquivo & { conteudo: string };
 
 export const BORDAS = ["C1", "C2", "L1", "L2"] as const;
 

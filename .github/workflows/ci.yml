@@ -40,11 +40,12 @@ jobs:
         run: node --test .claude/skills/roteador-modelos/roteador.test.mjs
       - name: Cobertura do pacote de identidade (código de segurança)
         run: pnpm --filter @esquadro/identidade test:coverage
-      - name: DXF abre no ezdxf sem erros (T-SPEC-005-02)
+      - name: DXF abre no ezdxf sem erros (T-SPEC-005-02 e 07)
         run: |
           pnpm --filter producao-svc amostras "${RUNNER_TEMP}/amostras"
           python3 -m pip install --quiet ezdxf==1.4.2
           python3 services/producao-svc/scripts/auditar_dxf.py "${RUNNER_TEMP}/amostras/amostra.dxf"
+          python3 services/producao-svc/scripts/auditar_dxf.py --pecas "${RUNNER_TEMP}"/amostras/pecas/*.dxf
       - name: Build dos serviços
         run: pnpm --filter "./services/**" build
 

@@ -1,10 +1,15 @@
-"""Audita os DXF gerados (T-SPEC-005-02): abre no ezdxf, roda audit() e confere unidades e camadas."""
+"""Audita os DXF gerados (T-SPEC-005-02 e 07): abre no ezdxf, roda audit() e confere unidades e camadas.
+Uso: auditar_dxf.py <plano.dxf>...   ou   auditar_dxf.py --pecas <peca.dxf>...  (DXF por peça)"""
 import sys
 import ezdxf
 
-ESPERADAS = {"CHAPA", "CORTE", "FURO", "RASGO", "TEXTO"}
-falhou = False
-for caminho in sys.argv[1:]:
+args = sys.argv[1:]
+pecas = bool(args) and args[0] == "--pecas"
+if pecas:
+    args = args[1:]
+ESPERADAS = {"CONTORNO", "TEXTO"} if pecas else {"CHAPA", "CORTE", "FURO", "RASGO", "TEXTO"}
+falhou = not args
+for caminho in args:
     doc = ezdxf.readfile(caminho)
     auditor = doc.audit()
     camadas = {c.dxf.name for c in doc.layers}

@@ -1,6 +1,6 @@
 // Lista de corte em CSV (SPEC-005 §3, RF-050): `;`, UTF-8 com BOM, decimal com vírgula, CRLF, 14 colunas.
 import type { PecaConsolidada } from "@esquadro/core";
-import { mm, veio, type Arquivo, type Contexto } from "./comum";
+import { mm, veio, type ArquivoTexto, type Contexto } from "./comum";
 
 export const COLUNAS_CSV = [
   "codigo", "modulo", "peca", "comprimento_mm", "largura_mm", "espessura_mm", "material_ref", "material_nome",
@@ -26,7 +26,7 @@ function linha(ctx: Contexto, p: PecaConsolidada, codigos: string[], modulos: st
 /** Peças idênticas = mesmas medidas, material, fita, veio e usinagens. */
 const assinatura = (p: PecaConsolidada) => JSON.stringify([p.L, p.W, p.t, p.mat, p.edges, p.grain, p.nome, p.ops]);
 
-export function exportarCsv(ctx: Contexto, opts: { agrupar?: boolean } = {}): Arquivo {
+export function exportarCsv(ctx: Contexto, opts: { agrupar?: boolean } = {}): ArquivoTexto {
   const linhas = [COLUNAS_CSV.join(";")];
   if (opts.agrupar) {
     const grupos = new Map<string, PecaConsolidada[]>();

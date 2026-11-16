@@ -63,6 +63,10 @@
             <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("dxf")}>{ocupado === "dxf" ? "Gerando…" : "Baixar DXF"}</button>
           </div>
           <div class="item">
+            <div><b>Peças para CNC</b><small>Um DXF por peça, com camadas por ferramenta e profundidade e os furos de topo (ZIP)</small></div>
+            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("dxf-pecas")}>{ocupado === "dxf-pecas" ? "Gerando…" : "Baixar ZIP"}</button>
+          </div>
+          <div class="item">
             <div><b>Etiquetas</b><small>Com QR code para cada peça</small>
               <label class="op">Papel <select bind:value={formato}><option value="a4">A4 (3 × 8)</option><option value="termica">Térmica 100 × 50 mm</option></select></label></div>
             <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("etiquetas", { formato })}>{ocupado === "etiquetas" ? "Gerando…" : "Abrir para imprimir"}</button>

@@ -3,7 +3,7 @@
 // Sem dado pessoal do cliente: a etiqueta vai para o chão de fábrica.
 import qrcode from "qrcode-generator";
 import type { PecaConsolidada } from "@esquadro/core";
-import { esc, fitasDaPeca, urlPeca, veio, type Arquivo, type Contexto } from "./comum";
+import { esc, fitasDaPeca, urlPeca, veio, type ArquivoTexto, type Contexto } from "./comum";
 
 export type FormatoEtiqueta = "a4" | "termica";
 
@@ -56,7 +56,7 @@ function etiqueta(ctx: Contexto, p: PecaConsolidada, qrMm: number): string {
     + `</div></article>`;
 }
 
-export function exportarEtiquetas(ctx: Contexto, formato: FormatoEtiqueta = "a4"): Arquivo {
+export function exportarEtiquetas(ctx: Contexto, formato: FormatoEtiqueta = "a4"): ArquivoTexto {
   const a4 = formato === "a4";
   const css = a4
     ? `@page{size:A4;margin:0}.g{display:grid;grid-template-columns:repeat(3,70mm);grid-auto-rows:37.125mm}.etq{width:70mm;height:37.125mm;padding:2mm;grid-template-columns:22mm 1fr}`

@@ -109,6 +109,10 @@ describe("lib/ordens", () => {
     expect(f.mock.calls[0]![0]).toBe(`/v1/exportacoes/csv?ordemId=${ordem(1).id}`);
     const sem = await criarOrdens((async () => new Response("x", { status: 200 })) as unknown as typeof fetch).baixar("dxf", ordem(2));
     expect(sem).toMatchObject({ ok: true, nome: "OP-0002.dxf" });
+    // DXF por peça (SPEC-005 v1.4): ZIP; sem cabeçalho, o nome padrão termina em .zip
+    const zip = vi.fn(async (_url: string) => new Response(new Uint8Array([0x50, 0x4b, 3, 4]), { status: 200 }));
+    expect(await criarOrdens(zip as unknown as typeof fetch).baixar("dxf-pecas", ordem(2))).toMatchObject({ ok: true, nome: "OP-0002-pecas.zip" });
+    expect(zip.mock.calls[0]![0]).toBe(`/v1/exportacoes/dxf-pecas?ordemId=${ordem(2).id}`);
     const erro = await criarOrdens((async () => resp(500)) as unknown as typeof fetch).baixar("dxf", ordem(1));
     expect(erro).toMatchObject({ ok: false, mensagem: expect.stringContaining("gerar o arquivo") });
   });

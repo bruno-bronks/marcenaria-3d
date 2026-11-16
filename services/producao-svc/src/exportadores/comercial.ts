@@ -1,6 +1,6 @@
 // Proposta comercial (SPEC-005 §6, RF-053) em HTML para imprimir/salvar como PDF, e resumo para WhatsApp (RF-054).
 // Contêm dados pessoais do cliente: só papéis dono/projetista (SPEC-005 R4a).
-import { COR_EMPRESA, TIPOS_LOGO, brl, config, esc, type Arquivo, type Contexto, type IdentidadeEmpresa } from "./comum";
+import { COR_EMPRESA, TIPOS_LOGO, brl, config, esc, type ArquivoTexto, type Contexto, type IdentidadeEmpresa } from "./comum";
 
 /** Data de emissão no fuso de Brasília (a proposta é o único arquivo com data — SPEC-005 R5). */
 const dataBr = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -44,7 +44,7 @@ function blocoIdentidade(e: NonNullable<ReturnType<typeof identidade>>) {
   return { css, html };
 }
 
-export function exportarProposta(ctx: Contexto, emissao: Date): Arquivo {
+export function exportarProposta(ctx: Contexto, emissao: Date): ArquivoTexto {
   const S = config(ctx), c = ctx.projeto.client ?? {}, r = ctx.resultado;
   // Versão emitida: a validade é a congelada na foto (SPEC-003 R14); senão, emissão + dias de validade da configuração.
   const validade = ctx.orcamento?.validoAte ?? new Date(emissao.getTime() + S.validade * 864e5);
@@ -83,7 +83,7 @@ export function exportarProposta(ctx: Contexto, emissao: Date): Arquivo {
   return { conteudo: html, tipoMime: "text/html; charset=utf-8", extensao: "html", inline: true };
 }
 
-export function exportarWhatsapp(ctx: Contexto): Arquivo {
+export function exportarWhatsapp(ctx: Contexto): ArquivoTexto {
   const S = config(ctx), r = ctx.resultado, cliente = ctx.projeto.client?.name, empresa = limpo(ctx.empresa?.nome);
   const texto = `*${ctx.projeto.name}*${ctx.orcamento ? ` · Orçamento v${ctx.orcamento.versao}` : ""}${cliente ? `\nCliente: ${cliente}` : ""}\n\n`
     + itens(ctx).map(({ m, valor }) => `• ${m.nome} (${m.w}×${m.h}×${m.d} mm): ${brl(valor)}`).join("\n")

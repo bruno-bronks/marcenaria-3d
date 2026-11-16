@@ -281,8 +281,20 @@ describe("reprodutibilidade (T-SPEC-005-06)", () => {
 });
 
 describe("papéis (SPEC-005 R4a) e revisão (R3a)", () => {
+  it("dxf-pecas (SPEC-005 v1.4): ZIP com um DXF por peça, nome R4, papéis de produção, mesma pré-condição", async () => {
+    const r = await baixar("dxf-pecas", {}, ["producao"]);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("application/zip");
+    expect(r.headers["content-disposition"]).toContain('filename="cozinha-silva-dxf-pecas-r42.zip"');
+    expect([...r.rawPayload.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);   // "PK\3\4"
+    const total = consolidar(projetos.get("cozinha-1")!.projeto).parts.length;
+    expect(r.rawPayload.readUInt16LE(r.rawPayload.length - 22 + 10)).toBe(total);  // entradas no fim do diretório central
+    expect(sha(r.rawPayload.toString("latin1"))).toBe(sha((await baixar("dxf-pecas", {}, ["producao"])).rawPayload.toString("latin1")));
+    expect((await baixar("dxf-pecas", {}, ["leitura"])).statusCode).toBe(403);
+  });
+
   it("produção gera CSV/DXF/etiquetas, mas NÃO a proposta nem o WhatsApp (dados do cliente)", async () => {
-    for (const tipo of ["csv", "dxf", "etiquetas"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(200);
+    for (const tipo of ["csv", "dxf", "dxf-pecas", "etiquetas"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(200);
     for (const tipo of ["proposta", "whatsapp"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(403);
   });
 
@@ -546,7 +558,7 @@ describe("arquivos de produção de uma ordem de produção (F3.3, ADR-0019)", (
       const r = await baixarOrdem(tipo, ORDEM, ["dono"]);
       expect(r.statusCode).toBe(422);
       expect(r.json()).toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
-      expect(r.json().detail).toContain("ordemId só vale para os arquivos de produção (csv, dxf, etiquetas)");
+      expect(r.json().detail).toContain("ordemId só vale para os arquivos de produção (csv, dxf, dxf-pecas, etiquetas)");
     }
     expect(leituras.base).toBe(antes);
   });

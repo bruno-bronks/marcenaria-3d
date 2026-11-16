@@ -2,7 +2,7 @@
 // e RETALHO (v1.2: sobras reaproveitáveis da última chapa, SPEC-002 R12).
 // Chapas lado a lado com 300 mm entre elas; origem da peça = refilo + colocação; usinagens seguem a rotação da peça.
 import type { Operacao } from "@esquadro/core";
-import { ascii, config, type Arquivo, type Contexto } from "./comum";
+import { ascii, config, type ArquivoTexto, type Contexto } from "./comum";
 
 export const CAMADAS = [
   { nome: "CHAPA", cor: 8 }, { nome: "CORTE", cor: 7 }, { nome: "FURO", cor: 1 }, { nome: "RASGO", cor: 5 }, { nome: "TEXTO", cor: 3 },
@@ -17,7 +17,7 @@ const n = (v: number) => {
   return (Object.is(r, -0) ? 0 : r).toString();
 };
 
-export function exportarDxf(ctx: Contexto): Arquivo {
+export function exportarDxf(ctx: Contexto): ArquivoTexto {
   const S = config(ctx);
   const e: string[] = [];
   const par = (codigo: number | string, valor: string | number) => e.push(String(codigo), String(valor));

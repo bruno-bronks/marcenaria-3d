@@ -9,6 +9,7 @@ import { podeExportarComercial, podeExportarProducao, type Identidade } from "@e
 import { nomeArquivo, slug, type Arquivo, type Contexto, type IdentidadeEmpresa } from "../exportadores/comum";
 import { exportarCsv } from "../exportadores/csv";
 import { exportarDxf } from "../exportadores/dxf";
+import { exportarDxfPecas } from "../exportadores/dxf-pecas";
 import { exportarEtiquetas, type FormatoEtiqueta } from "../exportadores/etiquetas";
 import { exportarProposta, exportarWhatsapp } from "../exportadores/comercial";
 
@@ -75,14 +76,14 @@ export interface FonteProjetos {
 /** O projeto-svc recusou entregar a foto porque o hash dela não confere. */
 export class OrcamentoAdulterado extends Error {}
 
-export const TIPOS = ["csv", "dxf", "etiquetas", "proposta", "whatsapp"] as const;
+export const TIPOS = ["csv", "dxf", "dxf-pecas", "etiquetas", "proposta", "whatsapp"] as const;
 export type TipoExportacao = (typeof TIPOS)[number];
 /** Tipos que aceitam `orcamentoId` (versão emitida) como origem. */
 export const COMERCIAIS: readonly TipoExportacao[] = ["proposta", "whatsapp"];
 /** Tipos de produção: aceitam `ordemId` (ordem de produção) como origem e exigem plano sem sobra (SPEC-005 R2). */
-export const DE_PRODUCAO: readonly TipoExportacao[] = ["csv", "dxf", "etiquetas"];
+export const DE_PRODUCAO: readonly TipoExportacao[] = ["csv", "dxf", "dxf-pecas", "etiquetas"];
 const EXIGEM_PLANO = DE_PRODUCAO;
-const NOME_TIPO: Record<TipoExportacao, string> = { csv: "lista-de-corte", dxf: "plano-de-corte", etiquetas: "etiquetas", proposta: "proposta", whatsapp: "whatsapp" };
+const NOME_TIPO: Record<TipoExportacao, string> = { csv: "lista-de-corte", dxf: "plano-de-corte", "dxf-pecas": "dxf-pecas", etiquetas: "etiquetas", proposta: "proposta", whatsapp: "whatsapp" };
 
 export type Resultado =
   | { ok: true; arquivo: Arquivo; nome: string; rev: number; versao?: number; ordem?: string }
@@ -128,6 +129,7 @@ function arquivoDeProducao(ctx: Contexto, p: Pedido): Arquivo {
   switch (p.tipo) {
     case "csv": return exportarCsv(ctx, { agrupar: p.agrupar });
     case "dxf": return exportarDxf(ctx);
+    case "dxf-pecas": return exportarDxfPecas(ctx);
     case "etiquetas": return exportarEtiquetas(ctx, p.formato);
     default: throw new Error(`${p.tipo} não é arquivo de produção`);
   }
