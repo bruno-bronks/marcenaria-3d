@@ -11,6 +11,8 @@ export interface GrupoResumo {
   sobra: string[];
   /** Com a estratégia otimizada: chapas e área da última chapa que a rápida usaria (SPEC-002 R16). */
   referencia: { chapas: number; area: number } | null;
+  /** Sobras reaproveitáveis da última chapa (SPEC-002 R12), na área útil. */
+  retalhos: { x: number; y: number; w: number; h: number }[];
 }
 export interface LinhaChapaResumo { ref: string; nome: string; fab: string; t: number; qty: number; unit: number; cost: number; area: number; fitaM: number; fitaCost: number; sheets: number }
 export interface LinhaFerragemResumo { ref: string; nome: string; fab: string; q: number; unit: number; cost: number }
@@ -45,6 +47,7 @@ export function calcularResumo(p: Projeto, catalogo?: readonly ItemCatalogo[]): 
       })),
       sobra: g.resultado.over.map((o) => o.part.code),
       referencia: g.resultado.referencia ? { chapas: g.resultado.referencia.chapas, area: g.resultado.referencia.area } : null,
+      retalhos: g.retalhos.map(({ x, y, w, h }) => ({ x, y, w, h })),
     })),
     linhas: R.lines.map((l) => ({ ref: l.ref, nome: l.item?.nome ?? l.ref, fab: l.item?.fab ?? "—", t: l.t, qty: l.qty, unit: l.unit, cost: l.cost, area: l.area, fitaM: l.fitaM, fitaCost: l.fitaCost, sheets: l.sheets })),
     ferragens: R.hwLines.map((h) => ({ ref: h.ref, nome: h.item?.nome ?? h.ref, fab: h.item?.fab ?? "—", q: h.q, unit: h.unit, cost: h.cost })),

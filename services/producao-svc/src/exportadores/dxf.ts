@@ -1,10 +1,12 @@
-// Plano de corte em DXF R12 ASCII (SPEC-005 §4, RF-051): unidades em mm, camadas CHAPA, CORTE, FURO, RASGO, TEXTO.
+// Plano de corte em DXF R12 ASCII (SPEC-005 §4, RF-051): unidades em mm, camadas CHAPA, CORTE, FURO, RASGO, TEXTO
+// e RETALHO (v1.2: sobras reaproveitáveis da última chapa, SPEC-002 R12).
 // Chapas lado a lado com 300 mm entre elas; origem da peça = refilo + colocação; usinagens seguem a rotação da peça.
 import type { Operacao } from "@esquadro/core";
 import { ascii, config, type Arquivo, type Contexto } from "./comum";
 
 export const CAMADAS = [
   { nome: "CHAPA", cor: 8 }, { nome: "CORTE", cor: 7 }, { nome: "FURO", cor: 1 }, { nome: "RASGO", cor: 5 }, { nome: "TEXTO", cor: 3 },
+  { nome: "RETALHO", cor: 4 },
 ] as const;
 type Camada = (typeof CAMADAS)[number]["nome"];
 const ESPACO_ENTRE_CHAPAS = 300;
@@ -40,6 +42,13 @@ export function exportarDxf(ctx: Contexto): Arquivo {
         retangulo("CORTE", x, y, u.w, u.h);
         textoDxf(x + 10, y + 10, 30, `${p.code} ${p.L}x${p.W}`);
         for (const o of p.ops) usinagem(o, x, y, u.rot);
+      }
+      if (i === g.resultado.sheets.length - 1) {
+        for (const r of g.retalhos) {
+          const x = ox + S.trim + r.x, y = S.trim + r.y;
+          retangulo("RETALHO", x, y, r.w, r.h);
+          textoDxf(x + 10, y + 10, 30, `RETALHO ${r.w}x${r.h}`);
+        }
       }
       ox += S.sheetL + ESPACO_ENTRE_CHAPAS;
     });

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.2) |
+| Status | Aprovado (v1.3) |
 | Requisitos | RF-020…RF-026, RNF-001, RNF-002, RNF-013 |
 | Contexto | Engenharia |
 | Serviço | `@esquadro/core` (as duas estratégias; roda no Web Worker do editor e nos serviços — [ADR-0022](../../04-arquitetura/adr/ADR-0022-corte-otimizado-no-core.md)) |
@@ -43,7 +43,7 @@ type NomeEstrategia = "rapida" | "otimizada-v1";   // settings.corte do projeto 
 - **R15 — Versão congelada** (v1.2). O comportamento de uma estratégia nomeada nunca muda depois de publicada: qualquer melhoria vira um nome novo (`otimizada-v2`). Mudar `otimizada-v1` é *breaking change* e quebraria a verificação de orçamentos emitidos.
 - **R16 — Comparação** (v1.2). Com `otimizada-v1`, o resultado de cada grupo traz `referencia = { estrategia: "rapida", chapas, area }`, e o editor mostra o ganho em chapas e em aproveitamento.
 - **R13 — Kerf entre peças** (adicionada na Fase F0). Uma peça só é colocada num retângulo livre se, além da própria medida, sobrar o kerf até o vizinho; a exigência é dispensada apenas no lado em que o retângulo encosta na borda da área útil. **O protótipo não fazia isso** e podia encostar duas peças sem o corte entre elas (violação de Z11, inclusive no projeto demo "Cozinha — exemplo"): na serra, uma das peças sairia até `kerf` mm menor. A estratégia `maxRectsBSSF` do core aplica R13; `maxRectsBSSFLegado` reproduz o protótipo só para caracterização. Nos projetos de referência sem o defeito, o resultado das duas é idêntico.
-- **R12 — Retalhos** (RF-026, Could). Retângulos livres com ambos os lados ≥ 300 mm na última chapa são registrados como retalho reutilizável.
+- **R12 — Retalhos** (RF-026; detalhada na v1.3). Na **última chapa de cada grupo**, as sobras com os dois lados ≥ `RETALHO_MINIMO` (300 mm) viram retalho reutilizável. Como os retângulos livres do MaxRects se sobrepõem, a escolha é gulosa e determinística: pega o livre de maior área (empate: menor `y`, depois menor `x`), retira dele e dos demais a área escolhida **mais o kerf** (é preciso um corte para separá-lo) e repete até não sobrar livre ≥ 300 × 300. Coordenadas na área útil, como as colocações; `w` fica no sentido do comprimento da chapa (veio, R3). O retalho não muda preço nem número de chapas; aparece no plano de corte do editor e na camada `RETALHO` do DXF ([SPEC-005](SPEC-005-exportacoes-producao.md) §4). Estoque de retalhos entre projetos é fase futura.
 
 ## 5. Operações
 
@@ -75,6 +75,8 @@ type NomeEstrategia = "rapida" | "otimizada-v1";   // settings.corte do projeto 
 | T-SPEC-002-09 | T-SPEC-002-07 com `otimizada-v1` | 1 chapa; `referencia.chapas = 2` |
 | T-SPEC-002-10 | Propriedades (fast-check) para cada heurística e para `otimizada-v1` | Z7–Z14; chapas(otimizada) ≤ chapas(rápida) (Z32) |
 | T-SPEC-002-11 | Mesma entrada calculada no Node (servidor) e no Web Worker do navegador (E2E) | Mesmo plano, colocação por colocação (Z33) |
+| T-SPEC-002-13 | Chapa útil 2730 × 1830, kerf 4, uma peça 1000 × 1830 | 1 retalho de 1726 × 1830 em x = 1004 |
+| T-SPEC-002-14 | Propriedades (fast-check) | Z34: retalhos dentro da área útil, lados ≥ 300, disjuntos entre si e das peças, considerando kerf |
 | T-SPEC-002-12 | Projeto sem `settings.corte` | Plano idêntico ao da v1.1 (orçamentos emitidos continuam conferindo) |
 
 > Observação sobre T-SPEC-002-01: o protótipo soma kerf a toda peça (`w = pw + kerf`) e verifica `pw ≤ f.w` **antes** de somar kerf, então uma peça de exatamente o tamanho útil cabe. A regra R4 formaliza esse comportamento.
@@ -89,6 +91,7 @@ Span `corte.calcular` com `corte.estrategia`, `corte.pecas`, `corte.chapas`, `co
 Nenhuma bloqueante. Futuro: corte guilhotinável obrigatório para seccionadora (ADR quando entrar).
 
 ## Histórico
+- v1.3 (2026-11-14) — R12 detalhada (escolha gulosa determinística, kerf entre retalhos, só a última chapa), T-SPEC-002-13/14, Z34.
 - v1.2 (2026-11-14) — Fase F4: R10 limitada por tentativas (não por tempo) para manter o determinismo entre navegador e servidor; R11 com validador; R14 escolha por projeto; R15 versão congelada; R16 comparação; `CORTE_TEMPO_EXCEDIDO` removido; T-SPEC-002-09…12.
 - v1.1 (2026-11-08) — Fase F0: R13 (kerf entre peças) após violação de Z11 encontrada no protótipo; T-SPEC-002-03 corrigido (exige veio) e T-SPEC-002-07/08 adicionados.
 - v1.0 (2026-11-08) — Especificação inicial.

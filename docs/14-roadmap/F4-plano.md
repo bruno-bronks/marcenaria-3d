@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em execução — F4.1 (2026-11-14) |
+| Status | Em execução — F4.1 no ar (2026-11-14); F4.2 pronta (2026-11-16) |
 | Fase | F4 do [roadmap](roadmap-fases.md) |
 | Requisitos | RF-012 (completo), RF-025, RF-026, RF-055, RF-056 |
 | Entradas | [SPEC-001](../02-spec-driven/specs/SPEC-001-modulo-parametrico.md) (R15), [SPEC-002](../02-spec-driven/specs/SPEC-002-plano-de-corte.md) (R10–R12), [SPEC-005](../02-spec-driven/specs/SPEC-005-exportacoes-producao.md) (§4, §7), [especificação formal](../03-notacao-z/especificacao-formal.md) §4 |
@@ -32,7 +32,7 @@
 | Incremento | Entrega | RF | Depende do Bronks? |
 |---|---|---|---|
 | **F4.1 — Corte otimizado** | Estratégia `otimizada-v1` no core (ordenações × heurísticas × busca local, semente pelo hash do grupo, tentativas fixas, "nunca piorar"); escolha por projeto; o editor mostra o ganho em chapas e em aproveitamento; corpus e benchmark | 025 | Não (projetos reais são bem-vindos) |
-| F4.2 — Retalhos | SPEC-002 R12: sobras ≥ 300 × 300 mm na última chapa de cada grupo aparecem no plano de corte, na lista de corte e no book. Estoque de retalhos entre projetos fica para depois (§6). | 026 | Não |
+| F4.2 — Retalhos | SPEC-002 R12: sobras ≥ 300 × 300 mm na última chapa de cada grupo aparecem no plano de corte do editor, na camada `RETALHO` do DXF e, na F4.6, no book. O CSV de 14 colunas continua só com peças. Estoque de retalhos entre projetos fica para depois (§6). | 026 | Não |
 | F4.3 — Sistema 32 e minifix | SPEC-001 R15 (linhas Ø 5 mm, passo 32) e furação de minifix (Ø 15 na face e Ø 8 no topo da peça horizontal, Ø 5 na lateral); operações com `face`; DXF da chapa mostra só a face A | 012 | Confirmar as medidas do minifix usado na marcenaria (padrão Häfele 15 mm) |
 | F4.4 — DXF por peça | Um DXF por peça com camadas por ferramenta e profundidade (`FURO_35_P13`, `FURO_5_P12`, `FURO_8_P30`, `RASGO_4_P8`, `CONTORNO`), entregues num ZIP | 056 | Abrir os arquivos no software da CNC |
 | F4.5 — CorteCloud e LeoPlan | Exportadores de planilha conforme o formato de importação de cada um; teste dourado | 056 | Importar os arquivos nos dois softwares |
@@ -74,6 +74,9 @@ Medição no corpus sintético (`pnpm --filter @esquadro/core bench`):
 **A meta de ≥ 5 pp não é alcançável neste tipo de projeto**, e não por falta de esforço do algoritmo. Em 50 dos 57 grupos a otimizada já usa o mínimo teórico de chapas (área das peças ÷ área útil, arredondado para cima), e nenhuma estratégia faz melhor que isso. Nos 7 restantes, 5 vezes mais tentativas (30 embaralhamentos, 32 passos de busca local) não economizaram nenhuma chapa: o limite é geométrico (fundos de 6 mm de torres altas, por exemplo). Mesmo atingindo o mínimo teórico em todos os grupos, o ganho médio ficaria por volta de 3 pp. A perda que sobra está na última chapa de cada material, e quem reaproveita essa perda é o retalho (F4.2), não o empacotamento.
 
 **Novo critério (aprovado pelo Bronks em 2026-11-14; substitui a meta de 5 pp):** a otimizada nunca usa mais chapas que a rápida (Z32, já garantido por teste) e atinge o mínimo teórico em ≥ 85 % dos grupos do corpus (hoje: 88 %), com tempo p95 ≤ 300 ms por projeto no navegador. O ganho em pp continua medido e publicado, sem meta.
+
+## 4a. F4.2 — Retalhos (2026-11-16)
+Feito: SPEC-002 v1.3 (R12 detalhada), Z34, SPEC-005 v1.2 (camada `RETALHO`), contrato 1.15.0; `retalhos()` no core (escolha gulosa determinística, kerf entre retalho e peça e entre retalhos, só a última chapa), retalhos hachurados no plano de corte do editor e retângulo + medida na camada `RETALHO` do DXF. Não mudam preço nem número de chapas. O CSV de 14 colunas continua só com peças.
 
 ## 5. Gate de saída da F4
 - Corte otimizado: nunca pior que o rápido (Z32) e no mínimo teórico em ≥ 85 % dos grupos do corpus; p95 ≤ 300 ms por projeto no navegador; ganho medido e publicado (§4.4).

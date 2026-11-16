@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.1) |
+| Status | Aprovado (v1.2) |
 | Requisitos | RF-050…RF-056, RNF-081 |
 | Contexto | Produção (e Comercial para proposta/WhatsApp) |
 | Serviço | `producao-svc` (CSV, DXF, etiquetas, book, CorteCloud/LeoPlan), `comercial-svc` (proposta PDF, WhatsApp) |
@@ -28,7 +28,7 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 
 ## 4. DXF (RF-051, RF-056)
 - AutoCAD R12 ASCII (máxima compatibilidade com CNC), `$INSUNITS = 4` (mm).
-- Camadas: `CHAPA` (contorno da chapa), `CORTE` (contorno de cada peça, incluindo kerf), `FURO` (`CIRCLE` com raio `d/2`), `RASGO` (retângulo), `TEXTO` (código e medidas, ASCII — acentos transliterados).
+- Camadas: `CHAPA` (contorno da chapa), `CORTE` (contorno de cada peça, incluindo kerf), `FURO` (`CIRCLE` com raio `d/2`), `RASGO` (retângulo), `TEXTO` (código e medidas, ASCII — acentos transliterados), `RETALHO` (v1.2: contorno de cada retalho da SPEC-002 R12, com o texto `RETALHO LxW` na camada `TEXTO`).
 - Chapas lado a lado com espaçamento de 300 mm; origem da peça = `trim + colocação`; operações transformadas pela rotação da peça.
 - **DXF por peça** (RF-056): um arquivo por peça com camadas por ferramenta (`FURO_35`, `FURO_5`, `FURO_8`, `RASGO_4`, `CONTORNO`), profundidade no nome da camada (`FURO_35_P13`), padrão compatível com nesting de CNC.
 - **CorteCloud / LeoPlan**: exportadores implementam a porta `ExportadorProducao` (Strategy); formato e mapeamento de campos ficam em `producao-svc/adapters/out/exportadores/*`. Cada um tem teste dourado com arquivo aceito pelo software de destino.
@@ -62,5 +62,6 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 Span `exportacao.gerar` (`exportacao.tipo`, `exportacao.bytes`), métrica `exportacao_total{tipo}` — indica uso real de produção (sinal de valor de produto).
 
 ## Histórico
+- v1.2 (2026-11-14) — camada `RETALHO` no DXF (F4.2).
 - v1.0 (2026-11-08) — Especificação inicial.
 - v1.1 (2026-11-09) — R3a (síncrono para arquivos rápidos), R4a (papéis), etiquetas/proposta em HTML para impressão, URL do QR no domínio do editor (ADR-0017).

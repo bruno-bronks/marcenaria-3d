@@ -18,6 +18,13 @@ describe("calcularResumo", () => {
     expect(JSON.parse(JSON.stringify(r))).toEqual(r);
   });
 
+  it("retalhos da última chapa de cada material, iguais aos do core (SPEC-002 R12)", () => {
+    const p = proj();
+    const r = calcularResumo(p), R = consolidar(p);
+    expect(r.grupos.map((g) => g.retalhos)).toEqual(R.cut.map((g) => g.retalhos));
+    expect(r.grupos.some((g) => g.retalhos.length > 0)).toBe(true);
+  });
+
   it("cada colocação do plano de corte referencia a peça pelo código", () => {
     const r = calcularResumo(proj());
     const codigos = new Set(r.pecas.map((p) => p.code));
@@ -47,7 +54,7 @@ describe("corte otimizado no editor (SPEC-002 R14, R16)", () => {
   it("resumoDoCorte: chapas, aproveitamento e ganho em pontos percentuais", () => {
     const g = (aprov: number[], ref: { chapas: number; area: number } | null): GrupoResumo => ({
       mat: "M", nome: "M", cor: "#fff", t: 18, madeira: false, SW: 1000, SH: 1000, trim: 10,
-      chapas: aprov.map((a) => ({ aproveitamento: a, colocacoes: [] })), sobra: [], referencia: ref,
+      chapas: aprov.map((a) => ({ aproveitamento: a, colocacoes: [] })), sobra: [], referencia: ref, retalhos: [],
     });
     // grupo 1: otimizada 1 chapa a 90 % (a rápida usaria 2); grupo 2: igual nas duas
     const r = resumoDoCorte([g([0.9], { chapas: 2, area: 100_000 }), g([0.5, 0.5], { chapas: 2, area: 500_000 })]);

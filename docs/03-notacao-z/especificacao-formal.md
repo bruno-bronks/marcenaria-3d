@@ -188,6 +188,20 @@ empacotar : ESTRATEGIA → (ConfigChapa × 𝔽 Peca × (REF → TEXTURA) → Pl
 ∀ e : ESTRATEGIA; x₁, x₂ : ConfigChapa × 𝔽 Peca × (REF → TEXTURA) • x₁ = x₂ ⇒ empacotar e x₁ = empacotar e x₂
 ```
 
+```
+RETALHO_MINIMO == 300
+┌─ Retalhos ───────────────────────────────────────────
+│ plano : PlanoDeCorte
+│ ret : seq (MM × MM × ℕ₁ × ℕ₁)          -- (x, y, w, h) na área útil da última chapa
+├──────────────────────────────────────────────────────
+│ -- (Z34) cada retalho dentro da área útil, com os dois lados ≥ mínimo,
+│ -- sem tocar (com kerf) peças da última chapa nem outro retalho
+│ ∀ r : ran ret • r.x + r.w ≤ SW plano.cfg ∧ r.y + r.h ≤ SH plano.cfg ∧ r.w ≥ RETALHO_MINIMO ∧ r.h ≥ RETALHO_MINIMO
+│ ∀ r : ran ret; k : ran plano.col | k.chapa = plano.nChapas • occ(r) ∩ occ(k) = ∅
+│ ∀ i, j : dom ret | i ≠ j • occ(ret i) ∩ occ(ret j) = ∅
+└──────────────────────────────────────────────────────
+```
+
 Z33 é trivialmente verdadeira para uma função matemática; o que ela proíbe na implementação é o que transformaria `empacotar` em relação: parar por tempo, `Math.random`, `Date`, ordem de iteração não especificada. A regra de pureza do core (`pureza.test.ts`) e o teste T-SPEC-002-11 (Node × navegador) são a sua verificação.
 
 ## 5. Orçamento
@@ -433,6 +447,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z20–Z21 | teste baseado em modelo (`fc.commands`) da máquina de status | `services/comercial/test/orcamento-status.model.test.ts` |
 | Z22 | gerador de pares de tenants × endpoints (todas as rotas registradas) | `services/projeto-svc/test/isolamento.test.ts` |
 | Z32, Z33 | para cada heurística e para `otimizada-v1`: Z7–Z14; `o.nChapas ≤ r.nChapas`; duas execuções iguais; mesmo resultado no Node e no navegador (E2E) | `packages/core/test/corte-otimizado.prop.test.ts`, `apps/web/e2e/corte.spec.ts` |
+| Z34 | retalhos de qualquer plano válido: dentro da área útil, lados ≥ 300, disjuntos (com kerf) das peças e entre si | `packages/core/test/retalhos.prop.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
 | Z30 | webhook e retorno repetidos, em ordem aleatória e concorrentes: um crédito por cobrança e por transação | `services/projeto-svc/test/assinatura.test.ts` |
 | Z23–Z25 | teste baseado em modelo da equipe (convidar, alterar, remover, em ordem aleatória e concorrente): sempre ≥ 1 dono ativo | `services/cadastro-svc/test/equipe.prop.test.ts` |

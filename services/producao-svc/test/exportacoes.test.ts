@@ -120,14 +120,14 @@ describe("lista de corte CSV (T-SPEC-005-01)", () => {
 });
 
 describe("DXF (T-SPEC-005-02/03)", () => {
-  it("R12 em mm com as 5 camadas declaradas e ENTITIES válidas", async () => {
+  it("R12 em mm com as 6 camadas declaradas e ENTITIES válidas", async () => {
     const r = await baixar("dxf");
     expect(r.headers["content-disposition"]).toContain("plano-de-corte-r42.dxf");
     const pares = r.body.split("\r\n");
     const valor = (var_: string) => pares[pares.indexOf(var_) + 2];
     expect(valor("$INSUNITS")).toBe("4");
     expect(valor("$ACADVER")).toBe("AC1009");
-    for (const c of ["CHAPA", "CORTE", "FURO", "RASGO", "TEXTO"]) expect(r.body).toContain(`\r\n2\r\n${c}\r\n`);
+    for (const c of ["CHAPA", "CORTE", "FURO", "RASGO", "TEXTO", "RETALHO"]) expect(r.body).toContain(`\r\n2\r\n${c}\r\n`);
     expect(r.body).toMatch(/0\r\nLINE\r\n8\r\nCORTE/);
     expect(r.body).toMatch(/0\r\nCIRCLE\r\n8\r\nFURO/);
     expect(r.body.trimEnd().endsWith("0\r\nEOF")).toBe(true);
@@ -141,12 +141,23 @@ describe("DXF (T-SPEC-005-02/03)", () => {
     const S = r.config;
     const ctx: Contexto = {
       projeto, rev: 1, appUrl: APP_URL, item: (ref) => buscarItem(CATALOGO_BASE, ref),
-      resultado: { ...r, cut: [{ mat: peca.mat, t: peca.t, item: null, area: 0, wood: false, pecas: [peca],
+      resultado: { ...r, cut: [{ mat: peca.mat, t: peca.t, item: null, area: 0, wood: false, pecas: [peca], retalhos: [],
         resultado: { over: [], sheets: [{ free: [], area: 0, used: [{ x: 500, y: 300, w: peca.W, h: peca.L, rot: true, p: { L: peca.L, W: peca.W, canRot: true, part: peca } }] }] } }] },
     };
     const dxf = exportarDxf(ctx).conteudo.split("\r\n");
     const i = dxf.indexOf("CIRCLE");
     expect([dxf[i + 4], dxf[i + 6], dxf[i + 10]]).toEqual([String(S.trim + 500 + 22.5), String(S.trim + 300 + 100), "17.5"]);
+  });
+
+  it("retalhos (SPEC-005 v1.2, SPEC-002 R12): um retângulo na camada RETALHO por retalho, com a medida no TEXTO", async () => {
+    const r = await baixar("dxf");
+    const R = consolidar(projetos.get("cozinha-1")!.projeto);
+    const total = R.cut.reduce((a, g) => a + g.retalhos.length, 0);
+    expect(total).toBeGreaterThan(0);
+    const pares = r.body.split("\r\n");
+    expect(pares.filter((l, i) => l === "RETALHO" && pares[i - 1] === "8").length).toBe(total * 4);
+    const ret = R.cut.find((x) => x.retalhos.length)!.retalhos[0]!;
+    expect(r.body).toContain(`RETALHO ${ret.w}x${ret.h}`);
   });
 });
 

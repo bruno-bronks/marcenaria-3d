@@ -13,6 +13,7 @@
   const total = $derived(rc.chapas);
   const otimizada = $derived(S.corte === "otimizada-v1");
   const economia = $derived(rc.rapida ? rc.rapida.chapas - rc.chapas : 0);
+  const totalRetalhos = $derived((R?.grupos ?? []).reduce((a, g) => a + g.retalhos.length, 0));
   const ajustes: [keyof ConfigProjeto, string, number][] = [["sheetL", "Chapa · comprimento", 10], ["sheetW", "Chapa · largura", 10], ["kerf", "Espessura da serra", 0.5], ["trim", "Refilo por lado", 1]];
   const FS = 120;
 </script>
@@ -41,15 +42,20 @@
     </p>
   {/if}
 
-  {#each R.grupos as g (g.mat + g.t)}
+  {#if totalRetalhos}
+    <p class="hint" data-testid="retalhos">{totalRetalhos} {totalRetalhos === 1 ? "retalho aproveitável" : "retalhos aproveitáveis"} (sobras de pelo menos 300 × 300 mm na última chapa de cada material), marcados com hachura. Separe-os no corte para usar em outros projetos.</p>
+  {/if}
+  {#each R.grupos as g, gi (g.mat + g.t)}
     {#if g.sobra.length}
       <p class="note" role="alert">{g.nome} {g.t} mm: {g.sobra.length} peça(s) maior(es) que a área útil ({g.SW}×{g.SH}): {g.sobra.join(", ")}.</p>
     {/if}
     <div class="sheets">
       {#each g.chapas as ch, i (i)}
+        {@const ret = i === g.chapas.length - 1 ? g.retalhos : []}
         <figure class="sheet">
           <h3><span>{g.nome} · {g.t} mm · chapa {i + 1}</span><span>{pct(ch.aproveitamento)}</span></h3>
-          <svg viewBox="-10 -10 {S.sheetL + 20} {S.sheetW + 20}" role="img" aria-label="Chapa {i + 1} de {g.nome} com {ch.colocacoes.length} peças">
+          <svg viewBox="-10 -10 {S.sheetL + 20} {S.sheetW + 20}" role="img" aria-label="Chapa {i + 1} de {g.nome} com {ch.colocacoes.length} peças{ret.length ? ` e ${ret.length} ${ret.length === 1 ? "retalho" : "retalhos"}` : ""}">
+            {#if ret.length}<defs><pattern id="hachura-retalho-{gi}" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="40" stroke="var(--muted)" stroke-width="6" /></pattern></defs>{/if}
             <rect x="0" y="0" width={S.sheetL} height={S.sheetW} fill="var(--surface)" stroke="var(--muted)" stroke-width="4" />
             <rect x={g.trim} y={g.trim} width={S.sheetL - 2 * g.trim} height={S.sheetW - 2 * g.trim} fill="none" stroke="var(--line)" stroke-width="3" stroke-dasharray="20 14" />
             {#each ch.colocacoes as c (c.code)}
@@ -65,6 +71,12 @@
                     <text x={x + c.w / 2} y={y + c.h / 2 + FS * 0.7} font-size={FS * 0.7} text-anchor="middle" dominant-baseline="middle" fill="#1C2628">{p.L}×{p.W}{c.rot ? " ↻" : ""}</text>
                   {/if}
                 {/if}
+              </g>
+            {/each}
+            {#each ret as r, k (k)}
+              <g class="retalho" data-testid="retalho">
+                <rect x={r.x + g.trim} y={r.y + g.trim} width={r.w} height={r.h} fill="url(#hachura-retalho-{gi})" fill-opacity=".5" stroke="var(--muted)" stroke-width="4" stroke-dasharray="24 12" />
+                <text x={r.x + g.trim + r.w / 2} y={r.y + g.trim + r.h / 2} font-size={Math.min(FS * 0.8, r.h * 0.3)} text-anchor="middle" dominant-baseline="middle" fill="var(--ink)">Retalho {r.w}×{r.h}</text>
               </g>
             {/each}
           </svg>

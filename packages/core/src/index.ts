@@ -18,6 +18,7 @@ export { gerarPecas, overridesOrfaos } from "./pecas/gerador";
 export { calcularFerragens } from "./ferragens/calcular";
 export type { PecaCorte, Colocacao, Chapa, Retangulo, ResultadoCorte, EstrategiaCorte } from "./corte/estrategia";
 export { maxRectsBSSF, maxRectsBSSFLegado } from "./corte/maxrects-bssf";
+export { retalhos, RETALHO_MINIMO } from "./corte/retalhos";
 export { otimizadaV1, estrategiaPorNome, ESTRATEGIAS_CORTE, type NomeEstrategia } from "./corte/otimizada";
 export { validarPlano } from "./corte/validador";
 export { precoVenda, metrosDeFita, paraCentavos, ratearCentavos, IMPOSTO_MAXIMO, type ConfigPreco, type PrecoVenda } from "./orcamento/preco";

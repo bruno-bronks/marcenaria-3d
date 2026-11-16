@@ -6,7 +6,8 @@ import { CONFIG_PADRAO } from "../modulo/tipos-modulo";
 import { gerarPecas } from "../pecas/gerador";
 import { calcularFerragens } from "../ferragens/calcular";
 import { estrategiaPorNome } from "../corte/otimizada";
-import type { EstrategiaCorte, PecaCorte, ResultadoCorte } from "../corte/estrategia";
+import { retalhos } from "../corte/retalhos";
+import type { EstrategiaCorte, PecaCorte, Retangulo, ResultadoCorte } from "../corte/estrategia";
 import { metrosDeFita, paraCentavos, precoVenda, ratearCentavos } from "../orcamento/preco";
 
 export interface LinhaChapa {
@@ -17,6 +18,8 @@ export interface LinhaFerragem { ref: Ref; item: ItemCatalogo | null; q: number;
 export interface GrupoCorte {
   mat: Ref; t: number; item: ItemCatalogo | null; area: number; wood: boolean;
   pecas: PecaConsolidada[]; resultado: ResultadoCorte<PecaConsolidada>;
+  /** Retalhos da última chapa (SPEC-002 R12), na área útil. Não mudam preço nem chapas. */
+  retalhos: Retangulo[];
 }
 
 export interface ResultadoProjeto {
@@ -84,7 +87,8 @@ export function consolidar(P: Projeto, opts: OpcoesConsolidar = {}): ResultadoPr
     const fc = fitaM * ((it && it.fita) || 0);
     fitaCost += fc;
     lines.push({ kind: "chapa", item: it, ref: g.mat, t: g.t, qty, unit: pr, cost, area, fitaM, fitaCost: fc, sheets: res.sheets.length });
-    cut.push({ mat: g.mat, t: g.t, item: it, area, wood, pecas: g.parts, resultado: res });
+    const ultima = res.sheets.at(-1);
+    cut.push({ mat: g.mat, t: g.t, item: it, area, wood, pecas: g.parts, resultado: res, retalhos: ultima ? retalhos(ultima, SW, SH, S.kerf) : [] });
   });
 
   let hwCost = 0;
