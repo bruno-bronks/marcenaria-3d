@@ -485,6 +485,26 @@ describe("arquivos de produção de uma ordem de produção (F3.3, ADR-0019)", (
     pecasDaOrdem = consolidar(projeto).parts.map((p) => p.code);
   });
 
+  it("ordem: o DXF corta com a estratégia do orçamento aprovado (settings.corte da base, SPEC-002 R14)", async () => {
+    const quartos = (pid: string, corte?: string) => {
+      const m = criarModulo("painel", { w: 1365, h: 915, mat: "DTX-BRD", matF: "DTX-BRD" }, id);
+      return normalizarProjeto({ id: pid, name: "Quartos", modules: [m, { ...m, id: id() }, { ...m, id: id() }, { ...m, id: id() }],
+        settings: { kerf: 0, ...(corte ? { corte } : {}) } }, id);
+    };
+    const chapas = (dxf: string) => dxf.split(/\r?\n/).filter((l, i, xs) => l === "CHAPA" && xs[i - 1] === "8").length;
+    const porOrdem = async (oid: string, corte?: string) => {
+      const r = congelarOrcamento(quartos(`q-${oid}`, corte), 1, catalogoEfetivo([]), Date.parse("2026-10-20T12:00:00Z"));
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      const b = baseDe(r.snapshot, oid, "OP-0009");
+      if (corte) b.projeto.settings = { ...b.projeto.settings, corte } as typeof b.projeto.settings;
+      bases.set(oid, b);
+      return chapas((await baixarOrdem("dxf", oid)).body);
+    };
+    const rapida = await porOrdem("00000000-0000-4000-8000-0000000000a1");
+    const otimizada = await porOrdem("00000000-0000-4000-8000-0000000000a2", "otimizada-v1");
+    expect(otimizada * 2).toBe(rapida);
+  });
+
   it("CSV, DXF e etiquetas por ordemId: 200, nome com o código da ordem, revisão congelada e cabeçalho x-ordem-codigo", async () => {
     for (const tipo of ["csv", "dxf", "etiquetas"] as const) {
       const r = await baixarOrdem(tipo, ORDEM);

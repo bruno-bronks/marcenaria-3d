@@ -26,7 +26,8 @@ export interface OrcamentoEmitido {
 }
 
 /** Campos da configuração que a base de produção traz: só os técnicos (chapa, serra, refilo, fita). */
-export const CONFIG_TECNICA = ["sheetL", "sheetW", "kerf", "trim", "chargeMode", "perdaFita"] as const;
+/** Parâmetros técnicos que a base de produção traz; `corte` (SPEC-002 R14) garante que a ordem corta como foi orçado. */
+export const CONFIG_TECNICA = ["sheetL", "sheetW", "kerf", "trim", "chargeMode", "perdaFita", "corte"] as const;
 type CampoTecnico = (typeof CONFIG_TECNICA)[number];
 /** Campos de item que a base de produção traz: nada de preço. */
 type CampoItemTecnico = "ref" | "nome" | "fab" | "tipo" | "cor" | "tex";
@@ -116,7 +117,7 @@ const CODIGO_ORDEM = /^OP-\d{1,10}$/;
  * exige fica com os padrões do core e os itens ficam sem preço (custo 0): nenhum desses valores sai nos arquivos de produção.
  */
 function projetoDaBase(b: BaseProducao): { projeto: ProjetoNormalizado; itens: ItemCatalogo[] } {
-  const tecnica = Object.fromEntries(CONFIG_TECNICA.map((k) => [k, b.projeto.settings[k]])) as Pick<ConfigProjeto, CampoTecnico>;
+  const tecnica = Object.fromEntries(CONFIG_TECNICA.flatMap((k) => (b.projeto.settings[k] === undefined ? [] : [[k, b.projeto.settings[k]]]))) as Pick<ConfigProjeto, CampoTecnico>;
   const { id, name, room, modules } = b.projeto;
   const projeto: ProjetoNormalizado = { id, name, room, modules, settings: { ...CONFIG_PADRAO, ...tecnica }, client: { name: "", phone: "", addr: "" } };
   const itens: ItemCatalogo[] = b.itens.map(({ ref, nome, fab, tipo, cor, tex }) => ({ ref, nome, fab, tipo, cor, ...(tex !== undefined ? { tex } : {}) }));
