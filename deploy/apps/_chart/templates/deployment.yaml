@@ -58,18 +58,24 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
+          # VPS compartilhada de 2 núcleos: sob carga, um pod saudável pode levar mais de 1 s (o padrão do k8s) para
+          # responder. Com timeout curto o kubelet mata pods só lentos e o reinício piora a carga (cascata vista em
+          # 2026-11-16). Liveness tolera ~1 min de lentidão; readiness só tira de rota; startup dá até 2 min para subir.
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
-            failureThreshold: 3
+            timeoutSeconds: 5
+            failureThreshold: 6
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 5
-            failureThreshold: 2
+            timeoutSeconds: 3
+            failureThreshold: 3
           startupProbe:
             httpGet: { path: /healthz, port: http }
-            periodSeconds: 2
-            failureThreshold: 30
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
           # Ao sair, espera a rede do cluster tirar o pod de rota ANTES do SIGTERM: sem isto, o kube-proxy ainda manda
           # requisições por ~1–2 s a um processo que já fechou o servidor (502 a cada deploy com 1 réplica).
           # Ação nativa (k8s ≥ 1.30): a imagem distroless não tem o binário sleep.
