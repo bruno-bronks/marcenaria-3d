@@ -7,6 +7,7 @@ import {
 import { criarAgendador, type Resumo } from "./calculo";
 import { projetoExemplo, projetoVazio } from "./exemplo";
 import { aplicarPadraoEmpresa } from "./empresa";
+import { moduloPropostoParaEditor, type ModuloProposto } from "./ia";
 import type { Armazem, ResumoProjeto } from "./persistencia";
 
 export interface DependenciasEditor {
@@ -148,6 +149,31 @@ export function criarEditor(deps: DependenciasEditor) {
       if (r.ok) selecao = { moduloId: m.id, pecaKey: null };
       return r;
     },
+    /**
+     * Aplica uma proposta da IA (F5.1, SPEC-006 R4) pelo caminho normal de comandos: um `modulo.adicionar` por módulo,
+     * com materiais/ferragens padrão do core e ids novos. Tudo ou nada: se algum módulo for recusado pela validação,
+     * o projeto fica exatamente como estava (sem rastro no histórico). Cada módulo é um passo de desfazer.
+     */
+    aplicarPropostos(propostos: readonly ModuloProposto[]): { ok: true; adicionados: number } | { ok: false; erro: string } {
+      let h = historico;
+      const nomes = new Set(h.projeto.modules.map((m) => m.nome));
+      for (const p of propostos) {
+        const m = moduloPropostoParaEditor(p, gerarId, nomes);
+        nomes.add(m.nome);
+        const r = executarH(h, { t: "modulo.adicionar", modulo: m });
+        if (!r.ok) {
+          const erro = `O módulo "${m.nome}" da proposta não é válido: ${r.violacoes[0]?.mensagem ?? "alteração inválida"}. Nada foi alterado no projeto.`;
+          ultimoErro = erro;
+          return { ok: false, erro };
+        }
+        h = r.historico;
+      }
+      ultimoErro = null;
+      trocarHistorico(h);
+      return { ok: true, adicionados: propostos.length };
+    },
+    /** Desfaz os últimos `n` passos (ex.: a aplicação de uma proposta da IA inteira). */
+    desfazerUltimos(n: number) { for (let i = 0; i < n && historico.podeDesfazer; i++) trocarHistorico(desfazerH(historico)); },
     alterarModulo: (id: string, campos: CamposModulo) => executar({ t: "modulo.alterar", id, campos }),
     removerModulo(id: string) {
       const r = executar({ t: "modulo.remover", id });
