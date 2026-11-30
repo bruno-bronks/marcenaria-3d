@@ -10,7 +10,8 @@
     "start": "node dist/main.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "amostras": "tsx scripts/gerar-amostras.ts"
+    "amostras": "tsx scripts/gerar-amostras.ts",
+    "validar-local": "tsx scripts/validar-local.ts"
   },
   "dependencies": {
     "@esquadro/core": "workspace:*",

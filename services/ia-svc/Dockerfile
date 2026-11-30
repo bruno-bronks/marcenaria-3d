@@ -31,7 +31,7 @@ RUN uv sync --frozen --no-dev --no-editable --python 3.12.16
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS runtime
 ARG SERVICE_VERSION=0.0.0-dev
 ENV SERVICE_VERSION=${SERVICE_VERSION} PORT=8080 \
-    PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 IA_PROMPTS_DIR=/app/prompts \
     PATH=/app/.venv/bin:/usr/bin:/bin
 LABEL org.opencontainers.image.title="esquadro-ia-svc" \
       org.opencontainers.image.source="https://github.com/bruno-bronks/marcenaria-3d" \
@@ -40,6 +40,8 @@ LABEL org.opencontainers.image.title="esquadro-ia-svc" \
 # Arquivos do root, só leitura para o usuário 65532 (além do readOnlyRootFilesystem do chart).
 COPY --from=build /opt/python /opt/python
 COPY --from=build /app/.venv /app/.venv
+# Prompts versionados (SPEC-006 R15): lidos na partida; a versão (hash) vai em cada log.
+COPY prompts /app/prompts
 WORKDIR /app
 USER 65532:65532
 EXPOSE 8080

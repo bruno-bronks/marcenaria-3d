@@ -1,4 +1,4 @@
-"""ia-svc (SPEC-006, ADR-0023): FastAPI. Na F5.0, saúde e `GET /v1/ia/estado`; os grafos chegam na F5.1.
+"""ia-svc (SPEC-006, ADR-0023): FastAPI. Saúde, `GET /v1/ia/estado` (F5.0) e `POST /v1/ia/gerar` (F5.1, SSE).
 
 Uvicorn: `uvicorn ia_svc.main:app` — `app` é criado sob demanda (PEP 562) a partir das variáveis de ambiente,
 para que importar este módulo nos testes não exija configuração.
@@ -19,6 +19,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .config import Config, ler_config
 from .creditos import (
@@ -29,10 +30,14 @@ from .creditos import (
     NaoAutenticadoNoProjeto,
     SemPermissao,
 )
+from .gerar import RotaGerar
+from .grafos.gerar_layout import GrafoGerarLayout
 from .identidade import Identidade, JwksIndisponivel, TokenInvalido, autenticador_oidc
 from .logs import NOME_SERVICO, agora_ms, configurar_logs
 from .modelo import ClienteModelo
 from .problemas import nao_autenticado, problema
+from .prompts import Prompt, carregar_prompt
+from .validacao_core import ClienteValidacao, Validador
 
 log = logging.getLogger("ia_svc")
 _ID_REQUISICAO = re.compile(r"[A-Za-z0-9._:-]{1,128}")
@@ -65,45 +70,84 @@ def motivo_indisponivel(modelo: ClienteModelo, creditos: CreditosIa | None) -> M
     return None
 
 
+class CabecalhosELog:
+    """Middleware ASGI puro (não `BaseHTTPMiddleware`): não bufferiza o SSE nem esconde a desconexão do cliente.
+
+    Cabeçalhos de segurança em toda resposta e um log por requisição, sem query string, IP, cabeçalhos ou corpo.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        inicio = agora_ms()
+        cabecalhos = dict(scope.get("headers") or [])
+        bruto = cabecalhos.get(b"x-request-id", b"").decode("latin-1")
+        id_req = bruto if _ID_REQUISICAO.fullmatch(bruto) else str(uuid.uuid4())
+        status = 500
+
+        async def enviar(mensagem: Message) -> None:
+            nonlocal status
+            if mensagem["type"] == "http.response.start":
+                status = mensagem["status"]
+                fixos = {b"x-content-type-options": b"nosniff", b"referrer-policy": b"no-referrer", b"cache-control": b"no-store"}
+                originais = [(k, v) for k, v in mensagem.get("headers", []) if k.lower() not in fixos]
+                mensagem = {**mensagem, "headers": [*originais, *fixos.items()]}
+            await send(mensagem)
+
+        try:
+            await self.app(scope, receive, enviar)
+        finally:
+            if scope["path"] not in ("/healthz", "/readyz"):
+                log.info(
+                    "requisição",
+                    extra={
+                        "reqId": id_req,
+                        "metodo": scope["method"],
+                        "rota": scope["path"],
+                        "status": status,
+                        "ms": round(agora_ms() - inicio, 1),
+                    },
+                )
+
+
 def criar_app(
     config: Config,
     autenticar: Autenticar,
     creditos: ClienteCreditos,
     modelo: ClienteModelo,
     ao_encerrar: Callable[[], Awaitable[None]] | None = None,
+    validador: Validador | None = None,
+    prompt: Prompt | None = None,
 ) -> FastAPI:
+    grafo = GrafoGerarLayout(
+        modelo,
+        validador or ClienteValidacao(config.upstream_producao, creditos.http),
+        prompt or carregar_prompt("gerar_layout"),
+    )
+
     @asynccontextmanager
     async def ciclo(_: FastAPI) -> AsyncIterator[None]:
-        log.info("ia-svc pronto", extra={"modelo": config.ia_modelo, "esforco": config.ia_esforco, "chave": config.tem_chave})
+        log.info(
+            "ia-svc pronto",
+            extra={
+                "modelo": config.ia_modelo,
+                "esforco": config.ia_esforco,
+                "chave": config.tem_chave,
+                "ia.prompt.versao": grafo.prompt.rotulo,
+            },
+        )
         yield
         if ao_encerrar:
             await ao_encerrar()
 
     # Sem /docs, /redoc nem /openapi.json: o contrato oficial é docs/contracts/openapi/esquadro-api.yaml.
     app = FastAPI(title=NOME_SERVICO, version=config.versao, docs_url=None, redoc_url=None, openapi_url=None, lifespan=ciclo)
-
-    @app.middleware("http")
-    async def cabecalhos_e_log(request: Request, seguir: Callable[[Request], Awaitable[Response]]) -> Response:
-        inicio = agora_ms()
-        bruto = request.headers.get("x-request-id", "")
-        id_req = bruto if _ID_REQUISICAO.fullmatch(bruto) else str(uuid.uuid4())
-        resposta = await seguir(request)
-        resposta.headers["x-content-type-options"] = "nosniff"
-        resposta.headers["referrer-policy"] = "no-referrer"
-        resposta.headers["cache-control"] = "no-store"
-        if request.url.path not in ("/healthz", "/readyz"):
-            # Sem query string, IP, cabeçalhos ou corpo: nada de dado pessoal no log.
-            log.info(
-                "requisição",
-                extra={
-                    "reqId": id_req,
-                    "metodo": request.method,
-                    "rota": request.url.path,
-                    "status": resposta.status_code,
-                    "ms": round(agora_ms() - inicio, 1),
-                },
-            )
-        return resposta
+    app.add_middleware(CabecalhosELog)
+    app.state.grafo_gerar = grafo
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -139,6 +183,9 @@ def criar_app(
         motivo = motivo_indisponivel(modelo, saldo)
         corpo = EstadoIa(disponivel=motivo is None, motivo=motivo, creditos=saldo)
         return corpo.model_dump(mode="json")
+
+    rota_gerar = RotaGerar(config, autenticar, creditos, modelo, grafo)
+    app.add_api_route("/v1/ia/gerar", rota_gerar, methods=["POST"], response_model=None)
 
     @app.exception_handler(StarletteHTTPException)
     async def erro_http(request: Request, exc: StarletteHTTPException) -> Response:

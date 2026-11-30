@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal, Protocol
 
@@ -29,9 +29,28 @@ TIMEOUT_MODELO_S = 80.0  # abaixo dos 90 s que o BFF dá às rotas /v1/ia/*
 log = logging.getLogger("ia_svc.modelo")
 
 
+# ---------- consumo de uma chamada ----------
+@dataclass(frozen=True)
+class Consumo:
+    """Tokens, custo e latência de UMA chamada que o provedor respondeu (inclusive as que viram erro)."""
+
+    modelo: str
+    entrada: int
+    saida: int
+    cache_escrita: int
+    cache_leitura: int
+    custo_centavos: Decimal | None
+    latencia_ms: float
+
+
 # ---------- erros ----------
 class ErroDoModelo(Exception):
     """Base dos erros desta camada."""
+
+    # Preenchido quando o provedor respondeu (recusa, saída cortada ou fora do schema): a chamada custou e entra na soma.
+    consumo: Consumo | None = None
+    # `content` completo da resposta do assistente (raciocínio incluído), para o ciclo de reparo append-only.
+    conteudo: list[dict[str, Any]] | None = None
 
 
 class SemChave(ErroDoModelo):
@@ -214,6 +233,10 @@ class Resultado[T: BaseModel]:
     usage: BetaUsage
     custo_centavos: Decimal | None
     latencia_ms: float
+    # `content` completo da resposta (blocos de raciocínio com assinatura inclusos). O Opus 5.5 confere o histórico:
+    # ao acrescentar feedback, a resposta anterior volta EXATAMENTE como veio (nunca editada).
+    conteudo: list[dict[str, Any]] = field(default_factory=list)
+    consumo: Consumo | None = None
 
 
 def _texto_final(conteudo: Sequence[Any]) -> str | None:
@@ -261,8 +284,14 @@ class ClienteModelo:
         }
 
     async def gerar[T: BaseModel](
-        self, esquema: type[T], sistema: str, mensagens: Iterable[BetaMessageParam], max_tokens: int = 4096
+        self,
+        esquema: type[T],
+        sistema: str,
+        mensagens: Iterable[BetaMessageParam],
+        max_tokens: int = 4096,
+        rotulos: Mapping[str, str] | None = None,
     ) -> Resultado[T]:
+        """Uma chamada. `rotulos` (ex.: versão do prompt, execução) vão no log da chamada; nunca texto do usuário."""
         if self._cliente is None:
             raise SemChave("ANTHROPIC_API_KEY ausente")
         mensagens = list(mensagens)
@@ -300,9 +329,34 @@ class ClienteModelo:
             "ia.custo.centavos": None if custo is None else str(custo),
             "ia.stop_reason": resposta.stop_reason,
             "ia.latencia_ms": round(latencia),
+            **(rotulos or {}),
         }
         log.info("ia.modelo.chamada", extra=extra)
+        consumo = Consumo(
+            modelo=str(resposta.model),
+            entrada=resposta.usage.input_tokens,
+            saida=resposta.usage.output_tokens,
+            cache_escrita=resposta.usage.cache_creation_input_tokens or 0,
+            cache_leitura=resposta.usage.cache_read_input_tokens or 0,
+            custo_centavos=custo,
+            latencia_ms=latencia,
+        )
+        conteudo = [bloco.model_dump(mode="json", exclude_none=True) for bloco in resposta.content]
+        try:
+            return self._ler(esquema, resposta, custo, latencia, conteudo, consumo)
+        except ErroDoModelo as e:
+            e.consumo, e.conteudo = consumo, conteudo
+            raise
 
+    @staticmethod
+    def _ler[T: BaseModel](
+        esquema: type[T],
+        resposta: BetaMessage,
+        custo: Decimal | None,
+        latencia: float,
+        conteudo: list[dict[str, Any]],
+        consumo: Consumo,
+    ) -> Resultado[T]:
         # stop_reason ANTES do conteúdo (R16)
         if resposta.stop_reason == "refusal":
             categoria = resposta.stop_details.category if resposta.stop_details else None
@@ -317,4 +371,4 @@ class ClienteModelo:
         except ValidationError as e:
             erro = e.json(include_url=False, include_input=False)
             raise SaidaInvalida(erro, texto) from None
-        return Resultado(dados, str(resposta.model), resposta.stop_reason, resposta.usage, custo, latencia)
+        return Resultado(dados, str(resposta.model), resposta.stop_reason, resposta.usage, custo, latencia, conteudo, consumo)

@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { request as http } from "node:http";
+import { createServer, request as http, type ServerResponse } from "node:http";
 import { TIMEOUT_IA_MS, TIMEOUT_UPSTREAM_MS, caminhoCanonico, criarApp, destinoUpstream, retornoSeguro } from "../src/app";
 import { lerConfig } from "../src/config";
 import { criarClienteOidc } from "../src/oidc";
@@ -365,6 +365,120 @@ describe("IA (/v1/ia/*, ADR-0023) e rotas internas (SPEC-006 R17)", () => {
     expect(caminhoCanonico("/v1/../interno")).toBe(false);
     expect(caminhoCanonico("/v1/%2E%2E/interno")).toBe(false);
     expect(caminhoCanonico("/interno/x")).toBe(false);
+  });
+});
+
+const PRIMEIRO_EVENTO = 'event: progresso\ndata: {"etapa":"interpretando","tentativa":1}\n\n';
+const ULTIMO_EVENTO = 'event: proposta\ndata: {"execucaoId":"x"}\n\n';
+
+/** ia-svc falso que emite SSE em etapas: o primeiro evento já sai; o resto só quando o teste liberar. */
+async function subirIaSse() {
+  let liberar!: () => void;
+  const liberado = new Promise<void>((ok) => (liberar = ok));
+  let avisarCancelado!: () => void;
+  const cancelado = new Promise<void>((ok) => (avisarCancelado = ok));
+  const estado = { terminou: false, url: "", authorization: "" as string | undefined };
+  const servidor = createServer((req, res: ServerResponse) => {
+    estado.url = req.url ?? "";
+    estado.authorization = req.headers.authorization;
+    req.resume();
+    res.on("close", () => { if (!res.writableEnded) avisarCancelado(); });
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+    res.write(PRIMEIRO_EVENTO);
+    void liberado.then(() => {
+      if (res.destroyed) return;
+      res.end(ULTIMO_EVENTO);
+      estado.terminou = true;
+    });
+  });
+  await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
+  const porta = (servidor.address() as { port: number }).port;
+  return {
+    url: `http://127.0.0.1:${porta}`, estado, liberar, cancelado,
+    fechar: () => new Promise<void>((ok) => { servidor.closeAllConnections(); servidor.close(() => ok()); }),
+  };
+}
+
+describe("IA em fluxo (SSE de /v1/ia/gerar, F5.1)", () => {
+  async function montar() {
+    const sse = await subirIaSse();
+    const cfg = lerConfig(env({ UPSTREAM_IA: sse.url }));
+    const bff = criarApp({ config: cfg, oidc: criarClienteOidc({ ...cfg.oidc, redirectUri: `${APP}/auth/callback` }), agora: () => relogio });
+    await bff.listen({ port: 0, host: "127.0.0.1" });
+    const base = `http://127.0.0.1:${(bff.server.address() as { port: number }).port}`;
+    const { sessao } = await entrar();
+    const pedir = (signal?: AbortSignal) => fetch(`${base}/v1/ia/gerar`, {
+      method: "POST", signal,
+      headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP, "content-type": "application/json" },
+      body: JSON.stringify({ descricao: "balcão de 2 m com pia" }),
+    });
+    const porta = (bff.server.address() as { port: number }).port;
+    return { sse, bff, pedir, porta, sessao, fechar: async () => { await bff.close(); await sse.fechar(); } };
+  }
+  const ler = async (leitor: ReadableStreamDefaultReader<Uint8Array>) => {
+    const { value, done } = await leitor.read();
+    return done ? null : new TextDecoder().decode(value);
+  };
+
+  it("os eventos chegam antes do fim do upstream, com os cabeçalhos de SSE e o token da sessão", async () => {
+    const m = await montar();
+    try {
+      const r = await m.pedir();
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe("text/event-stream");
+      expect(r.headers.get("cache-control")).toBe("no-cache");
+      expect(r.headers.get("x-accel-buffering")).toBe("no");
+      expect(r.headers.get("x-content-type-options")).toBe("nosniff");
+      const leitor = r.body!.getReader();
+      const primeiro = await ler(leitor);
+      expect(primeiro).toBe(PRIMEIRO_EVENTO);
+      expect(m.sse.estado.terminou).toBe(false);   // o upstream ainda não terminou
+      expect(m.sse.estado.url).toBe("/v1/ia/gerar");
+      expect(m.sse.estado.authorization).toMatch(/^Bearer eyJ/);
+      m.sse.liberar();
+      let resto = "";
+      for (let pedaco = await ler(leitor); pedaco !== null; pedaco = await ler(leitor)) resto += pedaco;
+      expect(resto).toBe(ULTIMO_EVENTO);
+      expect(m.sse.estado.terminou).toBe(true);
+    } finally { await m.fechar(); }
+  });
+
+  it("cliente que cancela no meio cancela o pedido ao ia-svc (que estorna o crédito)", async () => {
+    const m = await montar();
+    try {
+      // Socket de verdade, destruído depois do primeiro evento (como uma aba fechada no navegador).
+      const primeiro = await new Promise<string>((ok, erro) => {
+        const req = http({ host: "127.0.0.1", port: m.porta, path: "/v1/ia/gerar", method: "POST",
+          headers: { cookie: `${COOKIE_SESSAO}=${m.sessao}`, origin: APP, "content-type": "application/json" } }, (res) => {
+          res.once("data", (d: Buffer) => { ok(d.toString()); req.destroy(); });
+        });
+        req.on("error", (e) => { if (!req.destroyed) erro(e); });
+        req.end(JSON.stringify({ descricao: "balcão de 2 m com pia" }));
+      });
+      expect(primeiro).toBe(PRIMEIRO_EVENTO);
+      await expect(Promise.race([m.sse.cancelado.then(() => "cancelado"), new Promise((ok) => setTimeout(() => ok("esperou demais"), 5000))]))
+        .resolves.toBe("cancelado");
+      expect(m.sse.estado.terminou).toBe(false);
+    } finally { m.sse.liberar(); await m.fechar(); }
+  });
+
+  it("respostas JSON da IA (ex.: 429 sem créditos) seguem iguais, em problem+json", async () => {
+    const ia429 = createServer((req, res) => {
+      req.resume();
+      res.writeHead(429, { "content-type": "application/problem+json" });
+      res.end(JSON.stringify({ type: "https://esquadro.app/erros/IA_LIMITE_PLANO", title: "Créditos de IA do mês esgotados", status: 429, codigo: "IA_LIMITE_PLANO" }));
+    });
+    await new Promise<void>((ok) => ia429.listen(0, "127.0.0.1", ok));
+    const cfg = lerConfig(env({ UPSTREAM_IA: `http://127.0.0.1:${(ia429.address() as { port: number }).port}` }));
+    const bff = criarApp({ config: cfg, oidc: criarClienteOidc({ ...cfg.oidc, redirectUri: `${APP}/auth/callback` }), agora: () => relogio });
+    try {
+      const { sessao } = await entrar();
+      const r = await bff.inject({ method: "POST", url: "/v1/ia/gerar", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP, "content-type": "application/json" }, payload: "{}" });
+      expect(r.statusCode).toBe(429);
+      expect(r.headers["content-type"]).toBe("application/problem+json");
+      expect(r.headers["cache-control"]).toBe("no-store");
+      expect(r.json().codigo).toBe("IA_LIMITE_PLANO");
+    } finally { await bff.close(); await new Promise<void>((ok) => ia429.close(() => ok())); }
   });
 });
 

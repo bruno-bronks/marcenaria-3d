@@ -1,5 +1,7 @@
 // BFF (ADR-0009, ADR-0016): o navegador só conhece um cookie opaco; tokens ficam aqui.
 import { timingSafeEqual } from "node:crypto";
+import { Readable } from "node:stream";
+import type { ReadableStream as ReadableStreamWeb } from "node:stream/web";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { decodeJwt } from "jose";
 import type { Config } from "./config";
@@ -76,7 +78,9 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
   });
 
   app.addHook("onSend", async (_req, reply) => {
-    reply.header("cache-control", "no-store");
+    // SSE da IA (F5.1): no-cache, como pede o EventSource; o resto, no-store.
+    const sse = String(reply.getHeader("content-type") ?? "").startsWith("text/event-stream");
+    reply.header("cache-control", sse ? "no-cache" : "no-store");
     reply.header("x-content-type-options", "nosniff");
     reply.header("referrer-policy", "no-referrer");   // o callback carrega ?code= — não vazar por Referer
   });
@@ -215,6 +219,11 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
       cab["x-request-id"] = req.id;
       cab["x-cliente-ip"] = req.ip;   // calculado aqui (trustProxy: nginx); um x-cliente-ip vindo do navegador é descartado
       if (s) cab.authorization = `Bearer ${s.at}`;   // Authorization e Cookie do navegador NUNCA seguem
+      // IA (F5.1): a resposta segue EM FLUXO (SSE de /v1/ia/gerar). Se o navegador fechar a conexão antes do fim,
+      // o pedido ao ia-svc é cancelado — e o ia-svc estorna o crédito (SPEC-006 R6).
+      const ia = /^\/v1\/ia(\/|\?|$)/.test(req.url);
+      const cancelamento = new AbortController();
+      if (ia) reply.raw.on("close", () => { if (!reply.raw.writableFinished) cancelamento.abort(); });
       let r: Response;
       try {
         const { base, timeoutMs } = destinoUpstream(req.url, config);
@@ -223,7 +232,7 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
           headers: cab,
           body: req.method === "GET" || req.method === "HEAD" ? undefined : (req.body as Buffer | undefined),
           redirect: "manual",
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: ia ? AbortSignal.any([AbortSignal.timeout(timeoutMs), cancelamento.signal]) : AbortSignal.timeout(timeoutMs),
         });
       } catch (e) {
         req.log.error({ err: e }, "upstream indisponível");
@@ -232,6 +241,11 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
       reply.code(r.status);
       for (const h of CABECALHOS_VOLTA) { const v = r.headers.get(h); if (v) reply.header(h, v); }
       if (!r.headers.get("content-type")) reply.type("application/octet-stream");   // nunca deixar o navegador adivinhar (nosniff já vai)
+      if (ia && r.body) {
+        reply.header("x-accel-buffering", "no");   // o nginx da VPS não segura os eventos
+        // Proxy em fluxo: mesmos bytes do ia-svc, com o content-type dele (text/event-stream ou JSON), sem bufferizar.
+        return reply.send(Readable.fromWeb(r.body as ReadableStreamWeb<Uint8Array>));   // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
+      }
       // Proxy: bytes do serviço interno com o content-type dele (JSON/problem+json), não HTML montado com entrada do usuário.
       return reply.send(Buffer.from(await r.arrayBuffer()));   // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
     });

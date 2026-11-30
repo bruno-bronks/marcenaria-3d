@@ -23,10 +23,12 @@ def problema(
     titulo: str,
     detalhe: str | None = None,
     cabecalhos: dict[str, str] | None = None,
+    extras: dict[str, Any] | None = None,
 ) -> JSONResponse:
     corpo: dict[str, Any] = {"type": f"{TIPO_BASE}{codigo}", "title": titulo, "status": status, "codigo": codigo}
     if detalhe is not None:
         corpo["detail"] = detalhe
+    corpo.update(extras or {})
     corpo["instance"] = instancia(request)
     return JSONResponse(corpo, status_code=status, media_type="application/problem+json", headers=cabecalhos)
 
