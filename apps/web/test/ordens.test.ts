@@ -57,6 +57,7 @@ describe("lib/ordens", () => {
     expect(urlArquivo("csv", "abc")).toBe("/v1/exportacoes/csv?ordemId=abc");
     expect(urlArquivo("dxf", "a b")).toBe("/v1/exportacoes/dxf?ordemId=a+b");
     expect(urlArquivo("etiquetas", "abc", { formato: "termica" })).toBe("/v1/exportacoes/etiquetas?ordemId=abc&formato=termica");
+    expect(urlArquivo("book", "abc", { formato: "termica" })).toBe("/v1/exportacoes/book?ordemId=abc");
     expect(urlArquivo("csv", "abc", { formato: "termica" })).not.toContain("formato");
   });
 

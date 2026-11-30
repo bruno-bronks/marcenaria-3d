@@ -11,7 +11,7 @@ export interface ResumoOrdem {
 export interface EventoOrdem { de: StatusOrdem | null; para: StatusOrdem; em: string; autor: string }
 export interface DetalheOrdem extends ResumoOrdem { eventos: EventoOrdem[] }
 
-export type TipoArquivoOrdem = "csv" | "dxf" | "dxf-pecas" | "etiquetas";
+export type TipoArquivoOrdem = "csv" | "dxf" | "dxf-pecas" | "etiquetas" | "book";
 export type Falha = { ok: false; mensagem: string };
 
 export const ROTULO_STATUS: Record<StatusOrdem, string> = {

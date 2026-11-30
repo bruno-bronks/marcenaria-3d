@@ -112,6 +112,7 @@
                   <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("dxf", o)}>DXF</button>
                   <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("dxf-pecas", o)}>DXF por peça (ZIP)</button>
                   <a class="btn sm" href={urlArquivo("etiquetas", o.id)} target="_blank" rel="noopener noreferrer">Etiquetas</a>
+                  <a class="btn sm" href={urlArquivo("book", o.id)} target="_blank" rel="noopener noreferrer">Book técnico</a>
                 </div>
               {/if}
             </li>

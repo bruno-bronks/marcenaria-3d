@@ -28,6 +28,8 @@ packages/core/
       geradores/caixa.ts | gavetas.ts | portas.ts | prateleiras.ts | painel.ts | tampo.ts
       furacao.ts                  canecos(L,W,left), sistema32(...)    ← hingeHoles
       overrides.ts                aplicarOverrides(pecas, ov)
+    croqui/
+      croqui.ts                   croquiDoModulo(m, pecas), croquiSvg(c)  (Z37; SPEC-005 R6–R8)
     ferragens/
       calcular.ts                 calcularFerragens(m, pecas)          ← hardwareFor
     corte/

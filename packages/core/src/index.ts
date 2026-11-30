@@ -16,6 +16,10 @@ export { canecos, qtdCanecos } from "./pecas/furacao";
 export { S32, MINIFIX } from "./pecas/montagem";
 export { geometria, type Geometria } from "./pecas/geometria";
 export { gerarPecas, overridesOrfaos } from "./pecas/gerador";
+export {
+  croquiDoModulo, croquiSvg, medidaCota,
+  type Croqui, type VistaCroqui, type RetanguloCroqui, type FuroCroqui, type CotaCroqui, type Traco,
+} from "./croqui/croqui";
 export { calcularFerragens } from "./ferragens/calcular";
 export type { PecaCorte, Colocacao, Chapa, Retangulo, ResultadoCorte, EstrategiaCorte } from "./corte/estrategia";
 export { maxRectsBSSF, maxRectsBSSFLegado } from "./corte/maxrects-bssf";

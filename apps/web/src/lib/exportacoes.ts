@@ -1,7 +1,7 @@
 // Exportações pelo producao-svc (SPEC-005 v1.1, ADR-0017): sempre da revisão da nuvem igual ao que está na tela.
 import type { SituacaoSync } from "./sincronizador.svelte";
 
-export type TipoExportacao = "csv" | "dxf" | "dxf-pecas" | "etiquetas" | "proposta" | "whatsapp";
+export type TipoExportacao = "csv" | "dxf" | "dxf-pecas" | "etiquetas" | "book" | "proposta" | "whatsapp";
 export interface OpcoesExportacao { agrupar?: boolean; formato?: "a4" | "termica" }
 
 export type ResultadoExportacao =
@@ -55,7 +55,7 @@ export async function exportar(tipo: TipoExportacao, o: OpcoesExportacao, d: Dep
       if (r.status === 403) return { ok: false, mensagem: "Seu papel não permite gerar este arquivo." };
       return { ok: false, mensagem: "Não foi possível gerar o arquivo agora. Tente de novo." };
     }
-    if (tipo === "etiquetas" || tipo === "proposta") return { ok: true, tipo: "pagina", url: endereco };
+    if (tipo === "etiquetas" || tipo === "book" || tipo === "proposta") return { ok: true, tipo: "pagina", url: endereco };
     if (tipo === "whatsapp") return { ok: true, tipo: "texto", texto: await r.text() };
     return { ok: true, tipo: "arquivo", nome: nomeDoCabecalho(r.headers.get("content-disposition"), tipo === "dxf-pecas" ? "projeto-pecas.zip" : `projeto.${tipo}`), blob: await r.blob() };
   }

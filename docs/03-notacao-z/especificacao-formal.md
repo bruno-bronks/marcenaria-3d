@@ -99,6 +99,20 @@ let pecasM == gerarPecas m; tambores == #{ o : furos pecasM | o.d = 15 } •
     (m.div = 0 ∨ (temInterior m ∧ yt m − yb m ≥ 100) ⇒ tambores = hw m HAF-MINIFIX)
 ```
 
+### Croqui do módulo (SPEC-005 R6–R8)
+
+`cadeia(I, a, b)` são as diferenças entre as fronteiras consecutivas de `{a, b} ∪ {x₀, x₁ : I}`, em ordem crescente, para os intervalos `I` contidos em `[a, b]`. `cadeiaH` usa as peças verticais do corpo (laterais e divisórias), `cadeiaV` as horizontais (base, prateleiras, travessa e topo) e `cadeiaFrentes` as portas e frentes de gaveta.
+
+```
+-- (Z37) o croqui é só projeção das peças: cotas externas = envelope das caixas e cadeias fecham
+∀ m : Modulo | m.tipo ∉ {painel, tampo} • let c == croqui m; P == gerarPecas m •
+    c.frontal.largura = m.w ∧ c.frontal.altura = m.h ∧ c.lateral.corpo = m.d ∧
+    c.lateral.total = m.d + (if ∃ p : P • p.papel = frente then m.t else 0) ∧
+    Σ c.cadeiaH = m.w ∧ Σ c.cadeiaV = m.h ∧ (c.cadeiaFrentes = ⟨⟩ ∨ Σ c.cadeiaFrentes = m.h) ∧
+    (∀ v : c.cadeiaH ⁀ c.cadeiaV ⁀ c.cadeiaFrentes • v > 0) ∧
+    #c.lateral.furos = #{ o : (lateralEsquerda P).ops | o.k = furo ∧ o.face ∈ {A, B} }
+```
+
 ### Canecos de dobradiça
 
 ```
@@ -465,6 +479,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z32, Z33 | para cada heurística e para `otimizada-v1`: Z7–Z14; `o.nChapas ≤ r.nChapas`; duas execuções iguais; mesmo resultado no Node e no navegador (E2E) | `packages/core/test/corte-otimizado.prop.test.ts`, `apps/web/e2e/corte.spec.ts` |
 | Z34 | retalhos de qualquer plano válido: dentro da área útil, lados ≥ 300, disjuntos (com kerf) das peças e entre si | `packages/core/test/retalhos.prop.test.ts` |
 | Z35, Z36 | módulos válidos com `s32` e `minifix`: furos dentro da peça; tambores = Ø 8 de topo = Ø 5 de minifix = `HAF-MINIFIX` | `packages/core/test/furacao.prop.test.ts` |
+| Z37 | módulos válidos: cotas externas = medidas do módulo; cadeias somam largura e altura com valores positivos; furos da vista lateral = furos A/B da lateral esquerda | `packages/core/test/croqui.prop.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
 | Z30 | webhook e retorno repetidos, em ordem aleatória e concorrentes: um crédito por cobrança e por transação | `services/projeto-svc/test/assinatura.test.ts` |
 | Z23–Z25 | teste baseado em modelo da equipe (convidar, alterar, remover, em ordem aleatória e concorrente): sempre ≥ 1 dono ativo | `services/cadastro-svc/test/equipe.prop.test.ts` |

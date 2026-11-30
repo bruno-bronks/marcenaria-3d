@@ -90,6 +90,14 @@ Feito: SPEC-005 v1.4, contrato 1.17.0 (`dxf-pecas`). O `producao-svc` gera um ZI
 
 **Correção feita junto:** arquivos gerados a partir de uma ordem de produção ignoravam a estratégia de corte do orçamento (o `producao-svc` descartava `settings.corte` da base). Corrigido com teste.
 
+## 4d. F4.6 — Croqui e book técnico (2026-11-29)
+Feito: SPEC-005 v1.5 (R6–R10), Z37, contrato 1.18.0 (`book`).
+- **Core:** `croquiDoModulo` monta as três vistas (1º diedro) só a partir das caixas das peças e devolve as cadeias de cotas; `croquiSvg` desenha. O Z37 confere em módulos aleatórios que as cotas externas são as medidas do módulo, que as cadeias fecham e que todos os furos de face da lateral esquerda aparecem. Folgas de frente menores que 10 mm saem numa nota abaixo da vista, em vez de cota sobreposta.
+- **`producao-svc`:** tipo `book`, HTML A4 para imprimir com capa, índice, uma seção por módulo (ficha, croqui, peças e ferragens), ferragens do projeto e uma figura por chapa com os retalhos hachurados. Sem preço, sem cliente e sem data; o mesmo projeto e revisão geram o mesmo arquivo.
+- **Editor:** "Book técnico" em Arquivos e em cada ordem de produção.
+
+A F4.6 não depende de aceitação externa. A F4.5 (CorteCloud e LeoPlan) espera os formatos de importação dos dois softwares.
+
 ## 5. Gate de saída da F4
 - Corte otimizado: nunca pior que o rápido (Z32) e no mínimo teórico em ≥ 85 % dos grupos do corpus; p95 ≤ 300 ms por projeto no navegador; ganho medido e publicado (§4.4).
 - CorteCloud, LeoPlan e DXF por peça importados com sucesso pelo Bronks (ou por uma marcenaria parceira) nos softwares de destino.

@@ -50,7 +50,7 @@ export function criarApp({ config, autenticar, gerar }: Dependencias): FastifyIn
             rev: { type: "integer", minimum: 1 },
             // Versão de orçamento emitida (F3.1): alternativa a projetoId+rev, só para proposta e WhatsApp.
             orcamentoId: { type: "string", pattern: UUID },
-            // Ordem de produção (F3.3, ADR-0019): alternativa às outras duas, só para csv, dxf e etiquetas.
+            // Ordem de produção (F3.3, ADR-0019): alternativa às outras duas, só para os arquivos de produção (DE_PRODUCAO).
             ordemId: { type: "string", pattern: UUID },
             agrupar: { type: "boolean", default: false },
             formato: { type: "string", enum: ["a4", "termica"], default: "a4" },

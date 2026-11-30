@@ -27,6 +27,7 @@ describe("exportar()", () => {
   it("etiquetas e proposta: página para abrir; WhatsApp: texto", async () => {
     const f = (async () => resp(200, "*Cozinha*")) as unknown as typeof fetch;
     expect(await exportar("etiquetas", { formato: "a4" }, { preparar: pronto(), f })).toEqual({ ok: true, tipo: "pagina", url: "/v1/exportacoes/etiquetas?projetoId=p1&rev=7&formato=a4" });
+    expect(await exportar("book", {}, { preparar: pronto(), f })).toEqual({ ok: true, tipo: "pagina", url: "/v1/exportacoes/book?projetoId=p1&rev=7" });
     expect(await exportar("whatsapp", {}, { preparar: pronto(), f })).toEqual({ ok: true, tipo: "texto", texto: "*Cozinha*" });
   });
 

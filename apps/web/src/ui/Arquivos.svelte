@@ -19,14 +19,16 @@
   async function gerar(tipo: TipoExportacao, o: OpcoesExportacao = {}) {
     erro = null; feito = null; whatsapp = null;
     // Páginas para imprimir: a aba abre JÁ no clique (senão o navegador bloqueia como pop-up).
-    const aba = tipo === "etiquetas" || tipo === "proposta" ? window.open("", "_blank") : null;
+    const aba = tipo === "etiquetas" || tipo === "book" || tipo === "proposta" ? window.open("", "_blank") : null;
     ocupado = tipo;
     try {
       const r = await exportar(tipo, o, { preparar: () => sync.prepararExportacao(), f });
       if (!r.ok) { aba?.close(); erro = { mensagem: r.mensagem, pecas: r.pecas }; return; }
       if (r.tipo === "pagina") {
         if (aba) { aba.opener = null; aba.location.href = r.url; } else location.assign(r.url);
-        feito = tipo === "etiquetas" ? "Etiquetas abertas em outra aba. Use Imprimir (Ctrl+P)." : "Proposta aberta em outra aba. Para PDF: Imprimir → Salvar como PDF.";
+        feito = tipo === "etiquetas" ? "Etiquetas abertas em outra aba. Use Imprimir (Ctrl+P)."
+          : tipo === "book" ? "Book técnico aberto em outra aba. Para PDF: Imprimir → Salvar como PDF."
+          : "Proposta aberta em outra aba. Para PDF: Imprimir → Salvar como PDF.";
       } else if (r.tipo === "texto") {
         whatsapp = r.texto;
         try { await navigator.clipboard.writeText(r.texto); feito = "Resumo copiado. Cole no WhatsApp."; } catch { feito = "Resumo pronto abaixo."; }
@@ -46,7 +48,7 @@
   {#if conta.estado === "carregando"}
     <p class="hint">Verificando sua conta…</p>
   {:else if !conta.autenticado}
-    <p class="hint">Os arquivos de produção (lista de corte, DXF para CNC e etiquetas) e a proposta são gerados no servidor, sempre a partir do projeto salvo na nuvem.</p>
+    <p class="hint">Os arquivos de produção (lista de corte, DXF para CNC, etiquetas e book técnico) e a proposta são gerados no servidor, sempre a partir do projeto salvo na nuvem.</p>
     {#if conta.estado !== null}<button class="btn pri" type="button" onclick={() => conta.entrar()}>Entrar para gerar arquivos</button>{/if}
   {:else}
     <div class="grade">
@@ -70,6 +72,10 @@
             <div><b>Etiquetas</b><small>Com QR code para cada peça</small>
               <label class="op">Papel <select bind:value={formato}><option value="a4">A4 (3 × 8)</option><option value="termica">Térmica 100 × 50 mm</option></select></label></div>
             <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("etiquetas", { formato })}>{ocupado === "etiquetas" ? "Gerando…" : "Abrir para imprimir"}</button>
+          </div>
+          <div class="item">
+            <div><b>Book técnico</b><small>Croqui com cotas de cada módulo, peças, ferragens e planos de corte, para a fábrica</small></div>
+            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("book")}>{ocupado === "book" ? "Gerando…" : "Abrir para imprimir"}</button>
           </div>
         {:else}<p class="hint">Seu papel não inclui arquivos de produção.</p>{/if}
       </section>
