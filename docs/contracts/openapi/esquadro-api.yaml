@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.21.0
+  version: 1.22.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -1823,6 +1823,58 @@ paths:
         '503':
           $ref: '#/components/responses/Indisponivel'
 
+  /v1/ia/revisar:
+    post:
+      tags: [ia]
+      operationId: revisarProjetoIa
+      summary: Revisão do projeto pela IA sobre a revisão determinística (SSE; SPEC-006 R18–R19; F5.2)
+      description: >-
+        Dono e projetista. 1 crédito, estornado em qualquer falha. Os achados de regra (origem "regra") sempre aparecem,
+        com a severidade original; a IA só acrescenta achados (origem "ia") e nunca altera o projeto.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ambiente, modulos]
+              properties:
+                ambiente:
+                  $ref: '#/components/schemas/Ambiente'
+                modulos:
+                  type: array
+                  minItems: 1
+                  maxItems: 40
+                  items:
+                    $ref: '#/components/schemas/Modulo'
+                settings:
+                  type: object
+                  description: Campos técnicos de ConfigProjeto (chapa, serra, refilo, corte).
+      responses:
+        '200':
+          description: |
+            Fluxo SSE: `progresso` (`{"etapa":"analisando|revisando","tentativa":1}`), `revisao` (`RevisaoProjeto`, final) ou
+            `erro` (`Problema`: `IA_SAIDA_INVALIDA`, `IA_RECUSADA`, `IA_INDISPONIVEL`), com estorno do crédito.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '422':
+          $ref: '#/components/responses/Invalido'
+        '429':
+          description: Sem créditos de IA no mês (IA_LIMITE_PLANO). O modelo não é chamado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+
 components:
   securitySchemes:
     cookieAuth:
@@ -3373,6 +3425,56 @@ components:
         modelo:
           type: string
           description: Modelo que gerou (vai para a autoria da revisão ao aplicar, SPEC-006 R4).
+    AchadoRevisao:
+      type: object
+      additionalProperties: false
+      required: [id, origem, severidade, categoria, modulo, codigo, mensagem]
+      properties:
+        id:
+          type: string
+          maxLength: 120
+          description: Estável — código + id do módulo (regra) ou gerado (ia).
+        origem:
+          type: string
+          enum: [regra, ia]
+        severidade:
+          type: string
+          enum: [alta, media, baixa]
+        categoria:
+          type: string
+          enum: [geometria, ergonomia, estrutura, ferragens, aproveitamento, custo, outros]
+        modulo:
+          type: [integer, 'null']
+          description: Índice do módulo em `modulos`; null = projeto inteiro.
+        moduloId:
+          type: string
+        codigo:
+          type: string
+          maxLength: 60
+        mensagem:
+          type: string
+          maxLength: 500
+        sugestao:
+          type: string
+          maxLength: 500
+    RevisaoProjeto:
+      type: object
+      required: [execucaoId, achados, resumo, modelo]
+      properties:
+        execucaoId:
+          type: string
+          format: uuid
+        achados:
+          type: array
+          maxItems: 80
+          items:
+            $ref: '#/components/schemas/AchadoRevisao'
+        resumo:
+          type: string
+          maxLength: 1500
+          description: Avaliação geral curta (pt-BR).
+        modelo:
+          type: string
     CreditosIa:
       type: object
       required: [plano, limite, usados, restantes, renovaEm]

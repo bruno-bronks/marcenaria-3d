@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.1) |
+| Status | Aprovado (v1.2) |
 | Requisitos | RF-060…RF-064, RF-042 (passo 3), RNF-014, RNF-025, RNF-072, RNF-073 |
 | Contexto | IA |
 | Serviço | `ia-svc` (Python 3.12, FastAPI, LangGraph) |
@@ -40,6 +40,23 @@ Acelerar o projeto e a revisão com IA **sem nunca comprometer a corretude**: a 
 - **R14 — Avaliação contínua.** Conjunto de *evals* versionado (≥ 60 casos: descrições reais → layout esperado aproximado; revisões com problemas plantados; ataques de prompt injection). Rodam no CI quando prompt, modelo ou grafo mudam; *gate*: taxa de propostas válidas ≥ 95 %, *recall* de problemas plantados ≥ 80 %, 0 vazamento nos testes adversariais.
 - **R16 — Recusa do modelo (v1.1).** Toda resposta verifica `stop_reason` antes de ler o conteúdo. O *fallback* do servidor fica ligado (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`): se o classificador de segurança recusar, a API refaz no modelo de reserva na mesma chamada. Se a cadeia inteira recusar → `422 IA_RECUSADA`, com o crédito devolvido.
 - **R17 — Rotas internas (v1.1).** Rotas entre serviços ficam sob `/interno/*`: o BFF só repassa `/v1/*`, então elas nunca são alcançáveis pela internet. Exigem o token do usuário (mesmo tenant e papéis) e uma NetworkPolicy que só admite o `ia-svc`.
+- **R18 — Revisão técnica determinística (v1.2, F5.2).** `revisarProjeto(projeto, resultado)` no core devolve `AchadoRevisao[]`, **sem IA e sem custo**: o editor mostra sempre, e a revisão da IA parte dela. Regras e limites (mm):
+
+  | Código | Categoria | Severidade | Regra |
+  |---|---|---|---|
+  | `REV_SOBREPOSICAO` | geometria | alta | dois módulos ocupam o mesmo volume (caixas em x, y, z com rotação) |
+  | `REV_FORA_DO_AMBIENTE` | geometria | alta | módulo passa de `room.w`, `room.d` ou `room.h` |
+  | `REV_ALTURA_BANCADA` | ergonomia | média | topo do balcão (com tampo sobre ele, se houver) fora de 850–950 |
+  | `REV_AEREO_BAIXO` | ergonomia | média | aéreo com a base a menos de 450 acima do topo do balcão logo abaixo (mesma faixa de parede) |
+  | `REV_AEREO_ALTO` | ergonomia | baixa | topo do aéreo acima de 2300 do chão (alcance) |
+  | `REV_PROFUNDIDADE` | ergonomia | baixa | balcão com d < 500, ou aéreo com d > 400 |
+  | `REV_FLECHA` | estrutura | alta (crítico) / baixa (atenção) | avisos de flecha de prateleira (R24 da SPEC-001) |
+  | `REV_GAVETA_LARGA` | ferragens | média | largura interna da gaveta > 1000 |
+  | `REV_PORTA_LARGA` | ferragens | média | porta com largura > 600, ou altura > 2200 |
+  | `REV_CHAPA_OCIOSA` | aproveitamento | baixa | grupo de material com uma chapa só e ocupação < 25 % |
+
+  Cada achado tem `id` estável (`codigo` + id do módulo), `origem: "regra"`, módulo (índice e id) ou `null`, mensagem e sugestão em pt-BR. Ordem: severidade (alta → baixa), depois ordem dos módulos.
+- **R19 — Revisão pela IA (v1.2, F5.2).** `POST /v1/ia/revisar` (SSE, mesmo padrão de `gerar`, 1 crédito, estorno em falha): o `ia-svc` pede os achados determinísticos ao `producao-svc` (`POST /interno/engenharia/revisar`, com o catálogo da empresa), envia ao modelo o projeto resumido + esses achados + o resumo do corte, e recebe achados adicionais (`origem: "ia"`) de ergonomia, ferragens, custo e boas práticas, sempre ligados a um módulo existente ou ao projeto. **Os achados de regra nunca são removidos nem rebaixados pela IA** (Z39); achado da IA que repete um de regra é descartado. A IA não altera o projeto (sem `acao` aplicável nesta versão).
 - **R15 — Rastreabilidade.** Cada execução registra modelo, versão do prompt, tokens, custo, latência e resultado da validação (OpenTelemetry GenAI semantic conventions). Prompts versionados no Git (`services/ia/prompts/*.md`), nunca editados em produção.
 
 ## 4. Exemplos
@@ -55,11 +72,15 @@ Acelerar o projeto e a revisão com IA **sem nunca comprometer a corretude**: a 
 | T-SPEC-006-07 | Empresa no plano Inicial (5 créditos) faz a 6ª geração no mês | `429 IA_LIMITE_PLANO`; o modelo não é chamado |
 | T-SPEC-006-08 | Mesmo `execucaoId` debitado duas vezes (repetição de rede) | Um único débito |
 | T-SPEC-006-09 | 10 débitos concorrentes com saldo para 3 | Exatamente 3 aceitos (Z38) |
+| T-SPEC-006-11 | Balcão com topo a 820 mm | `REV_ALTURA_BANCADA` (média) |
+| T-SPEC-006-12 | Aéreo 300 mm acima do balcão | `REV_AEREO_BAIXO` (média) |
+| T-SPEC-006-13 | IA devolve achado que contradiz/omite um de regra | revisão final contém todos os de regra, com a severidade original (Z39) |
 | T-SPEC-006-10 | Chamada a `/interno/engenharia/validar` pelo BFF | `404` (o BFF não repassa `/interno/*`) |
 
 ## 5. Observabilidade
 Spans `gen_ai.*` (modelo, tokens de entrada/saída, custo), `ia.grafo.no` por nó do LangGraph, `ia.rag.recuperar` (documentos, score). Métricas: `ia_proposta_valida_ratio`, `ia_custo_centavos_total{tenant_plano}`, `ia_latencia_ms`. Integração opcional com Langfuse (*self-hosted*) para inspeção de *traces* de LLM.
 
 ## Histórico
+- v1.2 (2026-11-30) — F5.2: revisão determinística no core (R18) e revisão pela IA por cima dela (R19, Z39).
 - v1.1 (2026-11-29) — F5.0: Opus 5.5 com esforço baixo (R5), saída estruturada sem `tool_choice` forçado (R2), validação no `producao-svc` (R3), créditos por plano no `projeto-svc` (R6, Z38), Zitadel no MCP (R13), recusa e *fallback* (R16), rotas `/interno/*` (R17).
 - v1.0 (2026-11-08) — Especificação inicial; IA sai do `claude.use("sample")` para serviço próprio.

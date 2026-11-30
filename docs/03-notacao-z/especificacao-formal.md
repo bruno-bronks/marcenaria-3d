@@ -321,6 +321,16 @@ Debitar ≙ [ ΔCreditosIa; x? : EXECUCAO; e? : EMPRESA; m? : MES; v? : ℕ₁; 
     (x? ∉ dom debitos ∧ usado(e?, m?) + v? > limite(e?, m?) ∧ debitos' = debitos ∧ ok! = false) ]
 ```
 
+### Revisão do projeto (SPEC-006 R18–R19)
+
+```
+-- (Z39) a revisão da IA só acrescenta: todo achado de regra está na revisão final, com a mesma severidade
+∀ p : Projeto • let R == revisarProjeto p; F == revisaoFinal p •
+    (∀ a : R • ∃ f : F • f.id = a.id ∧ f.severidade = a.severidade ∧ f.origem = regra) ∧
+    (∀ f : F | f.origem = ia • f.id ∉ { a : R • a.id }) ∧
+    (∀ f : F • f.modulo = null ∨ f.modulo ∈ dom p.modules)
+```
+
 ## 6. Isolamento de tenant
 
 ```
@@ -497,6 +507,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z32, Z33 | para cada heurística e para `otimizada-v1`: Z7–Z14; `o.nChapas ≤ r.nChapas`; duas execuções iguais; mesmo resultado no Node e no navegador (E2E) | `packages/core/test/corte-otimizado.prop.test.ts`, `apps/web/e2e/corte.spec.ts` |
 | Z34 | retalhos de qualquer plano válido: dentro da área útil, lados ≥ 300, disjuntos (com kerf) das peças e entre si | `packages/core/test/retalhos.prop.test.ts` |
 | Z35, Z36 | módulos válidos com `s32` e `minifix`: furos dentro da peça; tambores = Ø 8 de topo = Ø 5 de minifix = `HAF-MINIFIX` | `packages/core/test/furacao.prop.test.ts` |
+| Z39 | projetos aleatórios × respostas aleatórias do modelo (falso): achados de regra preservados; IA nunca repete id de regra; módulo citado existe | `services/ia-svc/tests/test_revisar.py` |
 | Z38 | débitos concorrentes e repetidos em ordem aleatória: soma do mês ≤ limite; mesmo `execucaoId` debita uma vez | `services/projeto-svc/test/creditos-ia.test.ts` |
 | Z37 | módulos válidos: cotas externas = medidas do módulo; cadeias somam largura e altura com valores positivos; furos da vista lateral = furos A/B da lateral esquerda | `packages/core/test/croqui.prop.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
