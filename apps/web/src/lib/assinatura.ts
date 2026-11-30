@@ -3,7 +3,7 @@
 
 export type PlanoId = "inicial" | "oficina" | "industria";
 export type Situacao = "cortesia" | "ativa" | "carencia" | "teste" | "gratuita";
-export interface Plano { id: PlanoId; nome: string; mensal: number; anual: number | null; usuarios: number | null; projetosAtivos: number | null }
+export interface Plano { id: PlanoId; nome: string; mensal: number; anual: number | null; usuarios: number | null; projetosAtivos: number | null; creditosIa: number }
 export interface Assinatura {
   plano: PlanoId;
   situacao: Situacao;

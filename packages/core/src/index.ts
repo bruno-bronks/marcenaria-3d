@@ -46,5 +46,6 @@ export {
 export {
   IDS_PLANO, PLANOS_PADRAO, DIA_MS, TESTE_DIAS, CARENCIA_DIAS, AVISO_TESTE_DIAS, AVISO_VENCIMENTO_DIAS, VALOR_MINIMO,
   planoEfetivo, avisoDaAssinatura, NOME_CICLO, novaAssinatura, planoPorId, podeCrescer, somarMeses, mesesDoCiclo, valorDoCiclo, creditar, validarPlanos,
-  type PlanoId, type Ciclo, type Situacao, type Plano, type Assinatura, type Efetivo, type Aviso,
+  CUSTO_IA_DECIMOS, TIPOS_USO_IA, DESLOCAMENTO_BRASILIA_MS, mesDeReferenciaIa, limiteIaDecimos,
+  type TipoUsoIa, type MesIa, type PlanoId, type Ciclo, type Situacao, type Plano, type Assinatura, type Efetivo, type Aviso,
 } from "./assinatura/planos";

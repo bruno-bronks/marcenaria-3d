@@ -2,13 +2,16 @@ import { autenticadorOidc } from "@esquadro/identidade";
 import { criarApp } from "./app";
 import { lerConfig } from "./config";
 import { criarServicoExportacao } from "./application/exportacao";
+import { criarServicoValidacao } from "./application/validacao";
 import { criarFonteProjetoSvc } from "./adapters/out/projeto-svc";
 
 const config = lerConfig(process.env);
+const fonte = criarFonteProjetoSvc(config.upstreamProjeto);
 const app = criarApp({
   config,
   autenticar: autenticadorOidc(config.oidc),
-  gerar: criarServicoExportacao({ fonte: criarFonteProjetoSvc(config.upstreamProjeto), appUrl: config.appUrl }),
+  gerar: criarServicoExportacao({ fonte, appUrl: config.appUrl }),
+  validar: criarServicoValidacao({ fonte }),
 });
 
 let encerrando = false;

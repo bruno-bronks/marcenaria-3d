@@ -3208,7 +3208,7 @@ components:
       enum: [inicial, oficina, industria]
     Plano:
       type: object
-      required: [id, nome, mensal, anual, usuarios, projetosAtivos]
+      required: [id, nome, mensal, anual, usuarios, projetosAtivos, creditosIa]
       properties:
         id:
           $ref: '#/components/schemas/PlanoId'
@@ -3230,6 +3230,10 @@ components:
           type: [integer, 'null']
           minimum: 1
           description: null = sem limite.
+        creditosIa:
+          type: integer
+          minimum: 0
+          description: Créditos de IA por mês (SPEC-006 R6); 0 = plano sem IA.
     CreditosIa:
       type: object
       required: [plano, limite, usados, restantes, renovaEm]

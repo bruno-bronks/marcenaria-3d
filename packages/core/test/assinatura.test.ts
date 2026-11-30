@@ -4,6 +4,7 @@ import fc from "fast-check";
 import {
   CARENCIA_DIAS, DIA_MS, PLANOS_PADRAO, avisoDaAssinatura, creditar, novaAssinatura, planoEfetivo, planoPorId, podeCrescer, somarMeses,
   validarPlanos, valorDoCiclo, type Assinatura, type Ciclo, type PlanoId,
+  CUSTO_IA_DECIMOS, TIPOS_USO_IA, mesDeReferenciaIa, limiteIaDecimos,
 } from "../src";
 
 const T0 = Date.UTC(2026, 10, 12, 15, 0, 0);   // 12/11/2026 12:00 em Brasília
@@ -28,6 +29,11 @@ describe("planos padrão (R9, provisórios)", () => {
     expect(ruim((l) => (l[1].mensal = 1.5))).toThrow(/mensal/);
     expect(ruim((l) => (l[2].usuarios = 0))).toThrow(/limite/);
     expect(ruim((l) => (l[2].id = "x"))).toThrow(/id inválido/);
+    expect(ruim((l) => delete l[0].creditosIa)).toThrow(/creditosIa/);
+    expect(ruim((l) => (l[1].creditosIa = -1))).toThrow(/creditosIa/);
+    expect(ruim((l) => (l[1].creditosIa = 2.5))).toThrow(/creditosIa/);
+    expect(ruim((l) => (l[1].creditosIa = null))).toThrow(/creditosIa/);
+    expect(ruim((l) => (l[0].creditosIa = 0))).not.toThrow();   // 0 = plano sem IA
     expect(() => validarPlanos({})).toThrow(/lista/);
   });
 
@@ -169,5 +175,45 @@ describe("casos de borda", () => {
     expect(new Date(somarMeses(Date.UTC(2100, 0, 31), 1)).toISOString()).toBe("2100-02-28T00:00:00.000Z");
     expect(new Date(somarMeses(Date.UTC(2026, 10, 30, 9), 2)).toISOString()).toBe("2027-01-30T09:00:00.000Z");
     expect(new Date(somarMeses(Date.UTC(2026, 2, 15), 11)).toISOString()).toBe("2027-02-15T00:00:00.000Z");
+  });
+});
+
+describe("créditos de IA (SPEC-006 R6, Z38)", () => {
+  it("créditos por plano: inicial 5, oficina 60, indústria 250; limite em décimos", () => {
+    expect(PLANOS_PADRAO.map((p) => [p.id, p.creditosIa, limiteIaDecimos(p)])).toEqual([
+      ["inicial", 5, 50], ["oficina", 60, 600], ["industria", 250, 2500],
+    ]);
+  });
+
+  it("custos em décimos inteiros: geração e revisão 1 crédito; pergunta 0,2", () => {
+    expect(CUSTO_IA_DECIMOS).toEqual({ geracao: 10, revisao: 10, pergunta: 2 });
+    expect([...TIPOS_USO_IA].sort()).toEqual(["geracao", "pergunta", "revisao"]);
+  });
+
+  it("virada do mês às 03:00Z do dia 1 (00:00 em Brasília)", () => {
+    const antes = mesDeReferenciaIa(Date.UTC(2026, 11, 1, 2, 59, 59, 999));   // 30/11 23:59:59,999 em Brasília
+    expect(antes).toEqual({ mes: "2026-11", inicioMs: Date.UTC(2026, 10, 1, 3), renovaEmMs: Date.UTC(2026, 11, 1, 3) });
+    const depois = mesDeReferenciaIa(Date.UTC(2026, 11, 1, 3));
+    expect(depois).toEqual({ mes: "2026-12", inicioMs: Date.UTC(2026, 11, 1, 3), renovaEmMs: Date.UTC(2027, 0, 1, 3) });
+  });
+
+  it("virada do ano e fevereiro bissexto", () => {
+    expect(mesDeReferenciaIa(Date.UTC(2027, 0, 1, 2, 59)).mes).toBe("2026-12");
+    expect(mesDeReferenciaIa(Date.UTC(2027, 0, 1, 3)).mes).toBe("2027-01");
+    expect(mesDeReferenciaIa(Date.UTC(2028, 1, 15))).toMatchObject({ mes: "2028-02", renovaEmMs: Date.UTC(2028, 2, 1, 3) });
+  });
+
+  it("propriedade: o instante cai em [início, renovação), o mês bate com o relógio de Brasília e o próximo mês começa na renovação", () => {
+    fc.assert(fc.property(fc.integer({ min: Date.UTC(1990, 0, 1), max: Date.UTC(2100, 0, 1) }), (t) => {
+      const m = mesDeReferenciaIa(t);
+      expect(t).toBeGreaterThanOrEqual(m.inicioMs);
+      expect(t).toBeLessThan(m.renovaEmMs);
+      const local = new Date(t - 3 * 3_600_000);
+      expect(m.mes).toBe(`${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, "0")}`);
+      const ini = new Date(m.inicioMs - 3 * 3_600_000);
+      expect([ini.getUTCDate(), ini.getUTCHours(), ini.getUTCMinutes()]).toEqual([1, 0, 0]);
+      expect(mesDeReferenciaIa(m.renovaEmMs).inicioMs).toBe(m.renovaEmMs);
+      expect(mesDeReferenciaIa(m.renovaEmMs - 1).mes).toBe(m.mes);
+    }), { numRuns: 2000 });
   });
 });

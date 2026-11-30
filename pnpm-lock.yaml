@@ -263,6 +263,9 @@ importers:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+      fast-check:
+        specifier: 3.23.2
+        version: 3.23.2
       jose:
         specifier: 6.2.15
         version: 6.2.15

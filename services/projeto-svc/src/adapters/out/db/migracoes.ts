@@ -393,4 +393,41 @@ REVOKE ALL ON FUNCTION assinatura.empresa_da_cobranca(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION assinatura.empresa_da_cobranca(uuid) TO esquadro_app;
 `,
   },
+  {
+    versao: 9,
+    nome: "consumo de créditos de IA por empresa e mês (SPEC-006 R6, Z38, ADR-0023 §6)",
+    sql: `
+-- Um débito por execução da IA (PK = idempotência). Valores em décimos de crédito; o mês é o de Brasília (AAAA-MM).
+-- O limite NÃO é guardado: sai do plano efetivo no instante do débito (Z29). Estorno só marca estornado_em.
+CREATE TABLE assinatura.consumo_ia (
+  tenant_id    uuid        NOT NULL,
+  execucao_id  uuid        NOT NULL,
+  tipo         text        NOT NULL CHECK (tipo IN ('geracao', 'revisao', 'pergunta')),
+  decimos      integer     NOT NULL CHECK (decimos > 0),
+  mes          text        NOT NULL CHECK (mes ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+  criado_em    timestamptz NOT NULL,
+  estornado_em timestamptz,
+  PRIMARY KEY (tenant_id, execucao_id)
+);
+CREATE INDEX consumo_ia_mes ON assinatura.consumo_ia (tenant_id, mes) WHERE estornado_em IS NULL;
+
+ALTER TABLE assinatura.consumo_ia ENABLE ROW LEVEL SECURITY;
+ALTER TABLE assinatura.consumo_ia FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON assinatura.consumo_ia TO esquadro_app
+  USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+-- Sem DELETE: o estorno é a única mudança, e é definitiva (o gatilho abaixo impede desfazer ou alterar o débito).
+GRANT SELECT, INSERT ON assinatura.consumo_ia TO esquadro_app;
+GRANT UPDATE (estornado_em) ON assinatura.consumo_ia TO esquadro_app;
+
+CREATE FUNCTION assinatura.consumo_ia_so_estorno() RETURNS trigger LANGUAGE plpgsql AS $f$
+BEGIN
+  IF OLD.estornado_em IS NOT NULL OR NEW.estornado_em IS NULL THEN
+    RAISE EXCEPTION 'consumo de IA: o estorno é definitivo' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $f$;
+CREATE TRIGGER consumo_ia_so_estorno BEFORE UPDATE ON assinatura.consumo_ia
+  FOR EACH ROW EXECUTE FUNCTION assinatura.consumo_ia_so_estorno();
+`,
+  },
 ];

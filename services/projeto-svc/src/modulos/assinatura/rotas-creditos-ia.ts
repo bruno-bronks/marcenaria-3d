@@ -1,0 +1,65 @@
+// Créditos de IA (contrato 1.20.0; SPEC-006 R6, R17; ADR-0023 §6–7). A empresa vem SEMPRE do token.
+// - GET /v1/creditos-ia: todos os papéis leem o saldo do mês.
+// - /interno/creditos-ia/*: só o ia-svc chama (o BFF só repassa /v1/*; NetworkPolicy), com o token do usuário.
+//   Débito e estorno exigem dono ou projetista, os papéis que usam a IA no editor.
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { TokenInvalido, podeEscreverProjetos, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
+import { TIPOS_USO_IA, type TipoUsoIa } from "@esquadro/core";
+import type { SaldoIa, ServicoCreditosIa } from "./creditos-ia";
+
+type Problema = (reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) => FastifyReply;
+const IDENTIDADE = Symbol("identidade-creditos-ia");
+type ComIdentidade = FastifyRequest & { [IDENTIDADE]?: Identidade };
+const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
+
+/** Décimos → créditos com uma casa (0,2 crédito = 2 décimos). */
+const creditos = (decimos: number) => decimos / 10;
+const dataBrasilia = (t: number) => new Date(t).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+
+export const corpoCreditosIa = (s: SaldoIa) => ({
+  plano: s.plano, limite: creditos(s.limite), usados: creditos(s.usados), restantes: creditos(s.restantes), renovaEm: new Date(s.renovaEm).toISOString(),
+});
+
+export function registrarRotasCreditosIa(raiz: FastifyInstance, deps: { servico: ServicoCreditosIa; autenticar: Autenticador; problema: Problema }) {
+  const { servico, autenticar, problema } = deps;
+  raiz.register(async (app) => {
+    app.addHook("onRequest", async (req, reply) => {
+      let id: Identidade | null;
+      try { id = await autenticar(req.headers.authorization); }
+      catch (e) { if (!(e instanceof TokenInvalido)) throw e; req.log.info({ motivo: e.message }, "token recusado"); id = null; }
+      if (!id) { reply.header("www-authenticate", 'Bearer realm="esquadro"'); return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar"); }
+      if (!podeLerProjetos(id)) return problema(reply, 403, "SEM_PERMISSAO", "Seu papel não permite esta ação");
+      (req as ComIdentidade)[IDENTIDADE] = id;
+    });
+    const quem = (req: FastifyRequest) => (req as ComIdentidade)[IDENTIDADE]!;
+    const semPermissao = (reply: FastifyReply) => problema(reply, 403, "SEM_PERMISSAO", "Só o dono ou o projetista usam a IA");
+
+    app.get("/v1/creditos-ia", async (req) => corpoCreditosIa(await servico.saldo(quem(req).tenant)));
+
+    app.post<{ Body: { execucaoId: string; tipo: TipoUsoIa } }>("/interno/creditos-ia/consumos", {
+      bodyLimit: 4 * 1024,
+      schema: { body: { type: "object", additionalProperties: false, required: ["execucaoId", "tipo"], properties: {
+        execucaoId: { type: "string", pattern: UUID }, tipo: { type: "string", enum: [...TIPOS_USO_IA] } } } },
+    }, async (req, reply) => {
+      const id = quem(req);
+      if (!podeEscreverProjetos(id)) return semPermissao(reply);
+      const r = await servico.debitar(id.tenant, req.body.execucaoId.toLowerCase(), req.body.tipo);
+      req.log.info({ execucao: req.body.execucaoId, tipo: req.body.tipo, resultado: r.resultado, restantes: r.saldo.restantes }, "ia.creditos.debito");
+      if (r.resultado === "sem_saldo") {
+        return problema(reply, 429, "IA_LIMITE_PLANO", "Os créditos de IA deste mês acabaram",
+          `Os créditos renovam em ${dataBrasilia(r.saldo.renovaEm)}. Para ter mais créditos, mude de plano.`);
+      }
+      return reply.code(r.resultado === "debitado" ? 201 : 200).send({ restantes: creditos(r.saldo.restantes) });
+    });
+
+    app.delete<{ Params: { execucaoId: string } }>("/interno/creditos-ia/consumos/:execucaoId", {
+      schema: { params: { type: "object", required: ["execucaoId"], properties: { execucaoId: { type: "string", pattern: UUID } } } },
+    }, async (req, reply) => {
+      const id = quem(req);
+      if (!podeEscreverProjetos(id)) return semPermissao(reply);
+      await servico.estornar(id.tenant, req.params.execucaoId.toLowerCase());
+      req.log.info({ execucao: req.params.execucaoId }, "ia.creditos.estorno");
+      return reply.code(204).send();
+    });
+  });
+}

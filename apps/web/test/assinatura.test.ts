@@ -20,9 +20,9 @@ const conta = (papeis: string[] | null) => {
 };
 const AGORA = Date.UTC(2026, 10, 12, 15);
 const PLANOS = [
-  { id: "inicial", nome: "Inicial", mensal: 0, anual: null, usuarios: 1, projetosAtivos: 3 },
-  { id: "oficina", nome: "Oficina", mensal: 14_900, anual: 149_000, usuarios: 5, projetosAtivos: 50 },
-  { id: "industria", nome: "Indústria", mensal: 39_900, anual: 399_000, usuarios: 20, projetosAtivos: null },
+  { id: "inicial", nome: "Inicial", mensal: 0, anual: null, usuarios: 1, projetosAtivos: 3, creditosIa: 5 },
+  { id: "oficina", nome: "Oficina", mensal: 14_900, anual: 149_000, usuarios: 5, projetosAtivos: 50, creditosIa: 60 },
+  { id: "industria", nome: "Indústria", mensal: 39_900, anual: 399_000, usuarios: 20, projetosAtivos: null, creditosIa: 250 },
 ] as const;
 const base = (extra: Partial<Assinatura> = {}): Assinatura => ({
   plano: "oficina", situacao: "teste", planoPago: null, fimTeste: "2026-11-26T15:00:00.000Z", fimPago: null, fimCarencia: null,

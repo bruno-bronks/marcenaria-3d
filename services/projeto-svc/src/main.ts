@@ -12,6 +12,7 @@ import { criarRepositorioEmpresa, type RepositorioEmpresa } from "./modulos/empr
 import { criarRepositorioAssinatura } from "./modulos/assinatura/repositorio";
 import { criarServicoAssinatura, type ServicoAssinatura } from "./modulos/assinatura/servico";
 import { criarInfinitePay } from "./modulos/assinatura/infinitepay";
+import { criarServicoCreditosIa, type ServicoCreditosIa } from "./modulos/assinatura/creditos-ia";
 import { iniciarConsumidor } from "./modulos/producao/consumidor-outbox";
 import { tratadoresOutbox } from "./modulos/producao/tratadores";
 import { autenticadorFixo, autenticadorOidc, type Autenticador } from "@esquadro/identidade";
@@ -25,6 +26,7 @@ let linkPublico: RepositorioLinkPublico | undefined;
 let producao: RepositorioProducao | undefined;
 let empresa: RepositorioEmpresa | undefined;
 let assinatura: ServicoAssinatura | undefined;
+let creditosIa: ServicoCreditosIa | undefined;
 let pararConsumidor: () => Promise<void> = async () => {};
 // Produção: OIDC. Desenvolvimento: TENANT_PADRAO. Sem nenhum dos dois, a API de projetos fica desligada.
 const autenticar: Autenticador | undefined = config.oidc
@@ -46,7 +48,8 @@ if (config.urlBanco) {
     assinatura = criarServicoAssinatura({
       repo: criarRepositorioAssinatura(pool), config: config.assinatura,
       infinitepay: config.infinitepayHandle ? criarInfinitePay({ handle: config.infinitepayHandle }) : null,
-    }); }
+    });
+    creditosIa = criarServicoCreditosIa({ pool, config: config.assinatura }); }
   // Consumidor da outbox (ADR-0019): aprovação vira ordem de produção. Roda mesmo sem API (as mensagens não podem esperar o login).
   const repoProducao = producao ?? criarRepositorioProducao(pool);
   const consumidor = iniciarConsumidor(pool, tratadoresOutbox(repoProducao), {
@@ -57,7 +60,7 @@ if (config.urlBanco) {
   pararConsumidor = () => consumidor.parar();
 }
 
-const app = criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, empresa, assinatura, autenticar });
+const app = criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, empresa, assinatura, creditosIa, autenticar });
 
 let encerrando = false;
 async function encerrar(sinal: string) {

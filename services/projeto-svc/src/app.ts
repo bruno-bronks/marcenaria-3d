@@ -16,13 +16,15 @@ import type { RepositorioEmpresa } from "./modulos/empresa/repositorio";
 import { registrarRotasEmpresa } from "./modulos/empresa/rotas";
 import type { ServicoAssinatura } from "./modulos/assinatura/servico";
 import { registrarRotasAssinatura } from "./modulos/assinatura/rotas";
+import type { ServicoCreditosIa } from "./modulos/assinatura/creditos-ia";
+import { registrarRotasCreditosIa } from "./modulos/assinatura/rotas-creditos-ia";
 
 export const NOME_SERVICO = "projeto-svc";
 
 /** Porta de saída para o readiness: cada dependência (Postgres, NATS…) fornece uma verificação. */
 export type Verificacao = () => Promise<void>;
 
-export interface Dependencias { config: Config; verificacoes: Verificacao[]; projetos?: RepositorioProjetos; catalogo?: RepositorioCatalogo; comercial?: RepositorioComercial; linkPublico?: RepositorioLinkPublico; producao?: RepositorioProducao; empresa?: RepositorioEmpresa; assinatura?: ServicoAssinatura; autenticar?: Autenticador; agora?: () => number;
+export interface Dependencias { config: Config; verificacoes: Verificacao[]; projetos?: RepositorioProjetos; catalogo?: RepositorioCatalogo; comercial?: RepositorioComercial; linkPublico?: RepositorioLinkPublico; producao?: RepositorioProducao; empresa?: RepositorioEmpresa; assinatura?: ServicoAssinatura; creditosIa?: ServicoCreditosIa; autenticar?: Autenticador; agora?: () => number;
   /** Testes: recebe cada rota registrada (o teste de isolamento exige um caso para todas — SPEC-007 R7). */
   aoRegistrarRota?: (metodo: string, url: string) => void }
 
@@ -34,8 +36,8 @@ function problema(reply: FastifyReply, status: number, codigo: string, title: st
     .send({ type: `https://esquadro.app/erros/${codigo}`, title, status, codigo, ...(detail ? { detail } : {}), instance: reply.request.url });
 }
 
-export function criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, empresa, assinatura, autenticar, agora, aoRegistrarRota }: Dependencias): FastifyInstance {
-  if ((projetos || catalogo || comercial || producao || empresa) && !autenticar) throw new Error("a API de projetos exige um autenticador (OIDC em produção)");
+export function criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, empresa, assinatura, creditosIa, autenticar, agora, aoRegistrarRota }: Dependencias): FastifyInstance {
+  if ((projetos || catalogo || comercial || producao || empresa || creditosIa) && !autenticar) throw new Error("a API de projetos exige um autenticador (OIDC em produção)");
   const app = Fastify({
     bodyLimit: 2 * 1024 * 1024,
     logger: {
@@ -75,6 +77,7 @@ export function criarApp({ config, verificacoes, projetos, catalogo, comercial, 
   const limiteDeProjetos = assinatura ? async (tenant: string) => { const e = await assinatura.estado(tenant); return { plano: e.efetivo.plano, limite: e.plano.projetosAtivos }; } : undefined;
   if (projetos && autenticar) registrarRotasProjetos(app, { repo: projetos, autenticar, problema, limiteDeProjetos });
   if (projetos && assinatura && autenticar) registrarRotasAssinatura(app, { servico: assinatura, contarProjetosAtivos: (t) => projetos.contarAtivos(t), autenticar, problema, agora });
+  if (creditosIa && autenticar) registrarRotasCreditosIa(app, { servico: creditosIa, autenticar, problema });
   if (catalogo && autenticar) registrarRotasCatalogo(app, { repo: catalogo, autenticar, problema });
   if (comercial && autenticar) registrarRotasComercial(app, { repo: comercial, autenticar, problema, agora });
   if (linkPublico && autenticar) registrarRotasPublicas(app, { repo: linkPublico, autenticar, problema, agora });

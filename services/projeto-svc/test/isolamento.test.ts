@@ -22,6 +22,7 @@ import { criarRepositorioEmpresa } from "../src/modulos/empresa/repositorio";
 import { criarRepositorioAssinatura } from "../src/modulos/assinatura/repositorio";
 import { criarServicoAssinatura } from "../src/modulos/assinatura/servico";
 import { criarInfinitePay } from "../src/modulos/assinatura/infinitepay";
+import { criarServicoCreditosIa } from "../src/modulos/assinatura/creditos-ia";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO = "398864433880760367";
 const ORG_A = "398856000000000501", ORG_B = "398856000000000502";
@@ -33,7 +34,7 @@ let app: FastifyInstance;
 let token: (org: string) => Promise<string>;
 const rotas = new Set<string>();
 /** Recursos da empresa A que a B tenta alcançar. */
-const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "", cobranca: "" };
+const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "", cobranca: "", execucaoIa: "5f0c4a8e-2b7d-4c1e-9a3f-6d8e1b2c3a4f" };
 /** InfinitePay simulada: cria links e NUNCA confirma pagamento (nenhum caso aqui pode creditar nada). */
 const checks: unknown[] = [];
 const fetchIp = (async (url: string, init?: RequestInit) => {
@@ -64,6 +65,7 @@ beforeAll(async () => {
     projetos: criarRepositorioProjetos(pool), catalogo: criarRepositorioCatalogo(pool),
     comercial: criarRepositorioComercial(pool), linkPublico: criarRepositorioLinkPublico(pool), producao, empresa: criarRepositorioEmpresa(pool),
     assinatura: criarServicoAssinatura({ repo: criarRepositorioAssinatura(pool), config: config.assinatura, infinitepay: criarInfinitePay({ handle: "esquadro", fetch: fetchIp }) }),
+    creditosIa: criarServicoCreditosIa({ pool, config: config.assinatura }),
     autenticar: autenticadorOidc({ ...config.oidc!, chaves: createLocalJWKSet({ keys: [jwk] }) }),
     aoRegistrarRota: (m, url) => rotas.add(`${m} ${url}`),
   });
@@ -96,6 +98,8 @@ beforeAll(async () => {
   const cob = await app.inject({ method: "POST", url: "/v1/assinatura/cobrancas", headers: { authorization: auth }, payload: { plano: "oficina", ciclo: "mensal" } });
   expect(cob.statusCode).toBe(201);
   A.cobranca = cob.json().id;
+  // Um débito de IA da A (SPEC-006 R6).
+  expect((await app.inject({ method: "POST", url: "/interno/creditos-ia/consumos", headers: { authorization: auth }, payload: { execucaoId: A.execucaoIa, tipo: "geracao" } })).statusCode).toBe(201);
 });
 afterAll(async () => { await app.close(); await pool.end(); });
 
@@ -121,6 +125,7 @@ const semDadosDaEmpresaA = (corpo: string) => {
   expect(corpo).not.toContain("11222333000181");
   expect(corpo).not.toContain(A.logoHash);
 };
+const creditosUsadosDaA = async () => (await pedir(await token(ORG_A), "GET", "/v1/creditos-ia")).json().usados;
 const precoDaA = async () =>
   ((await pedir(await token(ORG_A), "GET", "/v1/catalogo/itens")).json().itens as { ref: string; precos?: Record<string, number> }[])
     .find((i) => i.ref === "ISO-MDF")?.precos;
@@ -169,6 +174,20 @@ const CASOS: [rota: string, caso: Caso][] = [
     const r = await pedir(b, "POST", "/v1/cobrancas/webhook", { order_nsu: A.cobranca, invoice_slug: "s", transaction_nsu: "t" });
     expect(r.json()).toEqual({ ok: true });
     expect((await pedir(await token(ORG_A), "GET", "/v1/assinatura")).json().planoPago).toBeNull();
+  }],
+  // Créditos de IA (SPEC-006 R6, R17): a empresa vem do token; o débito e o estorno da B nunca tocam a A.
+  ["GET /v1/creditos-ia", async (b) => {
+    expect((await pedir(b, "GET", "/v1/creditos-ia")).json().usados).toBe(0);
+    expect(await creditosUsadosDaA()).toBe(1);
+  }],
+  ["DELETE /interno/creditos-ia/consumos/:execucaoId", async (b) => {   // estornar o débito da A: 204 sem efeito
+    expect((await pedir(b, "DELETE", `/interno/creditos-ia/consumos/${A.execucaoIa}`)).statusCode).toBe(204);
+    expect(await creditosUsadosDaA()).toBe(1);
+  }],
+  ["POST /interno/creditos-ia/consumos", async (b) => {   // o mesmo execucaoId na B é outra execução, da B
+    expect((await pedir(b, "POST", "/interno/creditos-ia/consumos", { execucaoId: A.execucaoIa, tipo: "geracao" })).statusCode).toBe(201);
+    expect(await creditosUsadosDaA()).toBe(1);
+    expect((await pedir(b, "GET", "/v1/creditos-ia")).json().usados).toBe(1);
   }],
   ["POST /v1/projetos/:id/operacoes", async (b) => {
     naoEncontrado(await pedir(b, "POST", `/v1/projetos/${A.projeto}/operacoes`, { dispositivoId: "invasor", operacoes: [{ seq: 1, comando: { t: "projeto.renomear", nome: "Invadido" } }] }));

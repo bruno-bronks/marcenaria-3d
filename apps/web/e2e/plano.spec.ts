@@ -3,9 +3,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const PLANOS = [
-  { id: "inicial", nome: "Inicial", mensal: 0, anual: null, usuarios: 1, projetosAtivos: 3 },
-  { id: "oficina", nome: "Oficina", mensal: 14900, anual: 149000, usuarios: 5, projetosAtivos: 50 },
-  { id: "industria", nome: "Indústria", mensal: 39900, anual: 399000, usuarios: 20, projetosAtivos: null },
+  { id: "inicial", nome: "Inicial", mensal: 0, anual: null, usuarios: 1, projetosAtivos: 3, creditosIa: 5 },
+  { id: "oficina", nome: "Oficina", mensal: 14900, anual: 149000, usuarios: 5, projetosAtivos: 50, creditosIa: 60 },
+  { id: "industria", nome: "Indústria", mensal: 39900, anual: 399000, usuarios: 20, projetosAtivos: null, creditosIa: 250 },
 ];
 const daqui = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString();
 

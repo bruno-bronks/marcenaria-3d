@@ -16,13 +16,15 @@ export interface Plano {
   /** null = sem limite. */
   usuarios: number | null;
   projetosAtivos: number | null;
+  /** Créditos de IA por mês (SPEC-006 R6); 0 = sem IA. */
+  creditosIa: number;
 }
 
 /** R9: valores PROVISÓRIOS (a cobrança só abre com os definitivos). Anual = 10 mensalidades. */
 export const PLANOS_PADRAO: readonly Plano[] = [
-  { id: "inicial", nome: "Inicial", mensal: 0, anual: null, usuarios: 1, projetosAtivos: 3 },
-  { id: "oficina", nome: "Oficina", mensal: 14_900, anual: 149_000, usuarios: 5, projetosAtivos: 50 },
-  { id: "industria", nome: "Indústria", mensal: 39_900, anual: 399_000, usuarios: 20, projetosAtivos: null },
+  { id: "inicial", nome: "Inicial", mensal: 0, anual: null, usuarios: 1, projetosAtivos: 3, creditosIa: 5 },
+  { id: "oficina", nome: "Oficina", mensal: 14_900, anual: 149_000, usuarios: 5, projetosAtivos: 50, creditosIa: 60 },
+  { id: "industria", nome: "Indústria", mensal: 39_900, anual: 399_000, usuarios: 20, projetosAtivos: null, creditosIa: 250 },
 ];
 
 export const DIA_MS = 86_400_000;
@@ -150,10 +152,46 @@ export function validarPlanos(bruto: unknown): Plano[] {
     if (!Number.isInteger(p.mensal) || (p.mensal as number) < 0) throw new Error(`PLANOS: ${p.id} com mensal inválido`);
     if (!inteiroOuNulo(p.anual, VALOR_MINIMO)) throw new Error(`PLANOS: ${p.id} com anual inválido`);
     if (!inteiroOuNulo(p.usuarios, 1) || !inteiroOuNulo(p.projetosAtivos, 1)) throw new Error(`PLANOS: ${p.id} com limite inválido`);
-    return { id: p.id as PlanoId, nome: p.nome.trim(), mensal: p.mensal as number, anual: p.anual as number | null, usuarios: p.usuarios as number | null, projetosAtivos: p.projetosAtivos as number | null };
+    if (!Number.isInteger(p.creditosIa) || (p.creditosIa as number) < 0) throw new Error(`PLANOS: ${p.id} com creditosIa inválido`);
+    return {
+      id: p.id as PlanoId, nome: p.nome.trim(), mensal: p.mensal as number, anual: p.anual as number | null,
+      usuarios: p.usuarios as number | null, projetosAtivos: p.projetosAtivos as number | null, creditosIa: p.creditosIa as number,
+    };
   });
   for (const id of IDS_PLANO) if (lista.filter((p) => p.id === id).length !== 1) throw new Error(`PLANOS: ${id} precisa aparecer uma vez`);
   if (planoPorId(lista, "inicial").mensal !== 0) throw new Error("PLANOS: o inicial é grátis");
   for (const id of ["oficina", "industria"] as const) if (planoPorId(lista, id).mensal < VALOR_MINIMO) throw new Error(`PLANOS: ${id} precisa custar pelo menos R$ 1,00`);
   return IDS_PLANO.map((id) => planoPorId(lista, id));
 }
+
+// Créditos de IA (SPEC-006 R6, Z38, ADR-0023 §6). Valores em DÉCIMOS de crédito, sempre inteiros.
+
+/** Custo de cada uso em décimos de crédito: geração e revisão valem 1 crédito; pergunta, 0,2. */
+export const CUSTO_IA_DECIMOS = { geracao: 10, revisao: 10, pergunta: 2 } as const;
+export type TipoUsoIa = keyof typeof CUSTO_IA_DECIMOS;
+export const TIPOS_USO_IA = Object.keys(CUSTO_IA_DECIMOS) as readonly TipoUsoIa[];
+
+/** Brasília: UTC−3 fixo (sem horário de verão desde 2019). */
+export const DESLOCAMENTO_BRASILIA_MS = -3 * 3_600_000;
+
+export interface MesIa {
+  /** "AAAA-MM" no fuso de Brasília. */
+  mes: string;
+  /** Instante (ms) de 00:00 do dia 1 deste mês em Brasília. */
+  inicioMs: number;
+  /** Instante (ms) de 00:00 do dia 1 do mês seguinte em Brasília: quando os créditos zeram. */
+  renovaEmMs: number;
+}
+
+/** Mês de referência dos créditos de IA no instante `agoraMs` (aritmética pura, sem relógio). */
+export function mesDeReferenciaIa(agoraMs: number): MesIa {
+  const local = agoraMs + DESLOCAMENTO_BRASILIA_MS;
+  const [ano, mes] = civilDeDias(Math.floor(local / DIA_MS));
+  const proximo = mes === 12 ? [ano + 1, 1] as const : [ano, mes + 1] as const;
+  const inicioMs = diasDeCivil(ano, mes, 1) * DIA_MS - DESLOCAMENTO_BRASILIA_MS;
+  const renovaEmMs = diasDeCivil(proximo[0], proximo[1], 1) * DIA_MS - DESLOCAMENTO_BRASILIA_MS;
+  return { mes: `${String(ano).padStart(4, "0")}-${String(mes).padStart(2, "0")}`, inicioMs, renovaEmMs };
+}
+
+/** Limite do mês em décimos (Z38: limite = plano.creditosIa × 10). */
+export const limiteIaDecimos = (p: Plano) => p.creditosIa * 10;
