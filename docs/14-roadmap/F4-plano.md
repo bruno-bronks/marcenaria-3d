@@ -96,7 +96,17 @@ Feito: SPEC-005 v1.5 (R6–R10), Z37, contrato 1.18.0 (`book`).
 - **`producao-svc`:** tipo `book`, HTML A4 para imprimir com capa, índice, uma seção por módulo (ficha, croqui, peças e ferragens), ferragens do projeto e uma figura por chapa com os retalhos hachurados. Sem preço, sem cliente e sem data; o mesmo projeto e revisão geram o mesmo arquivo.
 - **Editor:** "Book técnico" em Arquivos e em cada ordem de produção.
 
-A F4.6 não depende de aceitação externa. A F4.5 (CorteCloud e LeoPlan) espera os formatos de importação dos dois softwares.
+A F4.6 não depende de aceitação externa.
+
+## 4e. F4.5 — CorteCloud e LeoPlan (2026-11-29)
+- **CorteCloud:** feito (SPEC-005 v1.6, contrato 1.19.0). O CorteCloud não importa arquivo; importa linhas coladas de planilha, sem cabeçalho. O tipo `cortecloud` gera essas linhas nas 11 colunas do modelo oficial (`importar_do_excel.xls`, baixado e conferido em 2026-11-29). No editor, "Copiar peças" em Arquivos copia direto para a área de transferência; nas ordens, "CorteCloud (TXT)".
+- **LeoPlan: bloqueado.** A única importação documentada pela Leo Madeiras é "Importação direta de dados de engenharia através do CNT Planning", atrás de login e sem formato público. Destrava com um arquivo que o LeoPlan aceite (exportado de outro software ou fornecido pela Leo Madeiras). Até lá, o caminho é a lista de corte CSV ou o book.
+
+## 4f. Roteiro de aceitação nos softwares de destino (gate da F4)
+Arquivos de amostra: `pnpm --filter producao-svc amostras <pasta>` gera `pecas/*.dxf`, `cortecloud.txt` e `book.html` de um projeto com todos os tipos de módulo.
+1. **CNC (DXF por peça):** abrir 3 peças no software da máquina (uma lateral com Sistema 32, uma base com minifix, uma porta). Conferir: medidas do contorno, furos na face certa (`_B` = face de baixo/trás), profundidade lida pelo nome da camada, furo de topo (`TOPO_…`) reconhecido ou convertido. Anotar o que a máquina não aceitou.
+2. **CorteCloud:** criar um serviço, Importar peças → Colar dados da planilha ou Excel, colar `cortecloud.txt`, vincular materiais e fitas, gerar o plano. Conferir: nº de peças, medidas, fitas por borda e peças de madeira sem girar.
+3. Registrar o resultado aqui; ajustes viram versão nova do exportador.
 
 ## 5. Gate de saída da F4
 - Corte otimizado: nunca pior que o rápido (Z32) e no mínimo teórico em ≥ 85 % dos grupos do corpus; p95 ≤ 300 ms por projeto no navegador; ganho medido e publicado (§4.4).

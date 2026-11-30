@@ -49,7 +49,7 @@
     void mudar(o, "cancelada");
   }
 
-  async function baixar(tipo: "csv" | "dxf" | "dxf-pecas", o: ResumoOrdem) {
+  async function baixar(tipo: "csv" | "dxf" | "dxf-pecas" | "cortecloud", o: ResumoOrdem) {
     erroAcao = null; ocupado = o.id;
     try {
       const r = await ordens.baixar(tipo, o);
@@ -111,6 +111,7 @@
                   <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("csv", o)}>Plano de corte (CSV)</button>
                   <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("dxf", o)}>DXF</button>
                   <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("dxf-pecas", o)}>DXF por peça (ZIP)</button>
+                  <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("cortecloud", o)}>CorteCloud (TXT)</button>
                   <a class="btn sm" href={urlArquivo("etiquetas", o.id)} target="_blank" rel="noopener noreferrer">Etiquetas</a>
                   <a class="btn sm" href={urlArquivo("book", o.id)} target="_blank" rel="noopener noreferrer">Book técnico</a>
                 </div>

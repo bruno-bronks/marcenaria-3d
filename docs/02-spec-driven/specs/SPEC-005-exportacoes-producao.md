@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.5) |
+| Status | Aprovado (v1.6) |
 | Requisitos | RF-050…RF-056, RNF-081 |
 | Contexto | Produção (e Comercial para proposta/WhatsApp) |
 | Serviço | `producao-svc` (CSV, DXF, etiquetas, book, CorteCloud/LeoPlan), `comercial-svc` (proposta PDF, WhatsApp) |
@@ -39,7 +39,13 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
   - rasgos: retângulo na camada `RASGO_<largura>` ou `RASGO_<largura>_P<prof>` (com `_B` na face B);
   - `TEXTO`: código, nome, `L × W × t`, material e "vista pela face A" (ASCII);
   - ZIP sem compressão, com data fixa (1980-01-01) e ordem fixa: o mesmo projeto e revisão geram o mesmo ZIP byte a byte (R5).
-- **CorteCloud / LeoPlan**: exportadores implementam a porta `ExportadorProducao` (Strategy); formato e mapeamento de campos ficam em `producao-svc/adapters/out/exportadores/*`. Cada um tem teste dourado com arquivo aceito pelo software de destino.
+- **CorteCloud** (v1.6). O CorteCloud não importa arquivo de peças: o usuário cola linhas de planilha em "Importar peças" → "Colar dados da planilha ou Excel", **sem cabeçalho** ([ajuda do CorteCloud](https://ajuda.cortecloud.com.br/help/como-importar-lista-de-pecas-do-excel-para-o-cortecloud)). Tipo `cortecloud`, síncrono, mesmas origens, papéis e pré-condição R2 dos arquivos de produção:
+  - texto UTF-8 sem BOM, células separadas por tabulação, linhas por `\r\n`, **sem cabeçalho**, uma linha por peça na ordem dos códigos; arquivo `slug-cortecloud-r<rev>.txt`;
+  - 11 colunas, na ordem do modelo oficial (`importar_do_excel.xls`, conferido em 2026-11-29): `Quantidade` (1), `Comprimento` (`L`, mm), `Largura` (`W`, mm), `Função` (nome da peça), `Fita C1`, `Fita C2`, `Fita L1`, `Fita L2` (`Fita <nome do material>` quando a borda tem fita, vazio quando não tem), `Material` (`<nome do material> <t>mm`, sem repetir a espessura quando o nome já traz uma medida em mm), `Complemento` (`<código> <módulo>`, para casar com as etiquetas) e `Girar` (`S` quando o veio é livre; vazio para manter o veio);
+  - tabulação, quebra de linha e aspas dentro do texto viram espaço; texto que começaria com `=`, `+`, `-` ou `@` ganha `'` na frente (injeção de fórmula, como no CSV);
+  - no CorteCloud, o usuário vincula uma vez cada nome de material e de fita a um material do CorteCloud;
+  - no editor, o botão copia o texto para a área de transferência e mostra o passo a passo.
+- **LeoPlan.** A única importação documentada é "Importação direta de dados de engenharia através do CNT Planning", atrás do login da Leo Madeiras, sem formato público. Fica **bloqueado até haver um arquivo aceito pelo LeoPlan** (fornecido pelo Bronks ou pela Leo Madeiras). Enquanto isso, o caminho é a lista de corte CSV ou o book.
 
 ## 5. Etiquetas (RF-052)
 - Formato padrão 100 × 50 mm (impressora térmica) e A4 (3 × 8). v1.1: HTML com CSS de impressão; o PDF sai do "Salvar como PDF" do navegador (ADR-0017).
@@ -99,11 +105,14 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 | T-SPEC-005-11 | Croqui de lateral com Sistema 32 | Nº de círculos na vista lateral = nº de furos de face A/B da lateral esquerda |
 | T-SPEC-005-12 | `book` do projeto demo | HTML com capa, índice, uma seção por módulo com SVG, uma figura por chapa; nenhum `R$` nem nome/telefone do cliente |
 | T-SPEC-005-13 | `book` duas vezes | SHA-256 iguais |
+| T-SPEC-005-14 | `cortecloud` do projeto demo | Uma linha por peça, sem cabeçalho, 11 células por linha separadas por TAB; porta 1 do balcão: `1 → 547 → 397 → Porta 1 → Fita MDF Carvalho Hanover → … → MDF Carvalho Hanover 18mm → P12 Balcão → ` (veio de madeira → Girar vazio) |
+| T-SPEC-005-15 | Peça de material liso sem fita | Fitas vazias; `Girar` = `S` |
 
 ## 9. Observabilidade
 Span `exportacao.gerar` (`exportacao.tipo`, `exportacao.bytes`), métrica `exportacao_total{tipo}` — indica uso real de produção (sinal de valor de produto).
 
 ## Histórico
+- v1.6 (2026-11-29) — CorteCloud (`cortecloud`): texto para colar, 11 colunas do modelo oficial; LeoPlan bloqueado por falta de formato público (F4.5).
 - v1.5 (2026-11-29) — Croqui no core (R6–R8) e book técnico (R9–R10) em HTML para imprimir, síncrono, sem preço nem cliente (F4.6).
 - v1.4 (2026-11-16) — DXF por peça (`dxf-pecas`): ZIP determinístico, camadas por ferramenta, profundidade e face, furos de topo (F4.4).
 - v1.3 (2026-11-16) — camada `FURO_B`; furos de topo fora do plano da chapa (F4.3).

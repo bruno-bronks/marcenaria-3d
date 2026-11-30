@@ -11,13 +11,14 @@
   let agrupar = $state(false);
   let formato = $state<"a4" | "termica">("a4");
   let whatsapp = $state<string | null>(null);
+  let cortecloud = $state<string | null>(null);
 
   const papeis = $derived(conta.estado && conta.estado !== "carregando" && conta.estado.autenticado ? conta.estado.papeis ?? [] : []);
   const comercial = $derived(papeis.some((p) => p === "dono" || p === "projetista"));
   const producao = $derived(comercial || papeis.includes("producao"));
 
   async function gerar(tipo: TipoExportacao, o: OpcoesExportacao = {}) {
-    erro = null; feito = null; whatsapp = null;
+    erro = null; feito = null; whatsapp = null; cortecloud = null;
     // Páginas para imprimir: a aba abre JÁ no clique (senão o navegador bloqueia como pop-up).
     const aba = tipo === "etiquetas" || tipo === "book" || tipo === "proposta" ? window.open("", "_blank") : null;
     ocupado = tipo;
@@ -30,8 +31,12 @@
           : tipo === "book" ? "Book técnico aberto em outra aba. Para PDF: Imprimir → Salvar como PDF."
           : "Proposta aberta em outra aba. Para PDF: Imprimir → Salvar como PDF.";
       } else if (r.tipo === "texto") {
-        whatsapp = r.texto;
-        try { await navigator.clipboard.writeText(r.texto); feito = "Resumo copiado. Cole no WhatsApp."; } catch { feito = "Resumo pronto abaixo."; }
+        const cc = tipo === "cortecloud";
+        if (cc) cortecloud = r.texto; else whatsapp = r.texto;
+        try {
+          await navigator.clipboard.writeText(r.texto);
+          feito = cc ? "Peças copiadas. No CorteCloud: abra o serviço → Importar peças → Colar dados da planilha ou Excel → Ctrl+V." : "Resumo copiado. Cole no WhatsApp.";
+        } catch { feito = cc ? "Peças prontas abaixo: selecione tudo, copie e cole no CorteCloud." : "Resumo pronto abaixo."; }
       } else {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(r.blob); a.download = r.nome; a.click();
@@ -74,6 +79,10 @@
             <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("etiquetas", { formato })}>{ocupado === "etiquetas" ? "Gerando…" : "Abrir para imprimir"}</button>
           </div>
           <div class="item">
+            <div><b>CorteCloud</b><small>Copia as peças no formato do modelo de importação do CorteCloud, para colar em "Importar peças"</small></div>
+            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("cortecloud")}>{ocupado === "cortecloud" ? "Gerando…" : "Copiar peças"}</button>
+          </div>
+          <div class="item">
             <div><b>Book técnico</b><small>Croqui com cotas de cada módulo, peças, ferragens e planos de corte, para a fábrica</small></div>
             <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("book")}>{ocupado === "book" ? "Gerando…" : "Abrir para imprimir"}</button>
           </div>
@@ -103,6 +112,11 @@
     <label class="lab" for="resumoWhats">Resumo para WhatsApp</label>
     <textarea id="resumoWhats" class="inp" rows="8" readonly value={whatsapp}></textarea>
     <a class="btn sm" href={`https://wa.me/?text=${encodeURIComponent(whatsapp)}`} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a>
+  {/if}
+  {#if cortecloud}
+    <label class="lab" for="pecasCortecloud">Peças para o CorteCloud ({cortecloud.trim().split("\n").length})</label>
+    <textarea id="pecasCortecloud" class="inp" rows="8" readonly value={cortecloud}></textarea>
+    <p class="hint">No CorteCloud, vincule uma vez cada material e cada fita ("Fita …") ao material correspondente. A coluna Complemento traz o código da peça, o mesmo das etiquetas.</p>
   {/if}
 </div>
 

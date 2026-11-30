@@ -29,6 +29,7 @@ describe("exportar()", () => {
     expect(await exportar("etiquetas", { formato: "a4" }, { preparar: pronto(), f })).toEqual({ ok: true, tipo: "pagina", url: "/v1/exportacoes/etiquetas?projetoId=p1&rev=7&formato=a4" });
     expect(await exportar("book", {}, { preparar: pronto(), f })).toEqual({ ok: true, tipo: "pagina", url: "/v1/exportacoes/book?projetoId=p1&rev=7" });
     expect(await exportar("whatsapp", {}, { preparar: pronto(), f })).toEqual({ ok: true, tipo: "texto", texto: "*Cozinha*" });
+    expect(await exportar("cortecloud", {}, { preparar: pronto(), f })).toEqual({ ok: true, tipo: "texto", texto: "*Cozinha*" });
   });
 
   it("409 (mudou no meio): sincroniza de novo e tenta mais uma vez com a revisão nova", async () => {

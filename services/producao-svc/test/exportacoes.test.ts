@@ -312,8 +312,30 @@ describe("papéis (SPEC-005 R4a) e revisão (R3a)", () => {
     expect((await baixar("book", {}, ["leitura"])).statusCode).toBe(403);
   });
 
+  it("cortecloud (SPEC-005 v1.6, T-SPEC-005-14/15): uma linha por peça, sem cabeçalho, 11 colunas por TAB", async () => {
+    const r = await baixar("cortecloud", {}, ["producao"]);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["content-type"]).toBe("text/plain; charset=utf-8");
+    expect(r.headers["content-disposition"]).toContain('filename="cozinha-silva-cortecloud-r42.txt"');
+    const res = consolidar(projetos.get("cozinha-1")!.projeto);
+    const linhas = r.body.split("\r\n");
+    expect(linhas.pop()).toBe("");
+    expect(linhas).toHaveLength(res.parts.length);
+    expect(r.body.charCodeAt(0)).not.toBe(0xfeff);
+    expect(r.body).not.toContain("Quantidade");
+    for (const l of linhas) expect(l.split("\t")).toHaveLength(11);
+    const porta = linhas.find((l) => l.includes("\tP12 "))!.split("\t");
+    expect(porta).toEqual(["1", "547", "397", "Porta 1", ...Array(4).fill("Fita MDF Carvalho Hanover"), "MDF Carvalho Hanover 18mm", "P12 Balcão", ""]);
+    const fundo = linhas.find((l) => l.includes("\tP1 "))!.split("\t");
+    expect(fundo.slice(4, 8)).toEqual(["", "", "", ""]);
+    expect(fundo[10]).toBe("S");
+    expect(fundo[8]).not.toMatch(/mm.*\dmm$/);   // espessura não repetida no nome do material
+    for (const pessoal of ["Maria", "99999", "Rua A"]) expect(r.body).not.toContain(pessoal);
+    expect(sha(r.body)).toBe(sha((await baixar("cortecloud", {}, ["producao"])).body));
+  });
+
   it("produção gera CSV/DXF/etiquetas/book, mas NÃO a proposta nem o WhatsApp (dados do cliente)", async () => {
-    for (const tipo of ["csv", "dxf", "dxf-pecas", "etiquetas", "book"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(200);
+    for (const tipo of ["csv", "dxf", "dxf-pecas", "etiquetas", "book", "cortecloud"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(200);
     for (const tipo of ["proposta", "whatsapp"]) expect((await baixar(tipo, {}, ["producao"])).statusCode).toBe(403);
   });
 
@@ -504,7 +526,7 @@ describe("arquivos de produção de uma ordem de produção (F3.3, ADR-0019)", (
     const qs = new URLSearchParams(Object.entries({ ordemId, ...extra }).map(([a, b]): [string, string] => [a, String(b)]));
     return app.inject({ method: "GET", url: `/v1/exportacoes/${tipo}?${qs}`, headers: { authorization: await assinar(papeis) } });
   };
-  const NOMES = { csv: "lista-de-corte.csv", dxf: "plano-de-corte.dxf", etiquetas: "etiquetas.html", book: "book-tecnico.html" } as const;
+  const NOMES = { csv: "lista-de-corte.csv", dxf: "plano-de-corte.dxf", etiquetas: "etiquetas.html", book: "book-tecnico.html", cortecloud: "cortecloud.txt" } as const;
   let pecasDaOrdem: string[] = [];
 
   beforeAll(() => {
@@ -537,7 +559,7 @@ describe("arquivos de produção de uma ordem de produção (F3.3, ADR-0019)", (
   });
 
   it("CSV, DXF e etiquetas por ordemId: 200, nome com o código da ordem, revisão congelada e cabeçalho x-ordem-codigo", async () => {
-    for (const tipo of ["csv", "dxf", "etiquetas", "book"] as const) {
+    for (const tipo of ["csv", "dxf", "etiquetas", "book", "cortecloud"] as const) {
       const r = await baixarOrdem(tipo, ORDEM);
       expect(r.statusCode).toBe(200);
       expect(r.headers["content-disposition"]).toContain(`filename="OP-0007-cozinha-aprovada-${NOMES[tipo]}"`);
@@ -577,7 +599,7 @@ describe("arquivos de produção de uma ordem de produção (F3.3, ADR-0019)", (
       const r = await baixarOrdem(tipo, ORDEM, ["dono"]);
       expect(r.statusCode).toBe(422);
       expect(r.json()).toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
-      expect(r.json().detail).toContain("ordemId só vale para os arquivos de produção (csv, dxf, dxf-pecas, etiquetas, book)");
+      expect(r.json().detail).toContain("ordemId só vale para os arquivos de produção (csv, dxf, dxf-pecas, etiquetas, book, cortecloud)");
     }
     expect(leituras.base).toBe(antes);
   });
@@ -675,7 +697,7 @@ describe("arquivos de produção de uma ordem de produção (F3.3, ADR-0019)", (
     suja.itens = suja.itens.map((i) => ({ ...i, precos: { 18: PRECO_ESPIAO * 100, 15: PRECO_ESPIAO * 100 }, preco: PRECO_ESPIAO * 100, fita: PRECO_ESPIAO * 100 }));
     bases.set(SUJA, suja);
     try {
-      for (const [tipo, extra] of [["csv", {}], ["csv", { agrupar: true }], ["dxf", {}], ["etiquetas", {}], ["book", {}]] as const) {
+      for (const [tipo, extra] of [["csv", {}], ["csv", { agrupar: true }], ["dxf", {}], ["etiquetas", {}], ["book", {}], ["cortecloud", {}]] as const) {
         const limpo = (await baixarOrdem(tipo, ORDEM, ["producao"], extra)).body;
         const r = await baixarOrdem(tipo, SUJA, ["producao"], extra);
         expect(r.statusCode).toBe(200);

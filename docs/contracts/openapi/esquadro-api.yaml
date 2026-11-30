@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.18.0
+  version: 1.19.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -1585,9 +1585,10 @@ paths:
       summary: Gera e devolve na hora um arquivo de produção ou comercial (SPEC-005 R3a)
       description: >-
         Sempre a partir do projeto salvo no servidor, na revisão informada (fonte única, SPEC-005 R1).
-        Produção (csv, dxf, dxf-pecas, etiquetas, book): papéis dono, projetista, producao. dxf-pecas devolve um ZIP com um DXF
+        Produção (csv, dxf, dxf-pecas, etiquetas, book, cortecloud): papéis dono, projetista, producao. dxf-pecas devolve um ZIP com um DXF
         por peça (SPEC-005 v1.4); book devolve o caderno técnico em HTML para imprimir, com croqui por módulo, peças,
-        ferragens e planos de corte, sem preço nem dado do cliente (SPEC-005 v1.5). Comercial (proposta, whatsapp,
+        ferragens e planos de corte, sem preço nem dado do cliente (SPEC-005 v1.5); cortecloud devolve texto (TAB, sem
+        cabeçalho) para colar em "Importar peças" do CorteCloud (SPEC-005 v1.6). Comercial (proposta, whatsapp,
         com dados do cliente): dono, projetista.
       parameters:
         - name: tipo
@@ -1595,7 +1596,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [csv, dxf, dxf-pecas, etiquetas, book, proposta, whatsapp]
+            enum: [csv, dxf, dxf-pecas, etiquetas, book, cortecloud, proposta, whatsapp]
         - name: projetoId
           in: query
           description: Com rev, para exportar o projeto numa revisão. Exclusivo com orcamentoId.
@@ -1618,7 +1619,7 @@ paths:
         - name: ordemId
           in: query
           description: >-
-            Só para csv, dxf, dxf-pecas, etiquetas e book — gera a partir da base de produção congelada da ordem (ADR-0019), sem preços
+            Só para csv, dxf, dxf-pecas, etiquetas, book e cortecloud — gera a partir da base de produção congelada da ordem (ADR-0019), sem preços
             nem dados do cliente, e não do projeto vivo nem do catálogo atual. Informe exatamente uma origem.
           schema:
             type: string
@@ -1685,7 +1686,7 @@ paths:
         '422':
           description: >-
             Plano de corte com peça maior que a chapa (PRODUCAO_PLANO_COM_SOBRA, SPEC-005 R2), ou origem inválida
-            (REQUISICAO_INVALIDA: nenhuma ou mais de uma origem; orcamentoId fora de proposta/whatsapp; ordemId fora de csv/dxf/dxf-pecas/etiquetas/book).
+            (REQUISICAO_INVALIDA: nenhuma ou mais de uma origem; orcamentoId fora de proposta/whatsapp; ordemId fora de csv/dxf/dxf-pecas/etiquetas/book/cortecloud).
           content:
             application/problem+json:
               schema:
