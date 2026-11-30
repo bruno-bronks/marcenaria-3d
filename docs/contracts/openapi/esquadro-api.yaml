@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.20.1
+  version: 1.21.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -1770,13 +1770,18 @@ paths:
     post:
       tags: [ia]
       operationId: gerarLayoutIa
-      summary: Gera proposta de layout a partir de descrição (streaming SSE)
+      summary: Gera proposta de layout a partir de descrição (streaming SSE; SPEC-006 R2–R4, R11; F5.1)
+      description: >-
+        Dono e projetista. Debita 1 crédito antes de chamar o modelo (R6, Z38); se a geração falhar ou o modelo recusar,
+        o crédito é estornado. A proposta já sai validada pelo core (R3) e NUNCA altera o projeto: o editor mostra o
+        diff e aplica só no clique do usuário (R4).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               required: [descricao, ambiente]
               properties:
                 descricao:
@@ -1785,19 +1790,36 @@ paths:
                   maxLength: 8000
                 ambiente:
                   $ref: '#/components/schemas/Ambiente'
+                modulosAtuais:
+                  type: array
+                  maxItems: 40
+                  description: Módulos já no projeto (contexto, para a IA não sobrepor). Só leitura.
+                  items:
+                    $ref: '#/components/schemas/ModuloProposto'
       responses:
         '200':
           description: |
-            Fluxo SSE. Eventos `progresso` (`{"etapa":"interpretando|gerando|validando"}`)
-            e um evento final `proposta` com `PropostaLayout`.
+            Fluxo SSE (`text/event-stream`), uma linha `event:` e uma `data:` (JSON) por evento:
+            - `progresso`: `{"etapa":"interpretando|gerando|validando|corrigindo","tentativa":1}` — o primeiro em < 2 s (RNF-073);
+            - `proposta`: `PropostaLayout` (evento final de sucesso);
+            - `erro`: `Problema` (evento final de falha depois que o fluxo começou: `IA_SAIDA_INVALIDA`, `IA_RECUSADA`,
+              `IA_INDISPONIVEL`, `IA_PROPOSTA_INVALIDA`). Em todos esses o crédito é estornado.
           content:
             text/event-stream:
               schema:
                 type: string
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '422':
+          $ref: '#/components/responses/Invalido'
         '429':
-          $ref: '#/components/responses/LimiteExcedido'
+          description: Sem créditos de IA no mês (IA_LIMITE_PLANO). O modelo não é chamado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
         '503':
           $ref: '#/components/responses/Indisponivel'
 
@@ -3239,6 +3261,118 @@ components:
           type: integer
           minimum: 0
           description: Créditos de IA por mês (SPEC-006 R6); 0 = plano sem IA.
+    ModuloProposto:
+      type: object
+      additionalProperties: false
+      description: >-
+        Módulo como a IA propõe (subconjunto de Modulo). Materiais e ferragens não vêm da IA: o editor aplica os
+        padrões do projeto ao inserir. Medidas em mm; x/z = posição no ambiente (canto esquerdo/fundo), rot em graus.
+      required: [type, nome, x, z, rot, w, h, d]
+      properties:
+        type:
+          $ref: '#/components/schemas/TipoModulo'
+        nome:
+          type: string
+          maxLength: 80
+        x:
+          $ref: '#/components/schemas/Mm'
+        y:
+          $ref: '#/components/schemas/Mm'
+        z:
+          $ref: '#/components/schemas/Mm'
+        rot:
+          type: integer
+          enum: [0, 90, 180, 270]
+        w:
+          type: integer
+          minimum: 150
+          maximum: 3000
+        h:
+          type: integer
+          minimum: 18
+          maximum: 2750
+        d:
+          type: integer
+          minimum: 18
+          maximum: 1200
+        doors:
+          type: integer
+          minimum: 0
+          maximum: 6
+        drawers:
+          type: integer
+          minimum: 0
+          maximum: 8
+        drawerPos:
+          type: string
+          enum: [topo, base]
+        shelves:
+          type: integer
+          minimum: 0
+          maximum: 12
+        div:
+          type: integer
+          minimum: 0
+          maximum: 6
+    PropostaLayout:
+      type: object
+      required: [execucaoId, ambiente, modulos, observacoes, avisos, validacao, modelo]
+      properties:
+        execucaoId:
+          type: string
+          format: uuid
+        ambiente:
+          $ref: '#/components/schemas/Ambiente'
+        modulos:
+          type: array
+          minItems: 1
+          maxItems: 40
+          items:
+            $ref: '#/components/schemas/ModuloProposto'
+        observacoes:
+          type: string
+          maxLength: 2000
+          description: Explicação curta da proposta para o marceneiro (pt-BR).
+        avisos:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 300
+        validacao:
+          type: object
+          required: [valido, violacoes, resumo]
+          description: Resultado do core (SPEC-006 R3) para os módulos propostos com os materiais padrão.
+          properties:
+            valido:
+              type: boolean
+            violacoes:
+              type: array
+              items:
+                type: object
+                required: [modulo, codigo, mensagem]
+                properties:
+                  modulo:
+                    type: [integer, 'null']
+                  codigo:
+                    type: string
+                  mensagem:
+                    type: string
+            resumo:
+              type: object
+              required: [modulos, pecas, chapas, totalCentavos]
+              properties:
+                modulos:
+                  type: integer
+                pecas:
+                  type: integer
+                chapas:
+                  type: integer
+                totalCentavos:
+                  type: integer
+        modelo:
+          type: string
+          description: Modelo que gerou (vai para a autoria da revisão ao aplicar, SPEC-006 R4).
     CreditosIa:
       type: object
       required: [plano, limite, usados, restantes, renovaEm]
