@@ -17,6 +17,8 @@ export interface Config {
   upstreamProducao: string;
   /** Autocadastro (ADR-0020): o único serviço com credencial administrativa do IdP. */
   upstreamCadastro: string;
+  /** Assistente de IA (ADR-0023): /v1/ia/*. */
+  upstreamIa: string;
   /** Duração máxima de uma sessão, mesmo com refresh (SPEC-007). */
   sessaoMaximaS: number;
 }
@@ -63,6 +65,7 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
     upstreamProjeto: env.UPSTREAM_PROJETO ?? "http://projeto-svc",
     upstreamProducao: env.UPSTREAM_PRODUCAO ?? "http://producao-svc",
     upstreamCadastro: env.UPSTREAM_CADASTRO ?? "http://cadastro-svc",
+    upstreamIa: env.UPSTREAM_IA ?? "http://ia-svc",
     sessaoMaximaS: Number(env.SESSAO_MAXIMA_S ?? 7 * 24 * 3600),
   };
 }

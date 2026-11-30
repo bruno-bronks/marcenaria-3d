@@ -33,6 +33,10 @@ jobs:
             pasta: services/producao-svc
           - servico: cadastro-svc
             pasta: services/cadastro-svc
+          # Python (ADR-0023): contexto é a própria pasta (não usa o workspace pnpm); versão vem do pyproject.toml.
+          - servico: ia-svc
+            pasta: services/ia-svc
+            contexto: services/ia-svc
     env:
       IMAGEM: ghcr.io/${{ github.repository_owner }}/esquadro-${{ matrix.servico }}
     steps:
@@ -47,14 +51,20 @@ jobs:
         id: v
         env:
           PASTA: ${{ matrix.pasta }}
-        run: echo "versao=$(jq -r .version "${PASTA}/package.json")-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: |
+          if [ -f "${PASTA}/pyproject.toml" ]; then
+            base="$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["version"])' "${PASTA}/pyproject.toml")"
+          else
+            base="$(jq -r .version "${PASTA}/package.json")"
+          fi
+          echo "versao=${base}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - name: Build e push (reprodutível)
         id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         env:
           SOURCE_DATE_EPOCH: "0"
         with:
-          context: .
+          context: ${{ matrix.contexto || '.' }}
           file: ${{ matrix.pasta }}/Dockerfile
           push: true
           build-args: SERVICE_VERSION=${{ steps.v.outputs.versao }}

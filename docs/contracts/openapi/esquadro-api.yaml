@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.20.0
+  version: 1.20.1
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -1755,11 +1755,16 @@ paths:
                     type: [string, 'null']
                     enum: [sem-chave, provedor-indisponivel, sem-creditos, null]
                   creditos:
+                    description: >-
+                      null quando o saldo não pôde ser lido agora (projeto-svc fora); nesse caso `motivo` reflete só a chave
+                      e o circuit breaker, e o débito antes de cada execução continua sendo a barreira real.
                     oneOf:
                       - $ref: '#/components/schemas/CreditosIa'
                       - type: 'null'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
 
   /v1/ia/gerar:
     post:

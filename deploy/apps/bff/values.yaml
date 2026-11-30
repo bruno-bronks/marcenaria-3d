@@ -35,6 +35,8 @@ saidaPara:
           matchLabels: { app.kubernetes.io/name: producao-svc }
       - podSelector:
           matchLabels: { app.kubernetes.io/name: cadastro-svc }   # autocadastro (ADR-0020); sem token de usuário
+      - podSelector:
+          matchLabels: { app.kubernetes.io/name: ia-svc }         # /v1/ia/* (ADR-0023); o pod só existe quando o app for ligado
     ports:
       - { port: 8080, protocol: TCP }
   - to:

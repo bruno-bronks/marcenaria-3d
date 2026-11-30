@@ -1,0 +1,47 @@
+# ia-svc (F5.0, ADR-0023). AINDA NÃO ATIVADO: não há Application em deploy/ambientes/producao/ (o Bronks liga quando a
+# chave da Anthropic existir e o release publicar a primeira imagem assinada).
+nome: ia-svc
+dono: time-ia
+imagem:
+  repositorio: ghcr.io/bruno-bronks/esquadro-ia-svc
+  # PENDENTE: substituir pelo digest da imagem assinada no primeiro release.yml com o ia-svc (este valor é um marcador).
+  # A política exigir-digest aceita qualquer sha256:..., então NÃO ative o app antes de trocar.
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"   # MARCADOR — release ainda não rodou
+replicas: 1                  # 1 worker assíncrono; quase todo o tempo é espera de rede (F5-plano A9)
+servico:
+  tipo: ClusterIP
+# Só o BFF chama (/v1/ia/*); o padrão do chart já é "bff".
+imagePullSecrets: [ghcr]
+recursos:
+  requests: { cpu: 50m, memory: 192Mi }
+  limits: { cpu: 500m, memory: 384Mi }
+env:
+  LOG_LEVEL: info
+  OIDC_ISSUER: https://auth.bronks.ia.br
+  UPSTREAM_PROJETO: http://projeto-svc      # créditos de IA (ADR-0023 §6)
+  UPSTREAM_PRODUCAO: http://producao-svc    # POST /interno/engenharia/validar (ADR-0023 §5)
+  IA_MODELO: claude-opus-5-5                # trocar exige rodar os evals (SPEC-006 R5)
+  IA_ESFORCO: low
+  COTACAO_USD_BRL: "5.80"                   # só para o custo em centavos registrado por execução
+envDeSecret:
+  - { nome: OIDC_AUDIENCE, secret: bff-oidc, chave: ZITADEL_PROJECT_ID }
+  # Gravado pelo Bronks (F5-plano A8). Opcional: sem o Secret o pod sobe e /v1/ia/estado responde motivo "sem-chave".
+  - { nome: ANTHROPIC_API_KEY, secret: ia-anthropic, chave: ANTHROPIC_API_KEY, opcional: true }
+saidaPara:
+  - to:
+      - podSelector:
+          matchLabels: { app.kubernetes.io/name: projeto-svc }
+      - podSelector:
+          matchLabels: { app.kubernetes.io/name: producao-svc }
+    ports:
+      - { port: 8080, protocol: TCP }
+  - to:
+      - ipBlock: { cidr: 2.25.140.67/32 }   # chaves públicas do Zitadel (https://auth.bronks.ia.br/oauth/v2/keys)
+    ports:
+      - { port: 443, protocol: TCP }
+  # api.anthropic.com: NetworkPolicy só aceita IP, não nome. Faixa de entrada da API publicada pela Anthropic
+  # (docs "IP addresses"). PENDENTE: conferir a faixa na documentação antes de ativar; nunca abrir 0.0.0.0/0.
+  - to:
+      - ipBlock: { cidr: 160.79.104.0/23 }
+    ports:
+      - { port: 443, protocol: TCP }

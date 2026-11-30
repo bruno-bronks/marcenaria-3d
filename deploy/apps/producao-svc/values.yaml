@@ -8,6 +8,11 @@ replicas: 1
 # ADR-0017: sem banco próprio; lê o projeto no projeto-svc com o token do usuário. Só o BFF o chama.
 servico:
   tipo: ClusterIP
+ingressoDe:                  # BFF (exportações) e ia-svc (/interno/engenharia/validar, ADR-0023 §5)
+  - podSelector:
+      matchLabels: { app.kubernetes.io/name: bff }
+  - podSelector:
+      matchLabels: { app.kubernetes.io/name: ia-svc }
 imagePullSecrets: [ghcr]
 recursos:
   requests: { cpu: 25m, memory: 48Mi }

@@ -51,7 +51,7 @@ spec:
             {{- end }}
             {{- range .Values.envDeSecret }}
             - name: {{ .nome }}
-              valueFrom: { secretKeyRef: { name: {{ .secret }}, key: {{ .chave }} } }
+              valueFrom: { secretKeyRef: { name: {{ .secret }}, key: {{ .chave }}{{ if .opcional }}, optional: true{{ end }} } }
             {{- end }}
           resources: {{- toYaml .Values.recursos | nindent 12 }}
           securityContext:

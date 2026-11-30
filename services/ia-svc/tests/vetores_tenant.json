@@ -1,0 +1,42 @@
+{
+  "descricao": "Vetores de tenantDaOrganizacao (@esquadro/identidade): UUIDv5, namespace 6f2b1c7e-3d4a-5b8c-9e0f-1a2b3c4d5e6f, nome 'zitadel-org:<orgId>'. Gerados pelo pacote TypeScript; o ia-svc (Python) e o próprio pacote conferem.",
+  "namespace": "6f2b1c7e-3d4a-5b8c-9e0f-1a2b3c4d5e6f",
+  "vetores": [
+    {
+      "orgId": "1",
+      "tenant": "469d67ae-fc70-55bf-b744-0f06e37faa0f"
+    },
+    {
+      "orgId": "0",
+      "tenant": "069dcd38-7e57-5e46-880a-1e79b2a65ffb"
+    },
+    {
+      "orgId": "42",
+      "tenant": "1948bf9f-50d3-5e31-97e7-d939d4a06dbe"
+    },
+    {
+      "orgId": "398856000000000001",
+      "tenant": "c2bec0ce-3ba5-5a14-a6da-27d70fa3740a"
+    },
+    {
+      "orgId": "398864433880760367",
+      "tenant": "819ebefa-2b33-5040-85f8-104672f06412"
+    },
+    {
+      "orgId": "123456789012345678",
+      "tenant": "0fbaede6-44d3-585c-83b3-2ec6f788927f"
+    },
+    {
+      "orgId": "99999999999999999999999999999999",
+      "tenant": "2ee4321b-a697-507b-af6c-0bfd0f4eacde"
+    },
+    {
+      "orgId": "00000000000000000000000000000001",
+      "tenant": "536779fb-501b-5236-a30a-f3104ba21bf2"
+    },
+    {
+      "orgId": "306709826430370561",
+      "tenant": "5becbf30-4fe2-5206-b4b1-6a627192f406"
+    }
+  ]
+}

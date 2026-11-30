@@ -15,6 +15,8 @@ ingressoDe:                  # BFF (API), producao-svc (lê o projeto para expor
       matchLabels: { app.kubernetes.io/name: producao-svc }
   - podSelector:
       matchLabels: { app.kubernetes.io/name: cadastro-svc }
+  - podSelector:            # ia-svc: créditos de IA (/v1/creditos-ia e /interno/creditos-ia/*, ADR-0023 §6)
+      matchLabels: { app.kubernetes.io/name: ia-svc }
 imagePullSecrets: [ghcr]     # pacote privado no GHCR
 recursos:                    # orçamento ADR-0013 (≤ 1,5 GB no total)
   requests: { cpu: 50m, memory: 64Mi }

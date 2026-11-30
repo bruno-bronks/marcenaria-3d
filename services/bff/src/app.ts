@@ -37,6 +37,31 @@ function problema(reply: FastifyReply, status: number, codigo: string, title: st
     .send({ type: `https://esquadro.app/erros/${codigo}`, title, status, codigo, instance: reply.request.url });
 }
 
+/** Espera padrão por um serviço; a IA (F5.1: geração com progresso por SSE) leva dezenas de segundos. */
+export const TIMEOUT_UPSTREAM_MS = 25_000;
+export const TIMEOUT_IA_MS = 90_000;
+
+type Upstreams = Pick<Config, "upstreamProjeto" | "upstreamProducao" | "upstreamCadastro" | "upstreamIa">;
+
+/**
+ * Roteamento por caminho (só chega aqui o que começa com /v1/): cadastro e equipe → cadastro-svc; exportações →
+ * producao-svc; IA → ia-svc, com espera maior; o resto da API → projeto-svc. Rotas /interno/* nunca passam pelo BFF.
+ */
+/** O caminho chega ao serviço exatamente como foi roteado aqui: sob /v1/ e sem segmentos que a URL reescreveria. */
+export function caminhoCanonico(url: string): boolean {
+  const caminho = url.split("?", 1)[0]!;
+  let normalizado: string;
+  try { normalizado = new URL(caminho, "http://bff.invalid").pathname; } catch { return false; }
+  return normalizado === caminho && caminho.startsWith("/v1/");
+}
+
+export function destinoUpstream(url: string, config: Upstreams): { base: string; timeoutMs: number } {
+  if (/^\/v1\/(cadastro|equipe)(\/|\?|$)/.test(url)) return { base: config.upstreamCadastro, timeoutMs: TIMEOUT_UPSTREAM_MS };
+  if (/^\/v1\/exportacoes(\/|\?|$)/.test(url)) return { base: config.upstreamProducao, timeoutMs: TIMEOUT_UPSTREAM_MS };
+  if (/^\/v1\/ia(\/|\?|$)/.test(url)) return { base: config.upstreamIa, timeoutMs: TIMEOUT_IA_MS };
+  return { base: config.upstreamProjeto, timeoutMs: TIMEOUT_UPSTREAM_MS };
+}
+
 export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now }: Dependencias): FastifyInstance {
   const [chaveAtual] = config.chavesSessao as [Buffer, ...Buffer[]];
   const app = Fastify({
@@ -173,14 +198,17 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
     escopo.addContentTypeParser("*", { parseAs: "buffer" }, (_req, corpo, feito) => feito(null, corpo));
 
     escopo.all("/v1/*", async (req, reply) => {
+      // SPEC-006 R17: o fetch normaliza o caminho (WHATWG URL: "..", "%2e%2e", "\\"), então "/v1/../interno/x" sairia
+      // daqui como "/interno/x". Caminho que mudaria na normalização não é repassado (nem roteado).
+      if (!caminhoCanonico(req.url)) return problema(reply, 404, "RECURSO_NAO_ENCONTRADO", "Recurso não encontrado");
       // Webhook da InfinitePay (ADR-0021 §6): servidor→servidor, sem Origin e sem sessão. Não confia no corpo: o
       // projeto-svc só usa o order_nsu para confirmar no payment_check. É a ÚNICA escrita sem verificação de origem.
       const webhook = req.method === "POST" && /^\/v1\/cobrancas\/webhook(\?|$)/.test(req.url);
       if (ESCRITA.has(req.method) && !webhook && !mesmaOrigem(req)) return problema(reply, 403, "ORIGEM_RECUSADA", "Origem não permitida");
       // Cadastro (ADR-0020): público e SEM token de usuário — o serviço com credencial administrativa nunca recebe tokens.
       const cadastro = /^\/v1\/cadastro(\/|\?|$)/.test(req.url);
-      // Equipe (F3.4d): também no cadastro-svc, mas COM o token do usuário — é dele que vêm a organização e o papel.
-      const equipe = /^\/v1\/equipe(\/|\?|$)/.test(req.url);
+      // Equipe (F3.4d) também vai ao cadastro-svc (destinoUpstream), mas COM o token do usuário — é dele que vêm a
+      // organização e o papel. A IA (/v1/ia/*) também leva o token: o ia-svc valida e repassa ao projeto-svc.
       const s = cadastro || webhook ? null : await sessaoValida(req, reply);
       const cab: Record<string, string> = {};
       for (const h of CABECALHOS_IDA) { const v = req.headers[h]; if (typeof v === "string") cab[h] = v; }
@@ -189,15 +217,13 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
       if (s) cab.authorization = `Bearer ${s.at}`;   // Authorization e Cookie do navegador NUNCA seguem
       let r: Response;
       try {
-        // Roteamento por caminho: cadastro e equipe → cadastro-svc; exportações → producao-svc; o resto da API → projeto-svc.
-        const destino = cadastro || equipe ? config.upstreamCadastro
-          : /^\/v1\/exportacoes(\/|\?|$)/.test(req.url) ? config.upstreamProducao : config.upstreamProjeto;
-        r = await fetchUpstream(destino + req.url, {
+        const { base, timeoutMs } = destinoUpstream(req.url, config);
+        r = await fetchUpstream(base + req.url, {
           method: req.method,
           headers: cab,
           body: req.method === "GET" || req.method === "HEAD" ? undefined : (req.body as Buffer | undefined),
           redirect: "manual",
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (e) {
         req.log.error({ err: e }, "upstream indisponível");

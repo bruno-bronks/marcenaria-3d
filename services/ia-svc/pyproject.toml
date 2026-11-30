@@ -1,0 +1,65 @@
+[project]
+name = "ia-svc"
+version = "0.1.0"
+description = "Serviço de IA do Esquadro 3D (SPEC-006, ADR-0023): FastAPI + SDK oficial da Anthropic."
+requires-python = ">=3.12,<3.13"
+# Versões fixas (Renovate: rangeStrategy pin). O uv.lock trava também as dependências indiretas, com hashes.
+dependencies = [
+  "anthropic==2.12.0",
+  "fastapi==0.165.0",
+  "httpx==0.28.1",
+  "pydantic==2.14.4",
+  "pyjwt[crypto]==2.15.1",
+  "uvicorn==0.54.0",
+]
+
+[dependency-groups]
+dev = [
+  "bandit==1.9.4",
+  "mypy==2.4.1",
+  "pip-audit==2.10.1",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "pytest-cov==7.1.0",
+  "respx==0.23.1",
+  "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["uv_build==0.13.9"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Idade mínima de 7 dias para qualquer versão (mesma política do Renovate e do pnpm): atualize a data ao renovar o lock.
+exclude-newer = "2026-11-22T00:00:00Z"
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "BLE", "A", "C4", "SIM", "RUF", "ASYNC", "PT"]
+# RUF001–003: acentos e travessões em português são intencionais. N818: exceções com nomes em português (TokenInvalido).
+ignore = ["RUF001", "RUF002", "RUF003", "N818"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "N802"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "--strict-markers --cov=ia_svc --cov-report=term-missing --cov-fail-under=85"
+
+[tool.coverage.run]
+branch = true
+source = ["ia_svc"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv"]

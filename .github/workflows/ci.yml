@@ -49,6 +49,39 @@ jobs:
       - name: Build dos serviços
         run: pnpm --filter "./services/**" build
 
+  ia-svc:
+    # Serviço de IA em Python (ADR-0023). Sem segredo da Anthropic: os testes usam só respostas gravadas.
+    name: ia-svc (Python) — ruff · mypy · Bandit · pytest · pip-audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/ia-svc
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+      - name: Dependências exatamente as do uv.lock
+        run: uv sync --frozen --python 3.12
+      - name: Ruff (lint e formato)
+        run: |
+          uv run --frozen ruff check src tests
+          uv run --frozen ruff format --check src tests
+      - name: mypy --strict
+        run: uv run --frozen mypy --strict src
+      - name: Bandit (SAST Python)
+        run: uv run --frozen bandit -c pyproject.toml -r src
+      - name: Testes (cobertura ≥ 85 %; nenhum chama a API real)
+        run: uv run --frozen pytest
+      - name: pip-audit sobre o uv.lock
+        run: |
+          uv export --frozen --all-groups --no-emit-project --format requirements-txt -o "${RUNNER_TEMP}/requisitos.txt"
+          uv run --frozen pip-audit -r "${RUNNER_TEMP}/requisitos.txt" --require-hashes --disable-pip --progress-spinner off
+
   e2e:
     name: E2E (Chromium) — editor web
     runs-on: ubuntu-24.04

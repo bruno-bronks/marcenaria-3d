@@ -3,7 +3,8 @@
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { criarApp, retornoSeguro } from "../src/app";
+import { request as http } from "node:http";
+import { TIMEOUT_IA_MS, TIMEOUT_UPSTREAM_MS, caminhoCanonico, criarApp, destinoUpstream, retornoSeguro } from "../src/app";
 import { lerConfig } from "../src/config";
 import { criarClienteOidc } from "../src/oidc";
 import { COOKIE_LOGIN, COOKIE_SESSAO, abrir, selar, type Sessao } from "../src/sessao";
@@ -18,12 +19,13 @@ let producao: Awaited<ReturnType<typeof subirUpstream>>;
 let app: FastifyInstance;
 let config: ReturnType<typeof lerConfig>;
 let cadastro: Awaited<ReturnType<typeof subirUpstream>>;
+let ia: Awaited<ReturnType<typeof subirUpstream>>;
 let relogio = Date.now();
 
 function env(extra: Record<string, string> = {}) {
   return {
     LOG_LEVEL: "silent", APP_URL: APP, ZITADEL_ISSUER: idp.issuer, ZITADEL_PROJECT_ID: PROJETO,
-    OIDC_CLIENT_ID: CLIENTE.id, OIDC_CLIENT_SECRET: CLIENTE.segredo, SESSION_KEY: CHAVE, UPSTREAM_PROJETO: upstream.url, UPSTREAM_PRODUCAO: producao.url, UPSTREAM_CADASTRO: cadastro.url, ...extra,
+    OIDC_CLIENT_ID: CLIENTE.id, OIDC_CLIENT_SECRET: CLIENTE.segredo, SESSION_KEY: CHAVE, UPSTREAM_PROJETO: upstream.url, UPSTREAM_PRODUCAO: producao.url, UPSTREAM_CADASTRO: cadastro.url, UPSTREAM_IA: ia.url, ...extra,
   };
 }
 
@@ -31,11 +33,12 @@ beforeAll(async () => {
   idp = await subirIdp();
   upstream = await subirUpstream();
   cadastro = await subirUpstream({ "x-servico": "cadastro" });
+  ia = await subirUpstream({ "x-servico": "ia" });
   producao = await subirUpstream({ "x-servico": "producao", "content-disposition": 'attachment; filename="a-r1.csv"', "content-security-policy": "sandbox", "x-projeto-rev": "1", "x-ordem-codigo": "OP-0001" });
   config = lerConfig(env());
   app = criarApp({ config, oidc: criarClienteOidc({ ...config.oidc, redirectUri: `${APP}/auth/callback` }), agora: () => relogio });
 });
-afterAll(async () => { await app.close(); await idp.fechar(); await upstream.fechar(); await producao.fechar(); await cadastro.fechar(); });
+afterAll(async () => { await app.close(); await idp.fechar(); await upstream.fechar(); await producao.fechar(); await cadastro.fechar(); await ia.fechar(); });
 beforeEach(() => { relogio = Date.now(); idp.estado.duracaoAt = 300; idp.estado.falharRefresh = false; });
 
 const setCookies = (r: LightMyRequestResponse) => ([] as string[]).concat(r.headers["set-cookie"] ?? []);
@@ -291,6 +294,77 @@ describe("proxy /v1", () => {
     expect(r.statusCode).toBe(502);
     expect(r.headers["content-type"]).toContain("application/problem+json");
     await a.close();
+  });
+});
+
+describe("IA (/v1/ia/*, ADR-0023) e rotas internas (SPEC-006 R17)", () => {
+  it("/v1/ia/* vai para o ia-svc COM o token da sessão; prefixo parecido não desvia", async () => {
+    const { sessao } = await entrar();
+    const r = await app.inject({ method: "GET", url: "/v1/ia/estado", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, authorization: "Bearer forjado" } });
+    expect(r.json()).toMatchObject({ servico: "ia", url: "/v1/ia/estado", cookie: null });
+    expect(r.json().authorization).toMatch(/^Bearer eyJ/);
+    for (const url of ["/v1/iax", "/v1/ias/estado", "/v1/creditos-ia"]) {
+      expect((await app.inject({ method: "GET", url, headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } })).json().servico).toBe("projeto");
+    }
+  });
+
+  it("escrita na IA de outra origem: 403 antes de chegar ao ia-svc", async () => {
+    const { sessao } = await entrar();
+    const r = await app.inject({ method: "POST", url: "/v1/ia/gerar", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: "https://malicioso.com", "content-type": "application/json" }, payload: "{}" });
+    expect(r.statusCode).toBe(403);
+    const ok = await app.inject({ method: "POST", url: "/v1/ia/gerar", headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP, "content-type": "application/json" }, payload: '{"descricao":"balcão"}' });
+    expect(ok.json()).toMatchObject({ servico: "ia", metodo: "POST", corpo: '{"descricao":"balcão"}' });
+  });
+
+  it("espera de 90 s só para a IA; 25 s para o resto", () => {
+    expect(TIMEOUT_IA_MS).toBe(90_000);
+    expect(TIMEOUT_UPSTREAM_MS).toBe(25_000);
+    expect(destinoUpstream("/v1/ia/gerar", config)).toEqual({ base: ia.url, timeoutMs: 90_000 });
+    expect(destinoUpstream("/v1/ia?x=1", config).timeoutMs).toBe(90_000);
+    expect(destinoUpstream("/v1/projetos", config)).toEqual({ base: upstream.url, timeoutMs: 25_000 });
+    expect(destinoUpstream("/v1/exportacoes/csv", config)).toEqual({ base: producao.url, timeoutMs: 25_000 });
+    expect(destinoUpstream("/v1/equipe", config)).toEqual({ base: cadastro.url, timeoutMs: 25_000 });
+    expect(lerConfig({ ...env(), UPSTREAM_IA: undefined }).upstreamIa).toBe("http://ia-svc");
+  });
+
+  it("T-SPEC-006-10: /interno/* responde 404 pelo BFF, sem chegar a nenhum serviço", async () => {
+    const { sessao } = await entrar();
+    const cab = { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP, "content-type": "application/json" };
+    for (const [method, url] of [["POST", "/interno/engenharia/validar"], ["POST", "/interno/creditos-ia/consumos"],
+      ["DELETE", "/interno/creditos-ia/consumos/0b6f3a4e-9d2c-4c1b-8a7e-5f4d3c2b1a09"], ["GET", "/interno/x"], ["GET", "/v1interno/x"]] as const) {
+      const r = await app.inject({ method, url, headers: cab, payload: method === "GET" ? undefined : "{}" });
+      expect(r.statusCode).toBe(404);
+      expect(r.json().codigo).toBe("RECURSO_NAO_ENCONTRADO");
+    }
+  });
+
+  it("caminho com ../ ou %2e%2e (que o fetch normalizaria para /interno/*) não é repassado", async () => {
+    // inject normaliza a URL; por isso a sondagem vai por um socket de verdade, com o caminho cru.
+    await app.listen({ port: 0, host: "127.0.0.1" });
+    const porta = (app.server.address() as { port: number }).port;
+    const { sessao } = await entrar();
+    const cru = (path: string) => new Promise<{ status: number; corpo: string }>((ok, erro) => {
+      const req = http({ host: "127.0.0.1", port: porta, path, method: "GET", headers: { cookie: `${COOKIE_SESSAO}=${sessao}` } }, (res) => {
+        let corpo = ""; res.on("data", (d) => (corpo += d)); res.on("end", () => ok({ status: res.statusCode ?? 0, corpo }));
+      });
+      req.on("error", erro); req.end();
+    });
+    for (const path of ["/v1/../interno/engenharia/validar", "/v1/%2e%2e/interno/creditos-ia/consumos", "/v1/.%2E/interno/x",
+      "/v1/ia/../../interno/x", "/v1/x/../cadastro", "/v1/./projetos", "/v1/ia\\..\\..\\interno"]) {
+      const r = await cru(path);
+      expect(r.status, path).toBe(404);
+      expect(JSON.parse(r.corpo).codigo).toBe("RECURSO_NAO_ENCONTRADO");
+    }
+    expect((await cru("/v1/projetos?busca=a/../b")).status).toBe(200);   // a query não é caminho
+  });
+
+  it("caminhoCanonico", () => {
+    expect(caminhoCanonico("/v1/projetos?x=../y")).toBe(true);
+    expect(caminhoCanonico("/v1/ia/estado")).toBe(true);
+    expect(caminhoCanonico("/v1/%C3%A1")).toBe(true);
+    expect(caminhoCanonico("/v1/../interno")).toBe(false);
+    expect(caminhoCanonico("/v1/%2E%2E/interno")).toBe(false);
+    expect(caminhoCanonico("/interno/x")).toBe(false);
   });
 });
 
