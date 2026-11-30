@@ -6,7 +6,7 @@ imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-ia-svc
   # PENDENTE: substituir pelo digest da imagem assinada no primeiro release.yml com o ia-svc (este valor é um marcador).
   # A política exigir-digest aceita qualquer sha256:..., então NÃO ative o app antes de trocar.
-  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"   # MARCADOR — release ainda não rodou
+  digest: "sha256:16f12cd5d7ac3e5ae2cc476c57bf7c0e76b2dedbb0c7cfe6ed6bd0e5a2e66da3"   # 0.1.0-d58e173
 replicas: 1                  # 1 worker assíncrono; quase todo o tempo é espera de rede (F5-plano A9)
 servico:
   tipo: ClusterIP
