@@ -24,7 +24,7 @@ C4Context
   System_Ext(pag, "Cobrança", "Pix e cartão recorrente")
   System_Ext(ass, "Assinatura eletrônica", "Contratos")
   System_Ext(mail, "E-mail / WhatsApp", "Envio de links e notificações")
-  System_Ext(cnc, "Software de corte / CNC", "CorteCloud, LeoPlan, CAM da máquina")
+  System_Ext(cnc, "Software de corte / CNC", "CorteCloud, CAM da máquina")
   System_Ext(bkp, "Storage S3 externo", "Backups cifrados fora da Hostinger")
 
   Rel(marc, esq, "Projeta e orça", "HTTPS / navegador")

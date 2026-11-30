@@ -75,7 +75,7 @@ Prioridade: **M** = Must, **S** = Should, **C** = Could. Origem: **P** = já exi
 | RF-053 | Gerar proposta comercial em PDF real com identidade da empresa. | M | R |
 | RF-054 | Gerar texto de orçamento para WhatsApp com rateio por módulo. | S | P |
 | RF-055 | Gerar croqui 2D com cotas por módulo e book técnico em PDF. | S | R |
-| RF-056 | Exportar para CorteCloud e LeoPlan, e DXF por peça com camadas por ferramenta. | S | R |
+| RF-056 | Exportar para CorteCloud e DXF por peça com camadas por ferramenta. (LeoPlan retirado em 2026-11-29: o Bronks não usa e não há formato público de importação; volta se um cliente pedir.) | S | R |
 
 ## Inteligência artificial — SPEC-006
 

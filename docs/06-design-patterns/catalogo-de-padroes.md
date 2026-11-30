@@ -15,7 +15,7 @@ Regra: **padrão sem problema é custo.** Cada linha abaixo diz qual problema re
 | Padrão | Onde | Problema que resolve | SPEC |
 |---|---|---|---|
 | **Strategy** | `EstrategiaCorte` (`MaxRectsBSSF`, `MultiHeuristica`, futura `Guilhotina`) | Trocar algoritmo de corte sem tocar em quem chama; comparar estratégias em benchmark | SPEC-002 R6, R10 |
-| **Strategy** | `ExportadorProducao` (CSV, DXF, DXF por peça, CorteCloud, LeoPlan) | Novo formato de máquina = nova classe | SPEC-005 §4 |
+| **Strategy** | `ExportadorProducao` (CSV, DXF, DXF por peça, CorteCloud, book) | Novo formato de máquina = nova classe | SPEC-005 §4 |
 | **Composite + Template Method** | `GeradorDePecas` compõe `GeradorParcial` (caixa, gavetas, portas, prateleiras, painel, tampo) | `buildParts` tem ~90 linhas de ramos; separar por parte reduz complexidade cognitiva (RNF-042) e permite novos tipos | SPEC-001 R3–R11 |
 | **Factory** | `criarModulo(tipo)` sobre a tabela `TYPES` | Valores padrão centralizados; novo tipo = nova linha de tabela + gerador | SPEC-001 R1 |
 | **Specification** | `ValidadorPlano`, `validarModulo`, regras de emissão de orçamento | Regras Z como objetos combináveis e reutilizados em teste e produção | Z7–Z14, SPEC-003 |

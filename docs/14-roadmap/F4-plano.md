@@ -6,14 +6,14 @@
 | Fase | F4 do [roadmap](roadmap-fases.md) |
 | Requisitos | RF-012 (completo), RF-025, RF-026, RF-055, RF-056 |
 | Entradas | [SPEC-001](../02-spec-driven/specs/SPEC-001-modulo-parametrico.md) (R15), [SPEC-002](../02-spec-driven/specs/SPEC-002-plano-de-corte.md) (R10–R12), [SPEC-005](../02-spec-driven/specs/SPEC-005-exportacoes-producao.md) (§4, §7), [especificação formal](../03-notacao-z/especificacao-formal.md) §4 |
-| Critério de saída | Corte otimizado nunca usa mais chapas que o rápido e atinge o mínimo teórico em ≥ 85 % dos grupos do corpus, com p95 ≤ 300 ms por projeto no navegador (aprovado em 2026-11-14, §4.4; o ganho em pp é medido e publicado, sem meta); arquivos CorteCloud, LeoPlan e DXF por peça aceitos pelos softwares de destino |
+| Critério de saída | Corte otimizado nunca usa mais chapas que o rápido e atinge o mínimo teórico em ≥ 85 % dos grupos do corpus, com p95 ≤ 300 ms por projeto no navegador (aprovado em 2026-11-14, §4.4; o ganho em pp é medido e publicado, sem meta); arquivos CorteCloud e DXF por peça aceitos pelos softwares de destino |
 
 ## 1. Decisões do produto (2026-11-14)
 
 | Tema | Decisão | Consequência técnica |
 |---|---|---|
 | Onde roda o corte otimizado (RF-025) | **No navegador**, no Web Worker que já calcula o projeto | Sem `engenharia-svc`: a estratégia otimizada fica no `@esquadro/core` e o servidor (`producao-svc`, orçamentos congelados) recalcula com o mesmo código. ADR-0022 substitui a linha do `engenharia-svc` em [servicos.md](../08-microservicos/servicos.md). |
-| Softwares de destino (RF-056) | **CorteCloud, LeoPlan e DXF por peça** | Três exportadores atrás da porta `ExportadorProducao` (Strategy), cada um com teste dourado. A aceitação real depende de importar os arquivos nos softwares (§3). |
+| Softwares de destino (RF-056) | **CorteCloud e DXF por peça** (LeoPlan retirado em 2026-11-29, decisão do Bronks) | Exportadores atrás da porta `ExportadorProducao` (Strategy), cada um com teste dourado. A aceitação real depende de importar os arquivos nos softwares (§3). |
 | Corpus de medição | **20 projetos sintéticos com semente fixa + projetos reais do Bronks** quando houver | Gerador de corpus em `packages/core/bench/`; projetos reais entram como JSON exportado do editor, sem nome de cliente nem de projeto. Dados de outras empresas nunca entram. |
 | Book técnico (RF-055) | **HTML para impressão** | Mantém o [ADR-0017](../04-arquitetura/adr/ADR-0017-producao-svc-exportacoes-sincronas.md): sem Chromium na VPS, geração síncrona, PDF pelo "Salvar como PDF" do navegador. |
 
@@ -35,7 +35,7 @@
 | F4.2 — Retalhos | SPEC-002 R12: sobras ≥ 300 × 300 mm na última chapa de cada grupo aparecem no plano de corte do editor, na camada `RETALHO` do DXF e, na F4.6, no book. O CSV de 14 colunas continua só com peças. Estoque de retalhos entre projetos fica para depois (§6). | 026 | Não |
 | F4.3 — Sistema 32 e minifix | SPEC-001 R15 (linhas Ø 5 mm, passo 32) e furação de minifix (Ø 15 na face e Ø 8 no topo da peça horizontal, Ø 5 na lateral); operações com `face`; DXF da chapa mostra só a face A | 012 | Confirmar as medidas do minifix usado na marcenaria (padrão Häfele 15 mm) |
 | F4.4 — DXF por peça | Um DXF por peça com camadas por ferramenta e profundidade (`FURO_35_P13`, `FURO_5_P12`, `FURO_8_P30`, `RASGO_4_P8`, `CONTORNO`), entregues num ZIP | 056 | Abrir os arquivos no software da CNC |
-| F4.5 — CorteCloud e LeoPlan | Exportadores de planilha conforme o formato de importação de cada um; teste dourado | 056 | Importar os arquivos nos dois softwares |
+| F4.5 — CorteCloud | Exportador conforme o modelo de importação do CorteCloud; teste dourado (LeoPlan retirado) | 056 | Colar as peças no CorteCloud |
 | F4.6 — Croqui e book técnico | Croqui por módulo em SVG (vistas frontal, lateral e superior com cotas), gerado no core; book em HTML para impressão: capa, índice, croquis, peças, ferragens e planos de corte | 055 | Não |
 
 ## 4. F4.1 — Corte otimizado
@@ -98,9 +98,9 @@ Feito: SPEC-005 v1.5 (R6–R10), Z37, contrato 1.18.0 (`book`).
 
 A F4.6 não depende de aceitação externa.
 
-## 4e. F4.5 — CorteCloud e LeoPlan (2026-11-29)
+## 4e. F4.5 — CorteCloud (LeoPlan retirado) (2026-11-29)
 - **CorteCloud:** feito (SPEC-005 v1.6, contrato 1.19.0). O CorteCloud não importa arquivo; importa linhas coladas de planilha, sem cabeçalho. O tipo `cortecloud` gera essas linhas nas 11 colunas do modelo oficial (`importar_do_excel.xls`, baixado e conferido em 2026-11-29). No editor, "Copiar peças" em Arquivos copia direto para a área de transferência; nas ordens, "CorteCloud (TXT)".
-- **LeoPlan: bloqueado.** A única importação documentada pela Leo Madeiras é "Importação direta de dados de engenharia através do CNT Planning", atrás de login e sem formato público. Destrava com um arquivo que o LeoPlan aceite (exportado de outro software ou fornecido pela Leo Madeiras). Até lá, o caminho é a lista de corte CSV ou o book.
+- **LeoPlan: retirado do escopo em 2026-11-29.** O Bronks não usa o LeoPlan, e a Leo Madeiras só documenta importação via CNT Planning, sem formato público. Fica registrado em "Depois do lançamento" no roadmap, para o caso de um cliente pedir.
 
 ## 4f. Roteiro de aceitação nos softwares de destino (gate da F4)
 Arquivos de amostra: `pnpm --filter producao-svc amostras <pasta>` gera `pecas/*.dxf`, `cortecloud.txt` e `book.html` de um projeto com todos os tipos de módulo.
@@ -110,7 +110,7 @@ Arquivos de amostra: `pnpm --filter producao-svc amostras <pasta>` gera `pecas/*
 
 ## 5. Gate de saída da F4
 - Corte otimizado: nunca pior que o rápido (Z32) e no mínimo teórico em ≥ 85 % dos grupos do corpus; p95 ≤ 300 ms por projeto no navegador; ganho medido e publicado (§4.4).
-- CorteCloud, LeoPlan e DXF por peça importados com sucesso pelo Bronks (ou por uma marcenaria parceira) nos softwares de destino.
+- CorteCloud e DXF por peça importados com sucesso pelo Bronks (ou por uma marcenaria parceira) nos softwares de destino.
 - Suítes, mutação e quality gates verdes; nada muda nos orçamentos já emitidos (teste com os orçamentos de caracterização).
 
 ## 6. Fora da F4 (registrado)

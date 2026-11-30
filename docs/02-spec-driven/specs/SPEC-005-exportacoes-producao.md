@@ -2,10 +2,10 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.6) |
+| Status | Aprovado (v1.6.1) |
 | Requisitos | RF-050…RF-056, RNF-081 |
 | Contexto | Produção (e Comercial para proposta/WhatsApp) |
-| Serviço | `producao-svc` (CSV, DXF, etiquetas, book, CorteCloud/LeoPlan), `comercial-svc` (proposta PDF, WhatsApp) |
+| Serviço | `producao-svc` (CSV, DXF, etiquetas, book, CorteCloud), `comercial-svc` (proposta PDF, WhatsApp) |
 | Fonte no protótipo | `exportCsv`, `exportDxf`, `labelsHtml`, `qrText`, `drawQrs`, `proposalHtml`, `whatsText`, `saveFile` |
 
 ## 1. Objetivo
@@ -45,7 +45,7 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
   - tabulação, quebra de linha e aspas dentro do texto viram espaço; texto que começaria com `=`, `+`, `-` ou `@` ganha `'` na frente (injeção de fórmula, como no CSV);
   - no CorteCloud, o usuário vincula uma vez cada nome de material e de fita a um material do CorteCloud;
   - no editor, o botão copia o texto para a área de transferência e mostra o passo a passo.
-- **LeoPlan.** A única importação documentada é "Importação direta de dados de engenharia através do CNT Planning", atrás do login da Leo Madeiras, sem formato público. Fica **bloqueado até haver um arquivo aceito pelo LeoPlan** (fornecido pelo Bronks ou pela Leo Madeiras). Enquanto isso, o caminho é a lista de corte CSV ou o book.
+- **LeoPlan.** A única importação documentada é "Importação direta de dados de engenharia através do CNT Planning", atrás do login da Leo Madeiras, sem formato público. **Retirado do escopo em 2026-11-29** (decisão do Bronks: não usa o LeoPlan). Volta como melhoria se um cliente pedir e houver um arquivo aceito pelo LeoPlan; até lá, o caminho é a lista de corte CSV ou o book.
 
 ## 5. Etiquetas (RF-052)
 - Formato padrão 100 × 50 mm (impressora térmica) e A4 (3 × 8). v1.1: HTML com CSS de impressão; o PDF sai do "Salvar como PDF" do navegador (ADR-0017).
@@ -112,6 +112,7 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 Span `exportacao.gerar` (`exportacao.tipo`, `exportacao.bytes`), métrica `exportacao_total{tipo}` — indica uso real de produção (sinal de valor de produto).
 
 ## Histórico
+- v1.6.1 (2026-11-29) — LeoPlan retirado do escopo (decisão do Bronks).
 - v1.6 (2026-11-29) — CorteCloud (`cortecloud`): texto para colar, 11 colunas do modelo oficial; LeoPlan bloqueado por falta de formato público (F4.5).
 - v1.5 (2026-11-29) — Croqui no core (R6–R8) e book técnico (R9–R10) em HTML para imprimir, síncrono, sem preço nem cliente (F4.6).
 - v1.4 (2026-11-16) — DXF por peça (`dxf-pecas`): ZIP determinístico, camadas por ferramenta, profundidade e face, furos de topo (F4.4).

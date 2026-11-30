@@ -78,7 +78,7 @@ gantt
 
 ## F4 — Produção avançada (6 semanas)
 - Corte otimizado no servidor (work queue), retalhos, Sistema 32, minifix detalhado.
-- Croqui 2D com cotas, book técnico PDF, DXF por peça com camadas por ferramenta, exportação CorteCloud/LeoPlan.
+- Croqui 2D com cotas, book técnico PDF, DXF por peça com camadas por ferramenta, exportação CorteCloud (LeoPlan retirado em 2026-11-29).
 - **Pronto quando:** corte otimizado nunca pior que o rápido e no mínimo teórico de chapas em ≥ 85 % dos grupos do corpus (critério revisto em 2026-11-14, ver [F4-plano](F4-plano.md) §4.4); arquivos aceitos pelos softwares de destino.
 - RF: 012 (completo), 025–026, 055–056.
 
@@ -97,4 +97,4 @@ gantt
 - **Pronto quando:** 0 achado alto do pentest; SLOs atendidos por 30 dias em staging com carga sintética.
 
 ## Depois do lançamento
-Ciclo contínuo de [melhoria](../13-melhoria-continua/melhoria-continua.md). Gatilhos já mapeados: multi-nó (ADR-0002), Qdrant (ADR-0010), corte guilhotinável para seccionadora (SPEC-002 §10), app de chão de fábrica (leitura de QR → `producao.peca.cortada`).
+Ciclo contínuo de [melhoria](../13-melhoria-continua/melhoria-continua.md). Gatilhos já mapeados: exportação LeoPlan se um cliente pedir (exige formato aceito pelo LeoPlan), multi-nó (ADR-0002), Qdrant (ADR-0010), corte guilhotinável para seccionadora (SPEC-002 §10), app de chão de fábrica (leitura de QR → `producao.peca.cortada`).
