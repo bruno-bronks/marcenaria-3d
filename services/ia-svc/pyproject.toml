@@ -30,8 +30,8 @@ requires = ["uv_build==0.13.9"]
 build-backend = "uv_build"
 
 [tool.uv]
-# Idade mínima de 7 dias para qualquer versão (mesma política do Renovate e do pnpm): atualize a data ao renovar o lock.
-exclude-newer = "2026-11-22T00:00:00Z"
+# Idade mínima de 7 dias para qualquer versão nova (mesma política do Renovate e do pnpm).
+exclude-newer = "7 days"
 
 [tool.ruff]
 line-length = 130
