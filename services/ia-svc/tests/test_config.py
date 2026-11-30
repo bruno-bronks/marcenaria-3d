@@ -30,10 +30,12 @@ def test_chave_vazia_e_ausente(valor: str) -> None:
 
 
 def test_chave_nunca_no_repr() -> None:
-    c = ler_config(env_base(ANTHROPIC_API_KEY="valor-ficticio-123"))
+    # Valor montado em tempo de execução: um literal parecido com chave dispara o Gitleaks (falso positivo).
+    ficticia = "-".join(["valor", "ficticio", "123"])
+    c = ler_config(env_base(ANTHROPIC_API_KEY=ficticia))
     assert c.tem_chave
-    assert "valor-ficticio-123" not in repr(c)
-    assert "valor-ficticio-123" not in str(c)
+    assert ficticia not in repr(c)
+    assert ficticia not in str(c)
 
 
 @pytest.mark.parametrize(

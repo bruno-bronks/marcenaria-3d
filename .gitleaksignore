@@ -1,0 +1,2 @@
+# Falso positivo: valor fictício em teste do ia-svc (commit 37c9704), já substituído.
+37c9704aaf7fe08d269d9e79076b12b0a9a7a19f:services/ia-svc/tests/test_config.py:generic-api-key:33
