@@ -86,6 +86,14 @@ Prioridade: **M** = Must, **S** = Should, **C** = Could. Origem: **P** = já exi
 | RF-062 | Um assistente responde perguntas sobre catálogo, normas e boas práticas citando as fontes (RAG). | C | N |
 | RF-063 | O sistema expõe um servidor MCP com ferramentas (`buscar_catalogo`, `calcular_corte`, `gerar_orcamento`, `listar_projetos`) para agentes externos autorizados. | C | N |
 | RF-064 | Toda saída da IA que altera projeto é validada pelo core antes de ser oferecida ao usuário. | M | N |
+| RF-065 | A partir de fotos ou de um vídeo curto do ambiente, a IA propõe um **rascunho** (paredes, aberturas, pontos de água e tomada aproximados, e módulos que cabem). As medidas são sempre marcadas como estimadas e precisam ser confirmadas pelo marceneiro antes de orçar ou produzir. (Incluído em 2026-11-30.) | S | N |
+
+## Visualização no ambiente real
+
+| ID | Requisito | Prioridade | Origem |
+|---|---|---|---|
+| RF-090 | **Ver no meu espaço:** o cliente e o marceneiro veem os móveis do projeto em tamanho real dentro do cômodo, pela câmera do celular ou tablet (realidade aumentada), **sem óculos e sem instalar aplicativo**: no navegador, com o visualizador nativo do aparelho (Android e iPhone). (Incluído em 2026-11-30.) | S | N |
+| RF-091 | O modelo mostrado na realidade aumentada sai do mesmo projeto e revisão do orçamento (cores e materiais do catálogo), e o link da proposta para o cliente oferece o botão quando o aparelho suporta; nos demais, mostra o 3D interativo comum. | S | N |
 
 ## Identidade, empresas e comercial — SPEC-007
 

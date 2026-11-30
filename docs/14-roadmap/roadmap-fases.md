@@ -25,6 +25,7 @@ gantt
   F5 IA (agentes, RAG, MCP)         :f5, after f3, 8w
   section Escala
   F6 Endurecimento + lançamento     :f6, after f4, 4w
+  F7 Ver no meu espaço (RA)         :f7, after f5, 3w
 ```
 
 ## F0 — Caracterização e extração do core (4 semanas) — ✅ concluída, ver [relatório](F0-relatorio.md)
@@ -95,6 +96,13 @@ gantt
 - Testes de carga no alvo (40 usuários simultâneos, 150 tenants simulados).
 - Documentação de usuário, onboarding, página de status.
 - **Pronto quando:** 0 achado alto do pentest; SLOs atendidos por 30 dias em staging com carga sintética.
+
+## F7 — Ver no meu espaço: realidade aumentada no celular (3 semanas) — incluída em 2026-11-30
+- Exportar o projeto (ou um módulo) para os formatos dos visualizadores nativos: glTF/GLB (Android) e USDZ (iPhone), gerados do mesmo resultado do core, com materiais do catálogo.
+- Botão "Ver no meu espaço" no editor e no link público da proposta; sem óculos e sem aplicativo. Aparelho sem suporte vê o 3D interativo comum.
+- Testes: arquivo gerado abre nos visualizadores de referência; medidas do modelo = medidas do projeto (tolerância de 1 mm); determinismo (mesma revisão → mesmo arquivo).
+- **Pronto quando:** o Bronks abre uma proposta real no próprio celular, posiciona o móvel no cômodo e confere o tamanho com a trena.
+- RF: 090–091.
 
 ## Depois do lançamento
 Ciclo contínuo de [melhoria](../13-melhoria-continua/melhoria-continua.md). Gatilhos já mapeados: exportação LeoPlan se um cliente pedir (exige formato aceito pelo LeoPlan), multi-nó (ADR-0002), Qdrant (ADR-0010), corte guilhotinável para seccionadora (SPEC-002 §10), app de chão de fábrica (leitura de QR → `producao.peca.cortada`).

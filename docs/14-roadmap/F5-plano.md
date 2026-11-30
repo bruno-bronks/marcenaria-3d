@@ -40,6 +40,7 @@
 | F5.3 — Perguntar com fontes | Base de conhecimento por empresa + global (catálogo, fichas técnicas enviadas pelo usuário em PDF, boas práticas); busca full-text + reranking (A3); respostas sempre com citações ou "Não encontrei isso nas fontes" | 062 | Fichas técnicas reais dos fornecedores que ele usa |
 | F5.4 — GraphRAG | Grafo curado em tabelas de arestas (`Item —compatível_com→ Item`, `Ferragem —exige→ Furação`, `Material —tem_fita→ Fita`), usado na revisão e para sugerir substitutos | 061, 042 | Não |
 | F5.5 — Servidor MCP | `/mcp` (Streamable HTTP) com OAuth 2.1 pelo Zitadel e escopos; ferramentas só de leitura e simulação: `listar_projetos`, `obter_projeto`, `buscar_catalogo`, `calcular_corte`, `gerar_orcamento` (simula, não emite) | 063 | Testar a conexão de um cliente MCP (ex.: Claude) à conta dele |
+| F5.7 — Rascunho por fotos e vídeo (incluído em 2026-11-30) | Entrada de imagens (fotos ou quadros extraídos de um vídeo curto) no `gerar_layout`: a IA estima paredes, aberturas e pontos, e propõe módulos; todas as medidas vêm marcadas como **estimadas** e o editor exige confirmação antes de orçar. Evals com ambientes reais medidos na trena (erro medido e publicado) | 065 | Fotos/vídeos de ambientes reais com as medidas conferidas |
 | F5.6 — Sugerir item de catálogo | Referência desconhecida → item sugerido com `source = "ia-nao-verificado"`, revisado pelo usuário | 042 | Não |
 
 ## 4. Créditos de IA por plano (proposta, ajustável)
@@ -58,6 +59,5 @@ Valores confirmados pelo Bronks antes do F5.1 ir ao ar; ficam na tabela de plano
 SPEC → Z (se houver invariante: ex. créditos nunca negativos e débito idempotente por execução) → ADR → contrato → testes (com respostas gravadas do modelo) → código → SAST (Bandit, Semgrep, Trivy) → CI/CD → GitOps → evals com a API real.
 
 ## 6. Fora da F5 (registrado)
-- Geração a partir de foto ou planta (entrada de imagem no `gerar_layout`): depois da F5.1, se os evals de texto estiverem bons.
 - Ferramentas MCP que alteram dados.
 - Langfuse *self-hosted* (não cabe na VPS atual); os *traces* ficam no OpenTelemetry já existente.
