@@ -303,6 +303,24 @@ STATUS ::= rascunho | emitido | enviado | aprovado | recusado | expirado
 
 Transições válidas de status (derivadas): `rascunho → emitido → enviado → (aprovado | recusado | expirado)`. Qualquer outra transição é rejeitada (`ORC_TRANSICAO_INVALIDA`).
 
+### Créditos de IA (SPEC-006 R6)
+
+```
+┌─ CreditosIa ─────────────────────────────────────────
+│ limite : EMPRESA × MES → ℕ               -- décimos de crédito (plano.creditosIa × 10)
+│ debitos : EXECUCAO ⇸ (EMPRESA × MES × ℕ₁) -- cada execução debita uma vez
+├──────────────────────────────────────────────────────
+│ -- (Z38) nunca passa do limite do mês, e cada execução conta uma vez só
+│ ∀ e : EMPRESA; m : MES •
+│     Σ { x : dom debitos | debitos x = (e, m, _) • terceiro (debitos x) } ≤ limite (e, m)
+└──────────────────────────────────────────────────────
+
+Debitar ≙ [ ΔCreditosIa; x? : EXECUCAO; e? : EMPRESA; m? : MES; v? : ℕ₁; ok! : 𝔹 |
+    (x? ∈ dom debitos ∧ debitos' = debitos ∧ ok! = true) ∨                         -- idempotente
+    (x? ∉ dom debitos ∧ usado(e?, m?) + v? ≤ limite(e?, m?) ∧ debitos' = debitos ∪ {x? ↦ (e?, m?, v?)} ∧ ok! = true) ∨
+    (x? ∉ dom debitos ∧ usado(e?, m?) + v? > limite(e?, m?) ∧ debitos' = debitos ∧ ok! = false) ]
+```
+
 ## 6. Isolamento de tenant
 
 ```
@@ -479,6 +497,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z32, Z33 | para cada heurística e para `otimizada-v1`: Z7–Z14; `o.nChapas ≤ r.nChapas`; duas execuções iguais; mesmo resultado no Node e no navegador (E2E) | `packages/core/test/corte-otimizado.prop.test.ts`, `apps/web/e2e/corte.spec.ts` |
 | Z34 | retalhos de qualquer plano válido: dentro da área útil, lados ≥ 300, disjuntos (com kerf) das peças e entre si | `packages/core/test/retalhos.prop.test.ts` |
 | Z35, Z36 | módulos válidos com `s32` e `minifix`: furos dentro da peça; tambores = Ø 8 de topo = Ø 5 de minifix = `HAF-MINIFIX` | `packages/core/test/furacao.prop.test.ts` |
+| Z38 | débitos concorrentes e repetidos em ordem aleatória: soma do mês ≤ limite; mesmo `execucaoId` debita uma vez | `services/projeto-svc/test/creditos-ia.test.ts` |
 | Z37 | módulos válidos: cotas externas = medidas do módulo; cadeias somam largura e altura com valores positivos; furos da vista lateral = furos A/B da lateral esquerda | `packages/core/test/croqui.prop.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
 | Z30 | webhook e retorno repetidos, em ordem aleatória e concorrentes: um crédito por cobrança e por transação | `services/projeto-svc/test/assinatura.test.ts` |

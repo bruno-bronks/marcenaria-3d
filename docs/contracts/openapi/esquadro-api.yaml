@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.19.0
+  version: 1.20.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -1716,6 +1716,51 @@ paths:
         '404':
           $ref: '#/components/responses/NaoEncontrado'
 
+  /v1/creditos-ia:
+    get:
+      tags: [ia]
+      operationId: obterCreditosIa
+      summary: Créditos de IA da empresa no mês (SPEC-006 R6)
+      description: Todos os papéis leem. A empresa vem do token. Valores em créditos com uma casa decimal.
+      responses:
+        '200':
+          description: Saldo do mês corrente (fuso de Brasília).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditosIa'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+
+  /v1/ia/estado:
+    get:
+      tags: [ia]
+      operationId: obterEstadoIa
+      summary: Se a IA está disponível para esta empresa agora (SPEC-006 R12)
+      description: >-
+        O editor consulta antes de mostrar as ações de IA. `disponivel = false` quando o serviço de IA não tem chave,
+        o provedor está fora (circuit breaker aberto) ou a empresa não tem créditos.
+      responses:
+        '200':
+          description: Estado da IA.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [disponivel, motivo, creditos]
+                properties:
+                  disponivel:
+                    type: boolean
+                  motivo:
+                    type: [string, 'null']
+                    enum: [sem-chave, provedor-indisponivel, sem-creditos, null]
+                  creditos:
+                    oneOf:
+                      - $ref: '#/components/schemas/CreditosIa'
+                      - type: 'null'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+
   /v1/ia/gerar:
     post:
       tags: [ia]
@@ -1762,7 +1807,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Token Keycloak para chamadas serviço a serviço e agentes MCP.
+      description: Access token JWT do Zitadel, para chamadas serviço a serviço e agentes MCP.
 
   headers:
     ETag:
@@ -3185,6 +3230,28 @@ components:
           type: [integer, 'null']
           minimum: 1
           description: null = sem limite.
+    CreditosIa:
+      type: object
+      required: [plano, limite, usados, restantes, renovaEm]
+      properties:
+        plano:
+          $ref: '#/components/schemas/PlanoId'
+        limite:
+          type: number
+          minimum: 0
+          multipleOf: 0.1
+        usados:
+          type: number
+          minimum: 0
+          multipleOf: 0.1
+        restantes:
+          type: number
+          minimum: 0
+          multipleOf: 0.1
+        renovaEm:
+          type: string
+          format: date-time
+          description: Início do próximo mês, 00:00 em America/Sao_Paulo.
     Assinatura:
       type: object
       required: [plano, situacao, planoPago, fimTeste, fimPago, fimCarencia, limites, uso, aviso, cobrancaHabilitada]
