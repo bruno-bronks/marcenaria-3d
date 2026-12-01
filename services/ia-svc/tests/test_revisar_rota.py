@@ -191,15 +191,16 @@ async def test_prazo_estourado_estorna(
 
 async def test_batida(projeto: respx.MockRouter, config: Config, emissor: Emissor, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(modulo_revisar, "BATIDA_S", 0.01)
-    revisor = RevisorFalso()
-    original = revisor.revisar
+    # O core é consultado ANTES de o fluxo abrir (antes do débito); quem demora com o fluxo aberto é o modelo.
+    modelo = ModeloFalso(resposta(saida_revisao()))
+    original = modelo.create
 
-    async def devagar(*a: Any) -> Any:
-        await asyncio.sleep(0.05)
-        return await original(*a)
+    async def devagar(**kw: Any) -> Any:
+        await asyncio.sleep(0.2)
+        return await original(**kw)
 
-    revisor.revisar = devagar  # type: ignore[method-assign]
-    r = await revisar(montar(config, ModeloFalso(resposta(saida_revisao())), revisor), emissor)
+    modelo.create = devagar  # type: ignore[method-assign]
+    r = await revisar(montar(config, modelo, RevisorFalso()), emissor)
     assert ": ping\n\n" in r.text
     assert eventos(r.text)[-1][0] == "revisao"
 
