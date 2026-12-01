@@ -17,20 +17,20 @@ const de = (a: AchadoRevisao[], codigo: string) => a.filter((x) => x.codigo === 
 
 describe("formato do achado (contrato AchadoRevisao)", () => {
   it("origem regra, id = código:id do módulo, índice e id do módulo, textos em pt-BR com as medidas", () => {
-    const b = mod("balcao", { id: "b1", nome: "Balcão pia" });
+    const b = mod("balcao", { id: "b1", nome: "Balcão pia", h: 700 });   // 800 + 30 de tampo assumido = 830
     const [a] = de(revisar([b]), "REV_ALTURA_BANCADA");
     expect(a).toMatchObject({
       id: "REV_ALTURA_BANCADA:b1", origem: "regra", severidade: "media", categoria: "ergonomia",
       modulo: 0, moduloId: "b1", codigo: "REV_ALTURA_BANCADA",
     });
-    expect(a!.mensagem).toContain("820 mm");
+    expect(a!.mensagem).toContain("830 mm");
     expect(a!.mensagem).toContain("«Balcão pia»");
-    expect(a!.sugestao).toContain("suba 30 mm");
+    expect(a!.sugestao).toContain("suba 20 mm");
     expect(a!.mensagem.length).toBeLessThanOrEqual(500);
   });
 
   it("ids repetidos de módulo não repetem o id do achado", () => {
-    const a = revisar([mod("balcao", { id: "x" }), mod("balcao", { id: "x", x: 1000 })]);
+    const a = revisar([mod("balcao", { id: "x", h: 700 }), mod("balcao", { id: "x", x: 1000, h: 700 })]);
     const ids = de(a, "REV_ALTURA_BANCADA").map((x) => x.id);
     expect(ids).toEqual(["REV_ALTURA_BANCADA:x", "REV_ALTURA_BANCADA:x@1"]);
   });
@@ -110,17 +110,23 @@ describe("REV_FORA_DO_AMBIENTE (geometria, alta)", () => {
 });
 
 describe("REV_ALTURA_BANCADA (ergonomia, média)", () => {
-  it("T-SPEC-006-11: balcão com topo a 820 mm", () => {
-    const [a] = de(revisar([mod("balcao")]), "REV_ALTURA_BANCADA");
+  it("T-SPEC-006-11: balcão com a caixa a 800 mm, sem tampo no projeto (830 com o tampo de pedra assumido)", () => {
+    const [a] = de(revisar([mod("balcao", { h: 700 })]), "REV_ALTURA_BANCADA");
     expect(a).toMatchObject({ severidade: "media", modulo: 0 });
+    expect(a!.mensagem).toContain("830 mm");
+    expect(a!.mensagem).toContain("tampo de pedra de 30 mm");
+  });
+  it("balcão padrão (720 sobre pés de 100) não gera alerta: 820 + 30 de tampo = 850", () => {
+    expect(codigos(revisar([mod("balcao")]))).not.toContain("REV_ALTURA_BANCADA");
   });
   it("limites exatos: 850 e 950 passam; 849 e 951 não", () => {
     const topo = (h: number) => codigos(revisar([mod("balcao", { y: 100, h })])).includes("REV_ALTURA_BANCADA");
-    expect(topo(750)).toBe(false);
-    expect(topo(850)).toBe(false);
-    expect(topo(749)).toBe(true);
-    expect(topo(851)).toBe(true);
-    expect(de(revisar([mod("balcao", { h: 851 })]), "REV_ALTURA_BANCADA")[0]!.sugestao).toContain("baixe 1 mm");
+    // sem tampo no projeto, soma 30 mm: caixa de 720 a 820 mm sobre pés de 100 fica entre 850 e 950
+    expect(topo(720)).toBe(false);
+    expect(topo(820)).toBe(false);
+    expect(topo(719)).toBe(true);
+    expect(topo(821)).toBe(true);
+    expect(de(revisar([mod("balcao", { y: 100, h: 821 })]), "REV_ALTURA_BANCADA")[0]!.sugestao).toContain("baixe 1 mm");
   });
   it("com tampo apoiado sobre ele, vale o topo do tampo", () => {
     const a = revisar([mod("balcao", { x: 0 }), mod("tampo", { x: 0, w: 800, y: 820, h: 36, nome: "Bancada" })]);
@@ -130,9 +136,10 @@ describe("REV_ALTURA_BANCADA (ergonomia, média)", () => {
     expect(de(b, "REV_ALTURA_BANCADA")[0]!.mensagem).toContain("com o tampo");
   });
   it("tampo longe (outra pegada ou muito acima) não conta", () => {
-    expect(codigos(revisar([mod("balcao", { x: 0 }), mod("tampo", { x: 900, w: 800, y: 820 })]))).toContain("REV_ALTURA_BANCADA");
-    expect(codigos(revisar([mod("balcao", { x: 0 }), mod("tampo", { x: 0, w: 800, y: 871 })]))).toContain("REV_ALTURA_BANCADA");
-    expect(codigos(revisar([mod("balcao", { x: 0 }), mod("tampo", { x: 0, w: 800, y: 870 })]))).not.toContain("REV_ALTURA_BANCADA");
+    // balcão com a caixa a 800 mm: sem tampo que conte, 800 + 30 assumidos = 830 (alerta); com tampo apoiado, vale o tampo
+    expect(codigos(revisar([mod("balcao", { x: 0, h: 700 }), mod("tampo", { x: 900, w: 800, y: 800 })]))).toContain("REV_ALTURA_BANCADA");
+    expect(codigos(revisar([mod("balcao", { x: 0, h: 700 }), mod("tampo", { x: 0, w: 800, y: 851 })]))).toContain("REV_ALTURA_BANCADA");
+    expect(codigos(revisar([mod("balcao", { x: 0, h: 700 }), mod("tampo", { x: 0, w: 800, y: 850 })]))).not.toContain("REV_ALTURA_BANCADA");
   });
   it("só vale para balcão", () => {
     expect(codigos(revisar([mod("gaveteiro"), mod("estante", { x: 1000 })]))).not.toContain("REV_ALTURA_BANCADA");

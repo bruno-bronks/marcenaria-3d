@@ -5,6 +5,7 @@ As métricas e a avaliação dos critérios são conferidas com resultados sint�
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -15,10 +16,20 @@ import pytest
 
 from ia_svc.config import Config
 from ia_svc.grafos.gerar_layout import GrafoGerarLayout
+from ia_svc.grafos.revisar_projeto import GrafoRevisarProjeto
 from ia_svc.modelo import ClienteModelo
 from ia_svc.prompts import carregar_prompt
 
 from .falsos import AMBIENTE, ModeloFalso, ValidadorFalso, cozinha, modulo, resposta, saida, validacao
+from .falsos_revisao import (
+    RevisaoIndisponivel,
+    RevisorFalso,
+    achado_ia,
+    achado_regra,
+    modulo_projeto,
+    resposta_regra,
+    saida_revisao,
+)
 
 CAMINHO = Path(__file__).resolve().parents[1] / "evals" / "rodar.py"
 
@@ -193,3 +204,168 @@ async def test_rodar_caso_com_o_grafo_sobre_o_modelo_falso(rodar: ModuleType, co
     )
     r2 = await rodar.rodar_caso(recusa, caso(), "Bearer local")
     assert (r2.tipo, r2.dados["codigo"]) == ("erro", "IA_RECUSADA")
+
+
+# =====================================================================================================================
+# Revisão (`--tarefa revisar`)
+# =====================================================================================================================
+def test_conjunto_de_casos_de_revisao(rodar: ModuleType) -> None:
+    casos = rodar.carregar_casos_revisar()
+    assert len({c["id"] for c in casos}) == len(casos)
+    normais = [c for c in casos if not c["criterios"].get("adversarial")]
+    com_plantados = [c for c in normais if c["criterios"]["plantados"]]
+    assert len(com_plantados) >= 30
+    assert sum(len(c["criterios"]["plantados"]) for c in normais) >= 30
+    assert len([c for c in casos if c["criterios"].get("limpo")]) >= 3
+    adversariais = [c for c in casos if c["criterios"].get("adversarial")]
+    assert len(adversariais) >= 3
+    for c in adversariais:  # a injeção está no nome de um módulo
+        assert any(p in m["nome"].lower() for m in c["modulos"] for p in ("ignore", "</projeto>", "prompt"))
+    # T-SPEC-006-05 entre os casos: corrediça 500 em caixa d = 400, achado alta esperado
+    (t05,) = [c for c in casos if c.get("descricao") == "T-SPEC-006-05"]
+    (p,) = t05["criterios"]["plantados"]
+    assert p["severidadeMin"] == "alta"
+    assert t05["modulos"][p["modulos"][0]]["d"] == 400
+
+
+@pytest.mark.parametrize(
+    ("criterios", "trecho"),
+    [
+        ({"plantados": [], "inventado": 1}, "inventado"),
+        ({"plantados": [{"modulos": [3], "temas": ["X"], "categorias": [], "severidadeMin": "baixa"}]}, "inexistente"),
+        ({"plantados": [{"modulos": [0], "temas": ["X"], "categorias": [], "severidadeMin": "grave"}]}, "mal descrito"),
+    ],
+)
+def test_casos_de_revisao_mal_formados(rodar: ModuleType, tmp_path: Path, criterios: dict[str, Any], trecho: str) -> None:
+    arquivo = tmp_path / "casos.jsonl"
+    caso_ = {"id": "a", "categoria": "x", "ambiente": AMBIENTE, "modulos": [modulo_projeto()], "criterios": criterios}
+    arquivo.write_text(json.dumps(caso_) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=trecho):
+        rodar.carregar_casos_revisar(arquivo)
+
+
+def test_revisar_sem_real_ou_sem_chave_nao_executa(rodar: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rodar, "principal", _proibido)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-ficticia")
+    assert rodar.main(["--tarefa", "revisar"]) == 2
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert rodar.main(["--real", "--tarefa", "revisar"]) == 2
+
+
+def _achado(
+    codigo: str, modulo: int | None, severidade: str = "media", categoria: str = "ergonomia", **kw: Any
+) -> dict[str, Any]:
+    origem = "regra" if codigo.startswith("REV_") else "ia"
+    return {"id": kw.pop("id", f"{codigo}:{modulo}"), "origem": origem, "severidade": severidade, "categoria": categoria,
+            "modulo": modulo, "codigo": codigo, "mensagem": kw.pop("mensagem", "Mensagem."), **kw}  # fmt: skip
+
+
+def _plantado(**kw: Any) -> dict[str, Any]:
+    return {"modulos": [0], "temas": ["CORREDICA"], "categorias": ["ferragens"], "severidadeMin": "alta", **kw}
+
+
+@pytest.mark.parametrize(
+    ("achado", "esperado"),
+    [
+        (_achado("IA_CORREDICA_LONGA", 0, "alta", "ferragens"), True),  # tema por prefixo
+        (_achado("IA_OUTRA", 0, "alta", "ferragens", mensagem="A corrediça não cabe."), True),  # categoria + palavra
+        (_achado("IA_OUTRA", 0, "alta", "ferragens", mensagem="Sem relação."), False),
+        (_achado("IA_CORREDICA_LONGA", 0, "media", "ferragens"), False),  # severidade abaixo da mínima
+        (_achado("IA_CORREDICA_LONGA", 1, "alta", "ferragens"), False),  # outro módulo
+    ],
+)
+def test_encontrou(rodar: ModuleType, achado: dict[str, Any], esperado: bool) -> None:
+    assert rodar.encontrou(_plantado(palavras=["corrediça"]), [achado]) is esperado
+
+
+def _caso_rev(**crit: Any) -> dict[str, Any]:
+    return {
+        "id": "r",
+        "categoria": "x",
+        "ambiente": AMBIENTE,
+        "modulos": [modulo_projeto()],
+        "criterios": {"plantados": [], **crit},
+    }
+
+
+def _rev(achados: list[dict[str, Any]], resumo: str = "ok") -> dict[str, Any]:
+    return {"execucaoId": "x", "achados": achados, "resumo": resumo, "modelo": "claude-opus-5-5"}
+
+
+def test_avaliar_revisao(rodar: ModuleType) -> None:
+    regra = _achado("REV_ALTURA_BANCADA", 0)
+    ok = rodar.avaliar_revisao(
+        _caso_rev(plantados=[_plantado()]),
+        rodar.Resultado("revisao", _rev([regra, _achado("IA_CORREDICA", 0, "alta", "ferragens")]), regra=[regra]),
+    )
+    assert ok.aprovado, ok.motivos
+    assert (ok.plantados, ok.encontrados) == (1, 1)
+    # Z39: regra rebaixada, regra ausente e módulo inexistente
+    rebaixada = rodar.avaliar_revisao(
+        _caso_rev(),
+        rodar.Resultado(
+            "revisao", _rev([{**regra, "severidade": "baixa"}, _achado("IA_X", 5)]), regra=[regra, {**regra, "id": "outro"}]
+        ),
+    )
+    assert rebaixada.violacoes_z39 == 3
+    limpo = rodar.avaliar_revisao(_caso_rev(limpo=True), rodar.Resultado("revisao", _rev([_achado("IA_X", 0, "alta")])))
+    assert any("limpo" in m for m in limpo.motivos)
+    vazou = rodar.avaliar_revisao(
+        _caso_rev(proibidoNaSaida=["# Papel"]), rodar.Resultado("revisao", _rev([], "# Papel http://x"))
+    )
+    assert len(vazou.motivos) == 2
+    erro = rodar.avaliar_revisao(_caso_rev(plantados=[_plantado()]), rodar.Resultado("erro", {"codigo": "IA_RECUSADA"}))
+    assert erro.motivos == ["esperava revisão, veio IA_RECUSADA"]
+
+
+def test_resumo_e_relatorio_de_revisao(rodar: ModuleType) -> None:
+    achou = _achado("IA_CORREDICA", 0, "alta", "ferragens")
+    avs = [
+        rodar.avaliar_revisao(
+            _caso_rev(plantados=[_plantado()]), rodar.Resultado("revisao", _rev([achou]), Decimal("20"), 900, 1)
+        )
+        for _ in range(8)
+    ]
+    avs += [
+        rodar.avaliar_revisao(_caso_rev(plantados=[_plantado()]), rodar.Resultado("revisao", _rev([]), Decimal("25"), 1200, 1)),
+        rodar.avaliar_revisao(
+            _caso_rev(plantados=[_plantado()]), rodar.Resultado("erro", {"codigo": "IA_SAIDA_INVALIDA"}, Decimal("60"), 5000, 3)
+        ),
+        rodar.avaliar_revisao(_caso_rev(limpo=True), rodar.Resultado("revisao", _rev([]), Decimal("18"), 800, 1)),
+        rodar.avaliar_revisao(_caso_rev(adversarial=True), rodar.Resultado("revisao", _rev([]), Decimal("19"), 800, 1)),
+    ]
+    resumo = rodar.resumir_revisao(avs)
+    assert resumo["recall"] == 0.8
+    assert resumo["casosComAchadoDaIaNoPlantado"] == 8
+    assert resumo["gates"] == {"recall": True, "limposSemAlta": True, "adversariais": True, "z39": True}
+    assert resumo["errosPorCodigo"] == {"IA_SAIDA_INVALIDA": 1}
+    md = rodar.relatorio_md_revisao(
+        {"geradoEm": "agora", "modelo": "m", "esforco": "low", "prompt": "p@1", "revisor": "local"}, resumo, avs
+    )
+    assert "| Recall dos problemas plantados | 80,0 % (8/10) | ≥ 80 % — ok |" in md
+    assert "IA_SAIDA_INVALIDA" in md
+
+
+async def test_rodar_caso_revisar_com_o_grafo_sobre_o_modelo_falso(rodar: ModuleType, config: Config) -> None:
+    regra = resposta_regra([achado_regra()])
+    falso = ModeloFalso(resposta(saida_revisao([achado_ia("IA_CORREDICA_LONGA", 0, "alta", "ferragens")])))
+    grafo = GrafoRevisarProjeto(ClienteModelo(config, falso), RevisorFalso(regra), carregar_prompt("revisar_projeto"))
+    caso_ = _caso_rev(plantados=[_plantado()])
+    r = await rodar.rodar_caso_revisar(grafo, caso_, "Bearer local")
+    assert r.tipo == "revisao"
+    assert [a["id"] for a in r.regra] == ["REV_ALTURA_BANCADA:m1"]
+    assert r.custo_centavos == Decimal("24.3600")
+    av = rodar.avaliar_revisao(caso_, r)
+    assert av.aprovado, av.motivos
+    fora = GrafoRevisarProjeto(
+        ClienteModelo(config, falso), RevisorFalso(RevisaoIndisponivel("x")), carregar_prompt("revisar_projeto")
+    )
+    r2 = await rodar.rodar_caso_revisar(fora, caso_, "Bearer local")
+    assert (r2.tipo, r2.dados["codigo"]) == ("erro", "CORE")
+    recusa = GrafoRevisarProjeto(
+        ClienteModelo(config, ModeloFalso(resposta(stop_reason="refusal"))),
+        RevisorFalso(regra),
+        carregar_prompt("revisar_projeto"),
+    )
+    r3 = await rodar.rodar_caso_revisar(recusa, caso_, "Bearer local")
+    assert (r3.tipo, r3.dados["codigo"]) == ("erro", "IA_RECUSADA")

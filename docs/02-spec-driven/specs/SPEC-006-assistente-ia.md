@@ -46,7 +46,7 @@ Acelerar o projeto e a revisão com IA **sem nunca comprometer a corretude**: a 
   |---|---|---|---|
   | `REV_SOBREPOSICAO` | geometria | alta | dois módulos ocupam o mesmo volume (caixas em x, y, z com rotação) |
   | `REV_FORA_DO_AMBIENTE` | geometria | alta | módulo passa de `room.w`, `room.d` ou `room.h` |
-  | `REV_ALTURA_BANCADA` | ergonomia | média | topo do balcão (com tampo sobre ele, se houver) fora de 850–950 |
+  | `REV_ALTURA_BANCADA` | ergonomia | média | topo do balcão fora de 850–950: com módulo de tampo sobre ele, vale o topo do tampo; sem tampo no projeto, soma 30 mm de tampo de pedra (que não costuma ser desenhado) |
   | `REV_AEREO_BAIXO` | ergonomia | média | aéreo com a base a menos de 450 acima do topo do balcão logo abaixo (mesma faixa de parede) |
   | `REV_AEREO_ALTO` | ergonomia | baixa | topo do aéreo acima de 2300 do chão (alcance) |
   | `REV_PROFUNDIDADE` | ergonomia | baixa | balcão com d < 500, ou aéreo com d > 400 |
@@ -73,7 +73,7 @@ Acelerar o projeto e a revisão com IA **sem nunca comprometer a corretude**: a 
 | T-SPEC-006-07 | Empresa no plano Inicial (5 créditos) faz a 6ª geração no mês | `429 IA_LIMITE_PLANO`; o modelo não é chamado |
 | T-SPEC-006-08 | Mesmo `execucaoId` debitado duas vezes (repetição de rede) | Um único débito |
 | T-SPEC-006-09 | 10 débitos concorrentes com saldo para 3 | Exatamente 3 aceitos (Z38) |
-| T-SPEC-006-11 | Balcão com topo a 820 mm | `REV_ALTURA_BANCADA` (média) |
+| T-SPEC-006-11 | Balcão com a caixa a 800 mm, sem tampo no projeto (830 com o tampo assumido) | `REV_ALTURA_BANCADA` (média); o balcão padrão (820 + 30 = 850) não gera alerta |
 | T-SPEC-006-12 | Aéreo 300 mm acima do balcão | `REV_AEREO_BAIXO` (média) |
 | T-SPEC-006-13 | IA devolve achado que contradiz/omite um de regra | revisão final contém todos os de regra, com a severidade original (Z39) |
 | T-SPEC-006-10 | Chamada a `/interno/engenharia/validar` pelo BFF | `404` (o BFF não repassa `/interno/*`) |

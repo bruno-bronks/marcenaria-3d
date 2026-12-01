@@ -61,15 +61,15 @@ const modulo = (tipo: TipoModulo, over: Partial<Modulo> = {}): Modulo => criarMo
 const codigos = (j: { achados: { codigo: string }[] }) => j.achados.map((a) => a.codigo);
 
 describe("POST /interno/engenharia/revisar — achados e resumo", () => {
-  it("T-SPEC-006-11: balcão com topo a 820 mm → REV_ALTURA_BANCADA (média), no formato AchadoRevisao", async () => {
-    const r = await revisar({ ambiente: AMBIENTE, modulos: [modulo("balcao", { id: "b1", nome: "Balcão pia" })] });
+  it("T-SPEC-006-11: balcão com a caixa a 800 mm, sem tampo (830 com o tampo assumido) → REV_ALTURA_BANCADA (média), no formato AchadoRevisao", async () => {
+    const r = await revisar({ ambiente: AMBIENTE, modulos: [modulo("balcao", { id: "b1", nome: "Balcão pia", h: 700 })] });
     expect(r.statusCode).toBe(200);
     expect(r.headers["content-type"]).toContain("application/json");
     const j = r.json();
     const a = j.achados.find((x: { codigo: string }) => x.codigo === "REV_ALTURA_BANCADA");
     expect(a).toEqual({
       id: "REV_ALTURA_BANCADA:b1", origem: "regra", severidade: "media", categoria: "ergonomia", modulo: 0, moduloId: "b1",
-      codigo: "REV_ALTURA_BANCADA", mensagem: expect.stringContaining("820 mm"), sugestao: expect.any(String),
+      codigo: "REV_ALTURA_BANCADA", mensagem: expect.stringContaining("830 mm"), sugestao: expect.any(String),
     });
     for (const x of j.achados) expect(Object.keys(x).every((k) => ["id", "origem", "severidade", "categoria", "modulo", "moduloId", "codigo", "mensagem", "sugestao"].includes(k))).toBe(true);
     expect(j.resumo).toMatchObject({ modulos: 1, temSobra: false });

@@ -8,6 +8,7 @@
     papeisDaConta, podeGerarComIa, sobreposicoes, type EstadoIa, type ProgressoIa, type PropostaLayout,
   } from "../lib/ia";
   import { brl, medidas, n1 } from "../lib/formato";
+  import PainelRevisaoIa from "./PainelRevisaoIa.svelte";
 
   let { editor, conta, avisar, f }: { editor: Editor; conta?: Conta; avisar?: (m: string) => void; f?: typeof fetch } = $props();
 
@@ -23,13 +24,14 @@
   let controle: AbortController | undefined;
   let campo = $state<HTMLTextAreaElement>();
   let titulo = $state<HTMLElement>();
+  let revisando = $state(false);   // revisão pela IA em andamento (PainelRevisaoIa): não gera ao mesmo tempo
 
   const estadoConta = $derived(conta?.estado ?? null);
   const papeis = $derived(papeisDaConta(estadoConta));
   const podeUsar = $derived(!!conta && conta.autenticado && podeGerarComIa(papeis));
   const creditos = $derived(estado !== "carregando" && estado ? estado.creditos : null);
   const tamanho = $derived(descricao.trim().length);
-  const podeGerar = $derived(fase === "form" && tamanho >= DESCRICAO_MIN && descricao.length <= DESCRICAO_MAX);
+  const podeGerar = $derived(fase === "form" && !revisando && tamanho >= DESCRICAO_MIN && descricao.length <= DESCRICAO_MAX);
   const ambienteIgual = $derived(!proposta || !ambienteMudou(proposta.ambiente, editor.projeto.room));
   const colisoes = $derived(proposta ? sobreposicoes(proposta.modulos, editor.projeto.modules) : []);
   const colisoesExistentes = $derived(colisoes.filter((c) => c.existente));
@@ -228,6 +230,9 @@
   {#if podeUsar}
     {#if erro}<p class="msg erro" role="alert" data-testid="ia-erro">{erro}</p>{/if}
     {#if info}<p class="msg" role="status" data-testid="ia-info">{info}</p>{/if}
+    {#if estado !== "carregando"}
+      <PainelRevisaoIa {editor} {creditos} disponivel={!!estado?.disponivel} bloqueado={fase === "gerando"} bind:ocupado={revisando} aoTerminar={() => void carregarEstado()} {f} />
+    {/if}
   {/if}
 </section>
 

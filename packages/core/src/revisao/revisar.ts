@@ -31,6 +31,8 @@ export interface OpcoesRevisao {
 /** Limites da tabela da R18, em mm (e fração, para a chapa ociosa). */
 export const LIMITES_REVISAO = {
   bancadaMin: 850, bancadaMax: 950,
+  /** Tampo de pedra que não é desenhado no projeto: somado quando não há módulo de tampo sobre o balcão. */
+  tampoAssumido: 30,
   aereoFolgaMin: 450, aereoTopoMax: 2300,
   balcaoProfMin: 500, aereoProfMax: 400,
   gavetaLarguraMax: 1000,
@@ -171,9 +173,12 @@ export function revisarProjeto(projeto: Projeto, resultado?: ResultadoProjeto, o
 
     // REV_ALTURA_BANCADA
     if (ehBalcao(m)) {
-      const { topo, tampo } = topoEfetivo(i);
+      const efetivo = topoEfetivo(i), tampo = efetivo.tampo;
+      // Sem módulo de tampo, a bancada de pedra existe mas não está desenhada: conta a espessura usual.
+      const topo = efetivo.topo + (tampo === null ? L.tampoAssumido : 0);
       if (topo < L.bancadaMin || topo > L.bancadaMax) {
-        const comTampo = tampo !== null ? ` com o tampo ${nomeDe(modulos[tampo]!, tampo)}` : "";
+        const comTampo = tampo !== null ? ` com o tampo ${nomeDe(modulos[tampo]!, tampo)}`
+          : ` (contando um tampo de pedra de ${L.tampoAssumido} mm, que não está no projeto)`;
         const ajuste = topo < L.bancadaMin ? `suba ${mm(L.bancadaMin - topo)}` : `baixe ${mm(topo - L.bancadaMax)}`;
         doModulo(i, "REV_ALTURA_BANCADA", "ergonomia", "media",
           `A bancada do balcão ${nome}${comTampo} fica a ${mm(topo)} do chão, fora da faixa usual de ${L.bancadaMin} a ${L.bancadaMax} mm.`,

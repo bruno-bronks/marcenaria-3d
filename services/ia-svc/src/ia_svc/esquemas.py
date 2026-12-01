@@ -169,3 +169,156 @@ class PropostaLayout(BaseModel):
     avisos: list[Annotated[str, Field(max_length=300)]] = Field(max_length=20)
     validacao: ValidacaoProposta
     modelo: str
+
+
+# =====================================================================================================================
+# Revisão do projeto (contrato 1.22.0: `/v1/ia/revisar`, `AchadoRevisao`, `RevisaoProjeto`; SPEC-006 R18–R19, Z39)
+# =====================================================================================================================
+Ref = Annotated[str, Field(pattern=r"^[A-Z0-9][A-Z0-9._-]{1,63}$")]
+Severidade = Literal["alta", "media", "baixa"]
+Categoria = Literal["geometria", "ergonomia", "estrutura", "ferragens", "aproveitamento", "custo", "outros"]
+# A IA não fala de geometria (sobreposição e limites do ambiente são da regra, R18).
+CategoriaIa = Literal["ergonomia", "ferragens", "estrutura", "aproveitamento", "custo", "outros"]
+ACHADOS_MAX = 80
+ACHADOS_IA_MAX = 30
+
+
+class OverridePeca(BaseModel):
+    """`ov[chave]` do schema `Modulo`: repassado ao producao-svc como veio (o core valida furos e rasgos)."""
+
+    model_config = ConfigDict(extra="ignore")
+    mat: Ref | None = None
+    edges: list[Literal[0, 1]] | None = Field(default=None, min_length=4, max_length=4)
+    ops: list[dict[str, Any]] | None = Field(default=None, max_length=200)
+
+
+class ModuloProjeto(BaseModel):
+    """Schema `Modulo` (o módulo do editor). Campos fora do contrato são descartados antes de seguir para o core."""
+
+    model_config = ConfigDict(extra="ignore", strict=True)
+    id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+    type: TipoModulo
+    nome: str = Field(max_length=80)
+    # Única folga em relação ao `Modulo` do contrato (a mesma da rota interna, R19): x e z podem ser negativos (o
+    # canto de um módulo girado 90°/270° fica fora do piso quando a pegada encosta na parede) e a posição pode ser
+    # fracionária (arrasto no editor). A posição é o que a revisão avalia (REV_FORA_DO_AMBIENTE).
+    x: int | float = Field(ge=-20000, le=20000, allow_inf_nan=False)
+    y: int | float = Field(ge=0, le=20000, allow_inf_nan=False)
+    z: int | float = Field(ge=-20000, le=20000, allow_inf_nan=False)
+    rot: Rotacao
+    w: int = Field(ge=150, le=3000)
+    h: int = Field(ge=18, le=2750)
+    d: int = Field(ge=18, le=1200)
+    t: Literal[15, 18, 25]
+    doors: int | None = Field(default=None, ge=0, le=6)
+    drawers: int | None = Field(default=None, ge=0, le=8)
+    drawerPos: Literal["topo", "base"] | None = None  # noqa: N815
+    uso: Literal["livros", "louca", "roupas", "decoracao"] | None = None
+    s32: bool | None = None
+    minifix: bool | None = None
+    shelves: int | None = Field(default=None, ge=0, le=12)
+    div: int | None = Field(default=None, ge=0, le=6)
+    feet: bool | None = None
+    panel: bool | None = None
+    top: bool | None = None
+    mat: Ref | None = None
+    matF: Ref | None = None  # noqa: N815
+    matB: Ref | None = None  # noqa: N815
+    hinge: Ref | None = None
+    slide: Ref | None = None
+    handle: Ref | None = None
+    ov: dict[Annotated[str, Field(max_length=80)], OverridePeca] | None = Field(default=None, max_length=200)
+
+
+class PedidoRevisar(BaseModel):
+    """Corpo de `POST /v1/ia/revisar` (additionalProperties: false)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    ambiente: Ambiente
+    modulos: list[ModuloProjeto] = Field(min_length=1, max_length=MODULOS_MAX)
+    settings: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _ids_unicos(self) -> Self:
+        if len({m.id for m in self.modulos}) != len(self.modulos):
+            raise ValueError("os ids dos módulos precisam ser únicos")
+        return self
+
+
+class AchadoRevisao(BaseModel):
+    """Schema `AchadoRevisao`. `modulo` = índice em `modulos`; null = projeto inteiro.
+
+    Lido da rota interna com `extra="ignore"` (campo novo do core não derruba a revisão); serializado só com os campos
+    do contrato (additionalProperties: false)."""
+
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(min_length=1, max_length=120)
+    origem: Literal["regra", "ia"]
+    severidade: Severidade
+    categoria: Categoria
+    modulo: int | None = Field(ge=0)
+    moduloId: str | None = None  # noqa: N815
+    codigo: str = Field(min_length=1, max_length=60)
+    mensagem: str = Field(max_length=500)
+    sugestao: str | None = Field(default=None, max_length=500)
+
+
+class AproveitamentoGrupo(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    material: str = Field(max_length=64)
+    espessura: float = Field(ge=0)
+    chapas: int = Field(ge=0)
+    ocupacao: float = Field(ge=0, le=1)
+
+
+class ResumoRevisao(BaseModel):
+    """`resumo` da rota interna `/interno/engenharia/revisar` (corte com o catálogo da empresa)."""
+
+    model_config = ConfigDict(extra="ignore")
+    modulos: int = Field(ge=0)
+    pecas: int = Field(ge=0)
+    chapas: int = Field(ge=0)
+    temSobra: bool  # noqa: N815
+    totalCentavos: int  # noqa: N815
+    aproveitamento: list[AproveitamentoGrupo] = Field(default_factory=list, max_length=100)
+
+
+class RespostaRevisaoRegra(BaseModel):
+    """Resposta 200 de `POST {UPSTREAM_PRODUCAO}/interno/engenharia/revisar`: achados de regra (R18) + resumo do corte."""
+
+    model_config = ConfigDict(extra="ignore")
+    achados: list[AchadoRevisao]
+    resumo: ResumoRevisao
+
+
+# ---------- saída do modelo (saída estruturada) ----------
+class AchadoIa(BaseModel):
+    """Um achado como o modelo devolve (schema estrito; `id`, `origem` e `moduloId` são do servidor)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    severidade: Severidade = Field(
+        description="alta = risco de falha, quebra ou retrabalho; media = conforto/uso; baixa = melhoria."
+    )
+    categoria: CategoriaIa
+    modulo: int | None = Field(description="Índice do módulo em <projeto> (começa em 0); null = projeto inteiro.")
+    codigo: str = Field(
+        min_length=3, max_length=60, description="Código curto em maiúsculas, começando por IA_ (ex.: IA_CORREDICA_LONGA)."
+    )
+    mensagem: str = Field(min_length=1, max_length=500, description="O problema, em uma ou duas frases (pt-BR).")
+    sugestao: str = Field(max_length=500, description="Como resolver, em uma frase (pt-BR); vazio se não houver.")
+
+
+class SaidaRevisarProjeto(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    achados: list[AchadoIa] = Field(max_length=ACHADOS_IA_MAX)
+    resumo: str = Field(min_length=1, max_length=1500, description="Avaliação geral curta do projeto para o marceneiro (pt-BR).")
+
+
+# ---------- evento final ----------
+class RevisaoProjeto(BaseModel):
+    """Schema `RevisaoProjeto`. Os achados de regra nunca são cortados (Z39); a IA ocupa as vagas até 80."""
+
+    execucaoId: str  # noqa: N815
+    achados: list[AchadoRevisao]
+    resumo: str = Field(max_length=1500)
+    modelo: str

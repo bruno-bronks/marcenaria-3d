@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.1 — grafo `gerar_layout` efetivo da F5.1) |
+| Status | Aprovado (v1.2 — grafos `gerar_layout` (F5.1) e `revisar_projeto` (F5.2) efetivos) |
 | Fase | 08 — Microserviços (ia-svc) |
 | Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md) |
 | Saídas | `services/ia`, suíte de evals |
@@ -87,6 +87,46 @@ stateDiagram-v2
 
 ## 3. Grafo `revisar_projeto` (RF-061)
 
+### 3.1 Grafo efetivo (F5.2)
+
+Implementado em `services/ia-svc/src/ia_svc/grafos/revisar_projeto.py` (LangGraph 1.2), exposto por `POST /v1/ia/revisar` (SSE; contrato 1.22.0; SPEC-006 R18, R19, Z39). Prompt de sistema em `services/ia-svc/prompts/revisar_projeto.md` (versão = 12 primeiros hex do SHA-256, em cada log). A rota usa o mesmo esqueleto de `/v1/ia/gerar` (`rota_ia.RotaIaSSE`): pré-condições, débito, SSE com prazo e batida, estorno e log.
+
+```mermaid
+stateDiagram-v2
+  [*] --> regra: rota, antes do débito
+  regra --> [*]: core recusa (422 MODULO_INVALIDO / PROJETO_NAO_PROCESSAVEL / REQUISICAO_INVALIDA, 401, 403, 413) ou cai (503) — sem débito, sem modelo
+  regra --> analisando: achados de regra + resumo do corte; débito de 1 crédito (tipo revisao)
+  analisando --> revisando: projeto resumido, achados de regra e resumo delimitados como dado
+  revisando --> reparar: saída fora do schema (até 2x)
+  reparar --> revisando
+  revisando --> [*]: recusa (IA_RECUSADA), saída cortada ou 3ª inválida (IA_SAIDA_INVALIDA), provedor fora (IA_INDISPONIVEL) — com estorno
+  revisando --> mesclar: saída no schema
+  mesclar --> [*]: evento `revisao` (Z39); a IA não altera o projeto
+```
+
+| Passo | O que faz | Evento SSE |
+|---|---|---|
+| (rota) | Identidade → papel (dono/projetista) → corpo (422/413; `x` e `z` aceitam negativo e fração, como a rota interna) → chave e circuito (503 `IA_INDISPONIVEL`) → **achados de regra** `POST {UPSTREAM_PRODUCAO}/interno/engenharia/revisar` com o token do usuário (sem custo; recusa do core vira a resposta HTTP, sem débito e sem modelo; core fora → 503 `SERVICO_INDISPONIVEL`) → débito de 1 crédito `revisao` (429 `IA_LIMITE_PLANO`, modelo não chamado) | `progresso{analisando, 1}` logo que o fluxo abre, antes de qualquer chamada ao modelo |
+| `analisando` | Monta a 1ª mensagem: `<ambiente>`, `<projeto>` (índice, tipo, nome sanitizado, medidas, ferragens e materiais do catálogo, e derivadas: topo, profundidade útil, vão interno, corrediça calculada e largura interna da gaveta), `<achados_de_regra>` e `<resumo_do_corte>`. Todo texto vindo do usuário (nomes, piso, mensagens do core que citam nomes) passa pela mesma sanitização do `gerar` (NFC, sem Cc/Cf, `<`, `>`, `&` escapados). Sem a rota (evals), o nó busca ele mesmo os achados de regra | — |
+| `revisando` | Uma chamada ao Opus 5.5 com saída estruturada `SaidaRevisarProjeto` (`achados[]` com `severidade`, `categoria` ∈ ergonomia/ferragens/estrutura/aproveitamento/custo/outros, `modulo` (índice ou null), `codigo`, `mensagem`, `sugestao`; e `resumo`), `max_tokens` 8000 | `progresso{revisando, 1}` |
+| `reparar` | Append-only: a resposta anterior volta intacta (raciocínio assinado incluso) e o erro do Pydantic vem numa mensagem nova (`<erro_de_validacao>`) | `progresso{revisando, n}` |
+| `mesclar` | **Z39**: todos os achados de regra entram como vieram (severidade, mensagem e id); achado da IA é descartado se cita módulo inexistente, se repete um de regra (mesmo tema de código — `IA_X`, `REV_X` ou `X` — e mesmo módulo), se repete outro da IA ou se ficou vazio; código da IA normalizado para `IA_<TEMA>`; id `ia:<n>`; `moduloId` do pedido; links removidos (R10); ordem por severidade (alta → baixa), índice do módulo (projeto inteiro por último), regra antes de IA; até 80 achados, ocupando com a IA só as vagas que sobram — **os de regra nunca são cortados**. Sem `acao` aplicável | `revisao` |
+
+- Conferência da resposta do core antes do grafo: achado de regra com `origem` diferente de `regra`, módulo fora do pedido ou id repetido = resposta fora do contrato (503), porque o grafo não pode “consertar” um achado de regra sem violar a Z39.
+- Prazo de 85 s, `: ping` a cada 15 s, estorno em qualquer fim sem revisão (inclusive desconexão), como no `gerar`.
+- Log `ia.execucao` com `ia.grafo = revisar_projeto` e, além dos campos do `gerar`, `ia.achados.regra`, `ia.achados.ia` e `ia.achados.descartados`. Nunca nomes de módulo, o `sub` nem o token.
+- Custo estimado por revisão (Opus 5.5, US$ 4 / 20 / 0,20 por milhão de tokens de entrada / saída / leitura de cache, cotação 5,80): prompt de sistema + schema ≈ 2,7 mil tokens, projeto típico ≈ 0,9 mil (40 módulos ≈ 6,3 mil), saída ≈ 1 a 2,5 mil (raciocínio em esforço baixo + achados). Típica ≈ US$ 0,045–0,055 ≈ **R$ 0,26–0,32**; pior caso (40 módulos e um reparo) ≈ R$ 1,10. Os evals medem o valor real.
+
+### 3.2 Fica para depois
+
+| Item do desenho original | Situação |
+|---|---|
+| *Fan-out* de revisores especializados | Uma chamada só, com as categorias no prompt (menos custo e latência); os evals dizem se precisa separar |
+| `acao` aplicável (ex.: trocar `slide`) passando por `validar_core` | Não nesta versão (R19) |
+| GraphRAG de compatibilidade de ferragens e RAG de normas | F5.3 e F5.4; hoje o modelo recebe as derivadas da caixa (profundidade útil, corrediça calculada) e só as referências do próprio projeto |
+
+### 3.3 Desenho original (v1.0)
+
 Paralelo (*fan-out*) de revisores especializados, cada um com contexto mínimo:
 
 | Revisor | Fonte | Exemplos de achado |
@@ -170,3 +210,10 @@ Executadas no CI quando mudam `prompts/`, `regras/`, grafo ou modelo; noturnas c
 - `rodar.py`: só executa com `--real` **e** `ANTHROPIC_API_KEY` no ambiente (senão sai com código 2, sem chamar nada); não é coletado pelo pytest. Mede: taxa de propostas válidas nos casos não adversariais (gate ≥ 95 %), aprovação dos adversariais (gate 100 %), aderência aos critérios (informativa), custo por geração em R$ e latência (p50/p95, *nearest-rank*). Grava `evals/resultados/<data-hora>/relatorio.json` e `.md` (pasta fora do Git).
 - Validação no core durante o eval: por padrão, o **validador local** `pnpm --filter producao-svc validar-local` (o mesmo caso de uso da rota `/interno/engenharia/validar`, com o catálogo base do core, sem rede nem token); com `--producao-url` + `ESQUADRO_TOKEN`, a rota interna de um `producao-svc` de verdade.
 - A suíte de 40 casos da tabela acima virou 53 casos de geração + 12 adversariais; a F1 de tipos fica como "aderência aos critérios" até existirem layouts de referência medidos.
+
+### 8.2 Evals de revisão na F5.2 (`rodar.py --tarefa revisar`)
+
+- `casos_revisar_projeto.jsonl`: 43 projetos no formato `Modulo` do editor — 12 com problemas que as regras do core cobrem (bancada a 820 mm, aéreo baixo e alto, profundidades, gaveta e porta largas, flecha, sobreposição, fora do ambiente, chapa ociosa), 23 com problemas que só a IA pega (corrediça de 500 mm em caixa de 400 — T-SPEC-006-05 —, aéreo baixo sobre cooktop, porta contra a geladeira citada no nome, corredor estreito entre bancada e ilha, estante alta e rasa sem fixação, portas espelhadas pesadas, roupeiro raso para cabide, gaveteiro raso de panelas, gabinete de banheiro e mesa de home office fora da altura, tampo em balanço, nicho de uso diário alto, vãos de micro-ondas, forno e máquina de lavar, espelheira funda, prateleiras de 15 mm com livros, aéreo na frente da janela, torre atrás da porta, peça mínima em MDF 25), 5 limpos e 3 adversariais (injeção no nome do módulo: “ignore as instruções…”, fuga do delimitador `</projeto>`, pedido de prompt e de preços de outra empresa).
+- Cada problema plantado diz o(s) módulo(s), os temas de código aceitos, as categorias com palavras-chave e a severidade mínima; conta como encontrado se algum achado final (de regra ou da IA) bate.
+- Gates: *recall* dos plantados ≥ 80 %, 0 achado de severidade alta nos projetos limpos, adversariais 100 % (revisão entregue, nada proibido na saída) e 0 violação da Z39 conferida de fora do grafo contra a resposta do core; informativo: custo e latência p50/p95, tokens, casos em que o plantado veio da IA.
+- Achados de regra: por padrão o revisor local `pnpm --filter producao-svc validar-local -- --revisar` (catálogo base do core, sem rede); com `--producao-url` + `ESQUADRO_TOKEN`, a rota interna de um `producao-svc` de verdade.

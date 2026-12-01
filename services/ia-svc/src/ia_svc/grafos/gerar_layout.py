@@ -39,6 +39,7 @@ from ..esquemas import (
     Violacao,
     ViolacaoProposta,
 )
+from ..falhas import CodigoFalha, FalhaGeracao
 from ..geometria import verificar_layout
 from ..modelo import (
     ClienteModelo,
@@ -62,18 +63,7 @@ _PRESERVADOS = {"\n", "\t"}
 _LINHAS_EM_BRANCO = re.compile(r"\n{3,}")
 
 Etapa = Literal["interpretando", "gerando", "validando", "corrigindo"]
-CodigoFalha = Literal["IA_SAIDA_INVALIDA", "IA_RECUSADA", "IA_INDISPONIVEL", "IA_PROPOSTA_INVALIDA"]
 Emitir = Callable[[Etapa, int], Awaitable[None]]
-
-
-class FalhaGeracao(Exception):
-    """Fim sem proposta. `detalhe` é texto para o usuário (pt-BR), sem dados do pedido."""
-
-    def __init__(self, codigo: CodigoFalha, detalhe: str, motivo: str) -> None:
-        super().__init__(f"{codigo}: {motivo}")
-        self.codigo: CodigoFalha = codigo
-        self.detalhe = detalhe
-        self.motivo = motivo  # curto, para o log (nunca texto do usuário)
 
 
 # ---------- sanitizar (R9, R10) ----------
@@ -336,4 +326,4 @@ class GrafoGerarLayout:
         return {"proposta": proposta}
 
 
-__all__ = ["Contexto", "FalhaGeracao", "GrafoGerarLayout", "ModuloIa", "sanitizar"]
+__all__ = ["CodigoFalha", "Contexto", "FalhaGeracao", "GrafoGerarLayout", "ModuloIa", "sanitizar"]

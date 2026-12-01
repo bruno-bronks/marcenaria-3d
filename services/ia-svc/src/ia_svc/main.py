@@ -1,4 +1,5 @@
-"""ia-svc (SPEC-006, ADR-0023): FastAPI. Saúde, `GET /v1/ia/estado` (F5.0) e `POST /v1/ia/gerar` (F5.1, SSE).
+"""ia-svc (SPEC-006, ADR-0023): FastAPI. Saúde, `GET /v1/ia/estado` (F5.0), `POST /v1/ia/gerar` (F5.1, SSE) e
+`POST /v1/ia/revisar` (F5.2, SSE).
 
 Uvicorn: `uvicorn ia_svc.main:app` — `app` é criado sob demanda (PEP 562) a partir das variáveis de ambiente,
 para que importar este módulo nos testes não exija configuração.
@@ -32,11 +33,14 @@ from .creditos import (
 )
 from .gerar import RotaGerar
 from .grafos.gerar_layout import GrafoGerarLayout
+from .grafos.revisar_projeto import GrafoRevisarProjeto
 from .identidade import Identidade, JwksIndisponivel, TokenInvalido, autenticador_oidc
 from .logs import NOME_SERVICO, agora_ms, configurar_logs
 from .modelo import ClienteModelo
 from .problemas import nao_autenticado, problema
 from .prompts import Prompt, carregar_prompt
+from .revisao_core import ClienteRevisao, Revisor
+from .revisar import RotaRevisar
 from .validacao_core import ClienteValidacao, Validador
 
 log = logging.getLogger("ia_svc")
@@ -122,11 +126,18 @@ def criar_app(
     ao_encerrar: Callable[[], Awaitable[None]] | None = None,
     validador: Validador | None = None,
     prompt: Prompt | None = None,
+    revisor: Revisor | None = None,
+    prompt_revisar: Prompt | None = None,
 ) -> FastAPI:
     grafo = GrafoGerarLayout(
         modelo,
         validador or ClienteValidacao(config.upstream_producao, creditos.http),
         prompt or carregar_prompt("gerar_layout"),
+    )
+    grafo_revisar = GrafoRevisarProjeto(
+        modelo,
+        revisor or ClienteRevisao(config.upstream_producao, creditos.http),
+        prompt_revisar or carregar_prompt("revisar_projeto"),
     )
 
     @asynccontextmanager
@@ -138,6 +149,7 @@ def criar_app(
                 "esforco": config.ia_esforco,
                 "chave": config.tem_chave,
                 "ia.prompt.versao": grafo.prompt.rotulo,
+                "ia.prompt.versao.revisar": grafo_revisar.prompt.rotulo,
             },
         )
         yield
@@ -148,6 +160,7 @@ def criar_app(
     app = FastAPI(title=NOME_SERVICO, version=config.versao, docs_url=None, redoc_url=None, openapi_url=None, lifespan=ciclo)
     app.add_middleware(CabecalhosELog)
     app.state.grafo_gerar = grafo
+    app.state.grafo_revisar = grafo_revisar
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -184,8 +197,10 @@ def criar_app(
         corpo = EstadoIa(disponivel=motivo is None, motivo=motivo, creditos=saldo)
         return corpo.model_dump(mode="json")
 
-    rota_gerar = RotaGerar(config, autenticar, creditos, modelo, grafo)
+    rota_gerar = RotaGerar(autenticar, creditos, modelo, grafo)
     app.add_api_route("/v1/ia/gerar", rota_gerar, methods=["POST"], response_model=None)
+    rota_revisar = RotaRevisar(autenticar, creditos, modelo, grafo_revisar)
+    app.add_api_route("/v1/ia/revisar", rota_revisar, methods=["POST"], response_model=None)
 
     @app.exception_handler(StarletteHTTPException)
     async def erro_http(request: Request, exc: StarletteHTTPException) -> Response:

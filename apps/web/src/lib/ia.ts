@@ -1,6 +1,7 @@
-// Assistente de IA no editor (F5.1, SPEC-006 R2–R4, R11, R12): estado, geração por SSE e conversão da proposta.
+// Assistente de IA no editor (F5.1, SPEC-006 R2–R4, R11, R12; F5.2, R19): estado, geração e revisão por SSE e conversão da proposta.
 // A proposta NUNCA altera o projeto sozinha: este módulo só lê e converte; quem aplica é o clique do usuário no painel.
-import { TIPOS_MODULO, criarModulo, type Ambiente, type Modulo, type TipoModulo } from "@esquadro/core";
+// A revisão pela IA nem propõe alteração: só devolve achados para leitura.
+import { TIPOS_MODULO, criarModulo, type Ambiente, type AchadoRevisao, type ConfigProjeto, type Modulo, type TipoModulo } from "@esquadro/core";
 
 export const DESCRICAO_MIN = 10;
 export const DESCRICAO_MAX = 8000;
@@ -50,29 +51,42 @@ export function dataRenovacao(iso: string | null | undefined): string | null {
   return Number.isNaN(d.getTime()) ? null : fmtData.format(d);
 }
 
+export type AcaoIa = "gerar" | "revisar";
+
 const MENSAGEM_PADRAO = "Não foi possível gerar a proposta agora. Tente de novo em instantes.";
+const MENSAGEM_PADRAO_REVISAO = "Não foi possível revisar o projeto agora. Tente de novo em instantes.";
 const MENSAGEM_POR_CODIGO: Record<string, string> = {
   IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma proposta válida desta vez. O crédito foi devolvido. Tente descrever o ambiente de outro jeito.",
   IA_RECUSADA: "O assistente recusou este pedido. O crédito foi devolvido. Reescreva a descrição focando no ambiente e nos móveis.",
   IA_INDISPONIVEL: "O assistente de IA está indisponível no momento. O crédito foi devolvido. O editor continua funcionando; tente de novo em alguns minutos.",
   IA_PROPOSTA_INVALIDA: "A proposta não passou na validação de engenharia, então não foi mostrada. O crédito foi devolvido. Tente de novo ou detalhe melhor as medidas.",
 };
+const MENSAGEM_POR_CODIGO_REVISAO: Record<string, string> = {
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu concluir a revisão desta vez. O crédito foi devolvido. Tente de novo em instantes; a revisão técnica gratuita continua valendo.",
+  IA_RECUSADA: "O assistente recusou revisar este projeto. O crédito foi devolvido. A revisão técnica gratuita continua valendo.",
+  IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
+};
 
 export interface ProblemaIa { codigo?: string; detail?: string; renovaEm?: string }
 
 /** Mensagem em pt-BR para uma falha HTTP anterior ao fluxo (401/403/422/429/503…) ou para o evento `erro` do SSE. */
-export function mensagemDeErro(status: number | null, problema: ProblemaIa | null | undefined, renovaEm?: string | null): { mensagem: string; codigo?: string } {
+export function mensagemDeErro(status: number | null, problema: ProblemaIa | null | undefined, renovaEm?: string | null, acao: AcaoIa = "gerar"): { mensagem: string; codigo?: string } {
   const codigo = problema?.codigo;
-  if (codigo && MENSAGEM_POR_CODIGO[codigo]) return { mensagem: MENSAGEM_POR_CODIGO[codigo]!, codigo };
+  const porCodigo = acao === "revisar" ? MENSAGEM_POR_CODIGO_REVISAO : MENSAGEM_POR_CODIGO;
+  if (codigo && porCodigo[codigo]) return { mensagem: porCodigo[codigo]!, codigo };
   if (status === 401) return { mensagem: "Sua sessão expirou. Entre de novo para usar o assistente de IA.", codigo };
-  if (status === 403) return { mensagem: "Seu papel não permite gerar projetos com IA. Isso é do dono e dos projetistas.", codigo };
+  if (status === 403) return { mensagem: `Seu papel não permite ${acao === "revisar" ? "revisar projetos" : "gerar projetos"} com IA. Isso é do dono e dos projetistas.`, codigo };
   if (status === 429) {
     const quando = dataRenovacao(problema?.renovaEm ?? renovaEm);
     return { mensagem: `Os créditos de IA deste mês acabaram.${quando ? ` Eles renovam em ${quando}.` : " Eles renovam no início do próximo mês."}`, codigo: codigo ?? "IA_LIMITE_PLANO" };
   }
   if (status === 503) return { mensagem: "O assistente de IA está indisponível no momento. O editor continua funcionando; tente de novo em alguns minutos.", codigo };
-  if (status === 422) return { mensagem: `A descrição não foi aceita. Escreva entre ${DESCRICAO_MIN} e ${DESCRICAO_MAX} caracteres, falando do ambiente e dos móveis.`, codigo };
-  return { mensagem: MENSAGEM_PADRAO, codigo };
+  if (status === 422) {
+    return { mensagem: acao === "revisar"
+      ? `O projeto não foi aceito para revisão. Ele precisa ter de 1 a ${MAX_MODULOS} módulos.`
+      : `A descrição não foi aceita. Escreva entre ${DESCRICAO_MIN} e ${DESCRICAO_MAX} caracteres, falando do ambiente e dos móveis.`, codigo };
+  }
+  return { mensagem: acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : MENSAGEM_PADRAO, codigo };
 }
 
 /** Texto curto de por que o assistente não está disponível (SPEC-006 R12; UC-02). */
@@ -143,6 +157,89 @@ export function criarParserSse(aoEvento: (e: EventoSse) => void) {
   };
 }
 
+// ---------- fluxo SSE (gerar e revisar) ----------
+
+const ehAborto = (e: unknown, signal?: AbortSignal) => !!signal?.aborted || (e instanceof DOMException && e.name === "AbortError");
+
+interface OpcoesFluxo {
+  onProgresso?: (p: { etapa: string; tentativa: number }) => void;
+  signal?: AbortSignal;
+  renovaEm?: string | null;
+  f?: typeof fetch;
+}
+interface DefinicaoFluxo<T> {
+  url: string;
+  acao: AcaoIa;
+  /** Evento final com o resultado; o que chega nele passa por `validar` antes de ser aceito. */
+  evento: string;
+  validar: (j: unknown) => j is T;
+  etapas: Record<string, string>;
+  textos: { invalido: FalhaIa; cancelado: FalhaIa; terminouAntes: string };
+}
+
+/**
+ * POST + leitura do fluxo SSE (fetch + ReadableStream; EventSource não faz POST). Resolve com o resultado validado ou com uma
+ * falha já em pt-BR; cancelar (signal) resolve com `cancelado: true`.
+ */
+async function postarSse<T>(d: DefinicaoFluxo<T>, corpo: unknown, op: OpcoesFluxo): Promise<{ ok: true; valor: T } | FalhaIa> {
+  const f = op.f ?? ((...a) => fetch(...a));
+  const padrao = d.acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : MENSAGEM_PADRAO;
+  let r: Response;
+  try {
+    r = await f(d.url, {
+      method: "POST", credentials: "same-origin", signal: op.signal,
+      headers: { "content-type": "application/json", accept: "text/event-stream" },
+      body: JSON.stringify(corpo),
+    });
+  } catch (e) {
+    if (ehAborto(e, op.signal)) return d.textos.cancelado;
+    return { ok: false, mensagem: "Sem conexão com o servidor agora. Tente de novo quando a rede voltar." };
+  }
+  if (!r.ok) {
+    const problema = (await r.json().catch(() => null)) as ProblemaIa | null;
+    return { ok: false, ...mensagemDeErro(r.status, problema, op.renovaEm, d.acao) };
+  }
+  if (!r.body) return { ok: false, mensagem: padrao };
+
+  const fim: { valor: T | null; falha: FalhaIa | null } = { valor: null, falha: null };
+  const parser = criarParserSse((e) => {
+    if (fim.valor || fim.falha) return;
+    let j: unknown;
+    try { j = JSON.parse(e.dados); } catch { return; }
+    if (e.evento === "progresso") {
+      const p = j as Partial<{ etapa: string; tentativa: number }>;
+      if (typeof p?.etapa === "string" && p.etapa in d.etapas) op.onProgresso?.({ etapa: p.etapa, tentativa: Number(p.tentativa) || 1 });
+    } else if (e.evento === d.evento) {
+      if (d.validar(j)) fim.valor = j;
+      else fim.falha = d.textos.invalido;
+    } else if (e.evento === "erro") {
+      fim.falha = { ok: false, ...mensagemDeErro(null, j as ProblemaIa, null, d.acao) };
+    }
+  });
+
+  const leitor = r.body.getReader();
+  const decodificador = new TextDecoder();
+  try {
+    for (;;) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      parser.empurrar(decodificador.decode(value, { stream: true }));
+      if (fim.valor || fim.falha) break;
+    }
+    parser.empurrar(decodificador.decode());
+    parser.fim();
+  } catch (e) {
+    if (ehAborto(e, op.signal)) return d.textos.cancelado;
+    return fim.falha ?? { ok: false, mensagem: "A conexão com o assistente caiu antes de terminar. Tente de novo." };
+  } finally {
+    void leitor.cancel().catch(() => {});
+  }
+  if (op.signal?.aborted && !fim.valor) return d.textos.cancelado;
+  if (fim.valor) return { ok: true, valor: fim.valor };
+  if (fim.falha) return fim.falha;
+  return { ok: false, mensagem: d.textos.terminouAntes };
+}
+
 // ---------- geração ----------
 
 export interface EntradaGerar { descricao: string; ambiente: Ambiente; modulosAtuais?: readonly Modulo[] }
@@ -154,7 +251,6 @@ export interface OpcoesGerar {
   f?: typeof fetch;
 }
 
-const ehAborto = (e: unknown, signal?: AbortSignal) => !!signal?.aborted || (e instanceof DOMException && e.name === "AbortError");
 const CANCELADO: FalhaIa = { ok: false, cancelado: true, mensagem: "Geração cancelada. Nada foi alterado no projeto." };
 
 /** Subconjunto do módulo do editor que a IA recebe como contexto (só leitura). */
@@ -173,70 +269,100 @@ const propostaValida = (p: unknown): p is PropostaLayout => {
 };
 
 /**
- * POST /v1/ia/gerar e leitura do fluxo SSE (fetch + ReadableStream; EventSource não faz POST).
+ * POST /v1/ia/gerar e leitura do fluxo SSE.
  * Resolve com a proposta ou com uma falha já em pt-BR; cancelar (signal) resolve com `cancelado: true`.
  */
 export async function gerarLayout(entrada: EntradaGerar, op: OpcoesGerar = {}): Promise<ResultadoGerar> {
-  const f = op.f ?? ((...a) => fetch(...a));
   const corpo = {
     descricao: entrada.descricao.trim(),
     ambiente: entrada.ambiente,
     modulosAtuais: (entrada.modulosAtuais ?? []).slice(0, MAX_MODULOS).map(paraModuloProposto),
   };
-  let r: Response;
-  try {
-    r = await f("/v1/ia/gerar", {
-      method: "POST", credentials: "same-origin", signal: op.signal,
-      headers: { "content-type": "application/json", accept: "text/event-stream" },
-      body: JSON.stringify(corpo),
-    });
-  } catch (e) {
-    if (ehAborto(e, op.signal)) return CANCELADO;
-    return { ok: false, mensagem: "Sem conexão com o servidor agora. Tente de novo quando a rede voltar." };
-  }
-  if (!r.ok) {
-    const problema = (await r.json().catch(() => null)) as ProblemaIa | null;
-    return { ok: false, ...mensagemDeErro(r.status, problema, op.renovaEm) };
-  }
-  if (!r.body) return { ok: false, mensagem: MENSAGEM_PADRAO };
+  const r = await postarSse<PropostaLayout>({
+    url: "/v1/ia/gerar", acao: "gerar", evento: "proposta", validar: propostaValida, etapas: ROTULO_ETAPA,
+    textos: {
+      invalido: { ok: false, codigo: "IA_PROPOSTA_INVALIDA", mensagem: MENSAGEM_POR_CODIGO.IA_PROPOSTA_INVALIDA! },
+      cancelado: CANCELADO, terminouAntes: "A conexão com o assistente terminou antes da proposta. Tente de novo.",
+    },
+  }, corpo, { ...op, onProgresso: op.onProgresso as OpcoesFluxo["onProgresso"] });
+  return r.ok ? { ok: true, proposta: r.valor } : r;
+}
 
-  const fim: { proposta: PropostaLayout | null; falha: FalhaIa | null } = { proposta: null, falha: null };
-  const parser = criarParserSse((e) => {
-    if (fim.proposta || fim.falha) return;
-    let j: unknown;
-    try { j = JSON.parse(e.dados); } catch { return; }
-    if (e.evento === "progresso") {
-      const p = j as Partial<ProgressoIa>;
-      if (p?.etapa && p.etapa in ROTULO_ETAPA) op.onProgresso?.({ etapa: p.etapa, tentativa: Number(p.tentativa) || 1 });
-    } else if (e.evento === "proposta") {
-      if (propostaValida(j)) fim.proposta = j;
-      else fim.falha = { ok: false, codigo: "IA_PROPOSTA_INVALIDA", mensagem: MENSAGEM_POR_CODIGO.IA_PROPOSTA_INVALIDA! };
-    } else if (e.evento === "erro") {
-      fim.falha = { ok: false, ...mensagemDeErro(null, j as ProblemaIa) };
-    }
-  });
+// ---------- revisão pela IA (F5.2, SPEC-006 R19) ----------
 
-  const leitor = r.body.getReader();
-  const decodificador = new TextDecoder();
-  try {
-    for (;;) {
-      const { done, value } = await leitor.read();
-      if (done) break;
-      parser.empurrar(decodificador.decode(value, { stream: true }));
-      if (fim.proposta || fim.falha) break;
-    }
-    parser.empurrar(decodificador.decode());
-    parser.fim();
-  } catch (e) {
-    if (ehAborto(e, op.signal)) return CANCELADO;
-    return fim.falha ?? { ok: false, mensagem: "A conexão com o assistente caiu antes de terminar. Tente de novo." };
-  } finally {
-    void leitor.cancel().catch(() => {});
-  }
-  if (op.signal?.aborted && !fim.proposta) return CANCELADO;
-  if (fim.proposta) return { ok: true, proposta: fim.proposta };
-  if (fim.falha) return fim.falha;
-  return { ok: false, mensagem: "A conexão com o assistente terminou antes da proposta. Tente de novo." };
+export type EtapaRevisao = "analisando" | "revisando";
+export interface ProgressoRevisao { etapa: EtapaRevisao; tentativa: number }
+export const ROTULO_ETAPA_REVISAO: Record<EtapaRevisao, string> = {
+  analisando: "Analisando o projeto com as regras de engenharia",
+  revisando: "A IA está revisando o projeto",
+};
+
+/** Igual ao schema `RevisaoProjeto` do contrato 1.22.0. */
+export interface RevisaoIa { execucaoId: string; achados: AchadoRevisao[]; resumo: string; modelo: string }
+export type ResultadoRevisar = { ok: true; revisao: RevisaoIa } | FalhaIa;
+
+export interface EntradaRevisar { ambiente: Ambiente; modulos: readonly Modulo[]; settings?: Partial<ConfigProjeto> }
+export interface OpcoesRevisar {
+  onProgresso?: (p: ProgressoRevisao) => void;
+  signal?: AbortSignal;
+  renovaEm?: string | null;
+  f?: typeof fetch;
+}
+
+const REVISAO_CANCELADA: FalhaIa = { ok: false, cancelado: true, mensagem: "Revisão cancelada. Nada foi alterado no projeto." };
+const REVISAO_INVALIDA: FalhaIa = { ok: false, codigo: "IA_REVISAO_INVALIDA", mensagem: "A resposta do assistente veio num formato inesperado e não foi mostrada. A revisão técnica gratuita continua valendo; tente de novo em instantes." };
+
+const SEVERIDADES = ["alta", "media", "baixa"] as const;
+const CATEGORIAS = ["geometria", "ergonomia", "estrutura", "ferragens", "aproveitamento", "custo", "outros"] as const;
+export const MAX_ACHADOS = 80;
+const texto = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
+
+/** Um achado como o contrato define (`AchadoRevisao`); `nModulos` limita o índice do módulo. */
+export function achadoValido(a: unknown, nModulos: number): a is AchadoRevisao {
+  const o = a as Partial<Record<keyof AchadoRevisao, unknown>> | null;
+  return !!o && typeof o === "object"
+    && typeof o.id === "string" && o.id.length >= 1 && o.id.length <= 120
+    && (o.origem === "regra" || o.origem === "ia")
+    && (SEVERIDADES as readonly unknown[]).includes(o.severidade)
+    && (CATEGORIAS as readonly unknown[]).includes(o.categoria)
+    && (o.modulo === null || (Number.isInteger(o.modulo) && (o.modulo as number) >= 0 && (o.modulo as number) < nModulos))
+    && (o.moduloId === undefined || texto(o.moduloId, 120))
+    && typeof o.codigo === "string" && o.codigo.length >= 1 && o.codigo.length <= 60
+    && texto(o.mensagem, 500) && o.mensagem.length > 0
+    && (o.sugestao === undefined || texto(o.sugestao, 500));
+}
+
+/** `revisao` recebida: valida antes de mostrar (o texto da IA nunca é HTML: o painel só o escreve como texto). */
+export function revisaoValida(r: unknown, nModulos: number): r is RevisaoIa {
+  const o = r as Partial<Record<keyof RevisaoIa, unknown>> | null;
+  return !!o && typeof o === "object"
+    && typeof o.execucaoId === "string" && o.execucaoId.length > 0
+    && Array.isArray(o.achados) && o.achados.length <= MAX_ACHADOS && o.achados.every((a) => achadoValido(a, nModulos))
+    && texto(o.resumo, 1500) && typeof o.modelo === "string";
+}
+
+/** Só os campos técnicos que a revisão usa (chapa, serra, refilo, estratégia de corte); preços e margens não saem do navegador. */
+export function configParaRevisao(s: Partial<ConfigProjeto> | undefined): Partial<Pick<ConfigProjeto, "sheetL" | "sheetW" | "kerf" | "trim" | "corte">> | undefined {
+  if (!s) return undefined;
+  const out: Partial<Pick<ConfigProjeto, "sheetL" | "sheetW" | "kerf" | "trim" | "corte">> = {};
+  for (const k of ["sheetL", "sheetW", "kerf", "trim"] as const) if (Number.isFinite(s[k])) out[k] = s[k];
+  if (typeof s.corte === "string") out.corte = s.corte;
+  return out;
+}
+
+/**
+ * POST /v1/ia/revisar e leitura do fluxo SSE. Resolve com a revisão (validada) ou com uma falha já em pt-BR; cancelar (signal)
+ * resolve com `cancelado: true`. Nunca altera o projeto.
+ */
+export async function revisarProjetoIa(entrada: EntradaRevisar, op: OpcoesRevisar = {}): Promise<ResultadoRevisar> {
+  const modulos = entrada.modulos;
+  const settings = configParaRevisao(entrada.settings);
+  const corpo = { ambiente: entrada.ambiente, modulos, ...(settings && Object.keys(settings).length ? { settings } : {}) };
+  const r = await postarSse<RevisaoIa>({
+    url: "/v1/ia/revisar", acao: "revisar", evento: "revisao", validar: (j): j is RevisaoIa => revisaoValida(j, modulos.length), etapas: ROTULO_ETAPA_REVISAO,
+    textos: { invalido: REVISAO_INVALIDA, cancelado: REVISAO_CANCELADA, terminouAntes: "A conexão com o assistente terminou antes da revisão. Tente de novo." },
+  }, corpo, { ...op, onProgresso: op.onProgresso as OpcoesFluxo["onProgresso"] });
+  return r.ok ? { ok: true, revisao: r.valor } : r;
 }
 
 // ---------- conversão e diff ----------
