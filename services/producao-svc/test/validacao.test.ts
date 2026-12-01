@@ -9,6 +9,7 @@ import { criarApp } from "../src/app";
 import { lerConfig } from "../src/config";
 import { criarServicoExportacao, type FonteProjetos } from "../src/application/exportacao";
 import { criarServicoValidacao } from "../src/application/validacao";
+import { criarServicoRevisao } from "../src/application/revisao";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO_ZITADEL = "398864433880760367", ORG = "398856000000000001";
 const APP_URL = "https://marcenaria.exemplo.com";
@@ -43,6 +44,7 @@ beforeAll(async () => {
     autenticar: autenticadorOidc({ ...config.oidc, chaves: createLocalJWKSet({ keys: [jwk] }) }),
     gerar: criarServicoExportacao({ fonte, appUrl: APP_URL }),
     validar: criarServicoValidacao({ fonte }),
+    revisar: criarServicoRevisao({ fonte }),
   });
 });
 afterAll(() => app.close());

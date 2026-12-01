@@ -1,9 +1,10 @@
 // producao-svc (ADR-0017): exportações síncronas a partir do projeto salvo no servidor.
-import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { CORE_VERSION } from "@esquadro/core";
 import { TokenInvalido, podeEscreverProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
 import type { Config } from "./config";
 import { CAMPOS_MODULO, MODULOS_MAX, type criarServicoValidacao } from "./application/validacao";
+import type { criarServicoRevisao } from "./application/revisao";
 import { COMERCIAIS, DE_PRODUCAO, TIPOS, type Origem, type Resultado, type TipoExportacao, type criarServicoExportacao } from "./application/exportacao";
 
 export const NOME_SERVICO = "producao-svc";
@@ -13,13 +14,27 @@ export interface Dependencias {
   config: Config; autenticar: Autenticador;
   gerar: ReturnType<typeof criarServicoExportacao>;
   validar: ReturnType<typeof criarServicoValidacao>;
+  revisar: ReturnType<typeof criarServicoRevisao>;
 }
 
-/** Corpo máximo de `/interno/engenharia/validar` (40 módulos cabem com folga; o padrão do Fastify é 1 MB). */
+/** Corpo máximo de `/interno/engenharia/validar` e `/revisar` (40 módulos cabem com folga; o padrão do Fastify é 1 MB). */
 const LIMITE_CORPO_VALIDAR = 256 * 1024;
 const NUMERO = { type: "number" } as const;
 const TEXTO = (max: number) => ({ type: "string", maxLength: max }) as const;
 const FAIXA = (minimum: number, maximum: number, type: "number" | "integer" = "number") => ({ type, minimum, maximum }) as const;
+
+/** Configurações do projeto aceitas nas rotas internas de engenharia (mesmas faixas do editor). */
+const ESQUEMA_SETTINGS = {
+  type: "object", additionalProperties: false,
+  properties: {
+    sheetL: FAIXA(500, 6000), sheetW: FAIXA(500, 6000), kerf: FAIXA(0, 10), trim: FAIXA(0, 100),
+    chargeMode: { type: "string", enum: ["inteira", "area"] }, perdaFita: FAIXA(0, 100),
+    moM2: FAIXA(0, 1e7), instalacao: FAIXA(0, 1e7), frete: FAIXA(0, 1e7), margem: FAIXA(0, 1000),
+    impostos: FAIXA(0, 100), descontoVista: FAIXA(0, 100), parcelas: FAIXA(1, 120, "integer"),
+    prazo: FAIXA(0, 3650, "integer"), validade: FAIXA(0, 3650, "integer"), garantia: FAIXA(0, 3650, "integer"),
+    corte: { type: "string", enum: ["rapida", "otimizada-v1"] },
+  },
+} as const;
 
 /**
  * Esquema do corpo de validação. O Fastify remove campos desconhecidos (`additionalProperties: false`), então o que o
@@ -46,17 +61,46 @@ const ESQUEMA_VALIDAR = {
         } satisfies Record<(typeof CAMPOS_MODULO)[number], unknown>,
       },
     },
-    settings: {
-      type: "object", additionalProperties: false,
-      properties: {
-        sheetL: FAIXA(500, 6000), sheetW: FAIXA(500, 6000), kerf: FAIXA(0, 10), trim: FAIXA(0, 100),
-        chargeMode: { type: "string", enum: ["inteira", "area"] }, perdaFita: FAIXA(0, 100),
-        moM2: FAIXA(0, 1e7), instalacao: FAIXA(0, 1e7), frete: FAIXA(0, 1e7), margem: FAIXA(0, 1000),
-        impostos: FAIXA(0, 100), descontoVista: FAIXA(0, 100), parcelas: FAIXA(1, 120, "integer"),
-        prazo: FAIXA(0, 3650, "integer"), validade: FAIXA(0, 3650, "integer"), garantia: FAIXA(0, 3650, "integer"),
-        corte: { type: "string", enum: ["rapida", "otimizada-v1"] },
+    settings: ESQUEMA_SETTINGS,
+  },
+} as const;
+
+const REF = { type: "string", pattern: "^[A-Z0-9][A-Z0-9._-]{1,63}$" } as const;
+const INTEIRO = (minimum: number, maximum: number) => FAIXA(minimum, maximum, "integer");
+
+/**
+ * Esquema do corpo de revisão (SPEC-006 R19): o projeto vem do editor, então segue o `Modulo` e o `Ambiente` do contrato
+ * (tipos, faixas e enums). Única folga: x e z aceitam valor negativo, porque o editor deixa o canto de um módulo girado
+ * 90°/270° fora do piso quando a pegada encosta na parede (a pegada é o que a regra REV_FORA_DO_AMBIENTE avalia).
+ */
+const ESQUEMA_REVISAR = {
+  type: "object", additionalProperties: false, required: ["ambiente", "modulos"],
+  properties: {
+    ambiente: {
+      type: "object", additionalProperties: false, required: ["w", "d", "h"],
+      properties: { w: INTEIRO(800, 20_000), d: INTEIRO(800, 20_000), h: INTEIRO(2000, 6000), wallR: { type: "boolean" }, floor: TEXTO(40) },
+    },
+    modulos: {
+      type: "array", minItems: 1, maxItems: MODULOS_MAX,
+      items: {
+        type: "object", additionalProperties: false, required: ["id", "type", "nome", "x", "y", "z", "rot", "w", "h", "d", "t"],
+        properties: {
+          id: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,64}$" },
+          type: { type: "string", enum: ["balcao", "aereo", "gaveteiro", "torre", "estante", "nicho", "painel", "tampo"] },
+          nome: TEXTO(80),
+          x: FAIXA(-20_000, 20_000), y: FAIXA(0, 20_000), z: FAIXA(-20_000, 20_000),
+          rot: { type: "integer", enum: [0, 90, 180, 270] },
+          w: INTEIRO(150, 3000), h: INTEIRO(18, 2750), d: INTEIRO(18, 1200), t: { type: "integer", enum: [15, 18, 25] },
+          doors: INTEIRO(0, 6), drawers: INTEIRO(0, 8), shelves: INTEIRO(0, 12), div: INTEIRO(0, 6),
+          drawerPos: { type: "string", enum: ["topo", "base"] },
+          feet: { type: "boolean" }, panel: { type: "boolean" }, top: { type: "boolean" },
+          mat: REF, matF: REF, matB: REF, hinge: REF, slide: REF, handle: REF,
+          ov: { type: "object" }, uso: { type: "string", enum: ["livros", "louca", "roupas", "decoracao"] },
+          s32: { type: "boolean" }, minifix: { type: "boolean" },
+        } satisfies Record<(typeof CAMPOS_MODULO)[number], unknown>,
       },
     },
+    settings: ESQUEMA_SETTINGS,
   },
 } as const;
 
@@ -68,7 +112,7 @@ function problema(reply: FastifyReply, status: number, codigo: string, title: st
 /** HTML gerado nunca executa nada: sem scripts, sem rede, origem isolada (defesa extra além do escape). */
 const CSP_ARQUIVO = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox allow-modals";
 
-export function criarApp({ config, autenticar, gerar, validar }: Dependencias): FastifyInstance {
+export function criarApp({ config, autenticar, gerar, validar, revisar }: Dependencias): FastifyInstance {
   const app = Fastify({
     logger: {
       level: config.nivelLog,
@@ -169,22 +213,25 @@ export function criarApp({ config, autenticar, gerar, validar }: Dependencias): 
     },
   );
 
+  /** Rotas internas (SPEC-006 R17): token do usuário e papel de quem edita projetos, ANTES de ler o corpo. */
+  const exigirProjetista = (acao: string) => async (req: FastifyRequest, reply: FastifyReply) => {
+    let identidade: Identidade | null;
+    try { identidade = await autenticar(req.headers.authorization); }
+    catch (e) { if (!(e instanceof TokenInvalido)) throw e; identidade = null; }
+    if (!identidade) {
+      reply.header("www-authenticate", 'Bearer realm="esquadro"');
+      return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar");
+    }
+    if (!podeEscreverProjetos(identidade)) return problema(reply, 403, "SEM_PERMISSAO", `Seu papel não permite ${acao}`);
+  };
+
   // Rota entre serviços (SPEC-006 R17): fora de /v1, o BFF não a repassa. O token do usuário é exigido ANTES de ler o corpo.
   app.post<{ Body: Parameters<typeof validar>[0] }>(
     "/interno/engenharia/validar",
     {
       bodyLimit: LIMITE_CORPO_VALIDAR,
       schema: { body: ESQUEMA_VALIDAR },
-      onRequest: async (req, reply) => {
-        let identidade: Identidade | null;
-        try { identidade = await autenticar(req.headers.authorization); }
-        catch (e) { if (!(e instanceof TokenInvalido)) throw e; identidade = null; }
-        if (!identidade) {
-          reply.header("www-authenticate", 'Bearer realm="esquadro"');
-          return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar");
-        }
-        if (!podeEscreverProjetos(identidade)) return problema(reply, 403, "SEM_PERMISSAO", "Seu papel não permite validar módulos");
-      },
+      onRequest: exigirProjetista("validar módulos"),
     },
     async (req, reply) => {
       const r = await validar(req.body, req.headers.authorization!);
@@ -193,6 +240,30 @@ export function criarApp({ config, autenticar, gerar, validar }: Dependencias): 
         return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível validar agora: o catálogo da empresa está indisponível");
       }
       req.log.info({ modulos: r.resposta.resumo.modulos, violacoes: r.resposta.violacoes.length, valido: r.resposta.valido }, "engenharia.validar");
+      return r.resposta;
+    },
+  );
+
+  // Revisão técnica determinística (SPEC-006 R18/R19): achados de regra + resumo do corte, com o catálogo da empresa.
+  app.post<{ Body: Parameters<typeof revisar>[0] }>(
+    "/interno/engenharia/revisar",
+    { bodyLimit: LIMITE_CORPO_VALIDAR, schema: { body: ESQUEMA_REVISAR }, onRequest: exigirProjetista("revisar projetos") },
+    async (req, reply) => {
+      const r = await revisar(req.body, req.headers.authorization!);
+      if (!r.ok) {
+        switch (r.erro) {
+          case "fonte-indisponivel":
+            req.log.warn("engenharia.revisar: catálogo da empresa indisponível");
+            return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível revisar agora: o catálogo da empresa está indisponível");
+          case "modulos-invalidos":
+            return problema(reply, 422, "MODULO_INVALIDO", "Há módulos fora dos limites; corrija-os antes de revisar", { violacoes: r.violacoes });
+          case "nao-processavel":
+            return problema(reply, 422, "PROJETO_NAO_PROCESSAVEL", "O cálculo de peças e corte não conseguiu avaliar os módulos (confira os ajustes de peça em ov)");
+        }
+      }
+      const porSeveridade = { alta: 0, media: 0, baixa: 0 };
+      for (const a of r.resposta.achados) porSeveridade[a.severidade]++;
+      req.log.info({ modulos: r.resposta.resumo.modulos, achados: r.resposta.achados.length, ...porSeveridade }, "engenharia.revisar");
       return r.resposta;
     },
   );

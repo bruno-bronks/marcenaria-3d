@@ -16,6 +16,9 @@ export function criarModulo(tipo: TipoModulo, over: Partial<Modulo>, gerarId: Ge
   );
 }
 
+/** Ambiente padrão de um projeto sem `room` (protótipo: fixProject). */
+export const AMBIENTE_PADRAO: Readonly<Ambiente> = { w: 3400, d: 2600, h: 2650, wallR: false, floor: "madeira" };
+
 export interface ProjetoNormalizado extends Projeto {
   settings: ConfigProjeto; room: Ambiente; client: Cliente;
 }
@@ -28,7 +31,7 @@ export function normalizarProjeto(p: Projeto, gerarId: GeradorId): ProjetoNormal
   return {
     ...p,
     settings: { ...CONFIG_PADRAO, ...(p.settings || {}) },
-    room: { w: 3400, d: 2600, h: 2650, wallR: false, floor: "madeira", ...(p.room || {}) },
+    room: { ...AMBIENTE_PADRAO, ...(p.room || {}) },
     client: { name: "", phone: "", addr: "", ...(p.client || {}) },
     modules: (p.modules || [])
       .filter((m) => ehTipoModulo(m.type))

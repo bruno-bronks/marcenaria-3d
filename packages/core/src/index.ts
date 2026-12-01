@@ -3,7 +3,7 @@ export const CORE_VERSION = "0.1.0";
 
 export type * from "./tipos";
 export { TIPOS_MODULO, CONFIG_PADRAO, ESPESSURA_FUNDO, FOLGA_FRENTE, ehTipoModulo } from "./modulo/tipos-modulo";
-export { criarModulo, normalizarProjeto, proximoX, type ProjetoNormalizado } from "./modulo/fabrica";
+export { criarModulo, normalizarProjeto, proximoX, AMBIENTE_PADRAO, type ProjetoNormalizado } from "./modulo/fabrica";
 export { validarModulo } from "./modulo/validar";
 export { CATALOGO_BASE, TIPOS_ITEM } from "./catalogo/base";
 export { buscarItem, precoChapa } from "./catalogo/precos";
@@ -49,3 +49,7 @@ export {
   CUSTO_IA_DECIMOS, TIPOS_USO_IA, DESLOCAMENTO_BRASILIA_MS, mesDeReferenciaIa, limiteIaDecimos,
   type TipoUsoIa, type MesIa, type PlanoId, type Ciclo, type Situacao, type Plano, type Assinatura, type Efetivo, type Aviso,
 } from "./assinatura/planos";
+export {
+  revisarProjeto, caixaDoModulo, LIMITES_REVISAO, TOLERANCIA_MM, APOIO_TAMPO_MM,
+  type AchadoRevisao, type SeveridadeAchado, type CategoriaAchado, type OpcoesRevisao, type CaixaModulo,
+} from "./revisao/revisar";
