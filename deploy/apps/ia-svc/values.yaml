@@ -1,16 +1,26 @@
-# ia-svc (F5.0, ADR-0023). AINDA NÃO ATIVADO: não há Application em deploy/ambientes/producao/ (o Bronks liga quando a
-# chave da Anthropic existir e o release publicar a primeira imagem assinada).
+# ia-svc (F5.0, ADR-0023; F5.5, ADR-0026). Ativado na F5.5 pela Application deploy/ambientes/producao/ia-svc.yaml, SEM a
+# chave da Anthropic: gerar, revisar e perguntar seguem indisponíveis ("sem-chave", SPEC-006 R12) e o servidor MCP (/mcp)
+# funciona, porque nenhuma ferramenta usa o modelo. Ordem na VPS: vhost (/mcp) → configurar-zitadel-mcp.py (Secret ia-mcp)
+# → push da Application, que a raiz do Argo sincroniza sozinha (infra/k3s-compartilhado/README.md).
 nome: ia-svc
 dono: time-ia
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-ia-svc
-  # PENDENTE: substituir pelo digest da imagem assinada no primeiro release.yml com o ia-svc (este valor é um marcador).
-  # A política exigir-digest aceita qualquer sha256:..., então NÃO ative o app antes de trocar.
+  # PENDENTE (F5.5): trocar pelo digest do release que contém o servidor MCP. A imagem 0711b33 não tem o /mcp; a política
+  # exigir-digest aceita qualquer sha256:..., então NÃO ative o app (ambientes/producao/ia-svc.yaml) antes de trocar.
   digest: "sha256:da92811b18d532ce2b9d57cbddf71d59c4f1bd39c23253f9159a620463f232f0"   # 0.1.0-0711b33
 replicas: 1                  # 1 worker assíncrono; quase todo o tempo é espera de rede (F5-plano A9)
+# Borda = nginx do host (ADR-0013, ADR-0026 §6): /mcp e /.well-known/oauth-protected-resource/mcp → 127.0.0.1:30084.
+# permitirDoHost acrescenta à NetworkPolicy a entrada de 10.42.0.1/32 (gateway da rede de pods, após o SNAT do kube-proxy),
+# só na porta http, como no bff e no web.
 servico:
-  tipo: ClusterIP
-# Só o BFF chama (/v1/ia/*); o padrão do chart já é "bff".
+  tipo: NodePort
+  nodePort: 30084
+  permitirDoHost: true
+# Dentro do cluster, só o BFF chama (/v1/ia/*).
+ingressoDe:
+  - podSelector:
+      matchLabels: { app.kubernetes.io/name: bff }
 imagePullSecrets: [ghcr]
 recursos:
   requests: { cpu: 50m, memory: 192Mi }
@@ -23,10 +33,14 @@ env:
   IA_MODELO: claude-opus-5-5                # trocar exige rodar os evals (SPEC-006 R5)
   IA_ESFORCO: low
   COTACAO_USD_BRL: "5.80"                   # só para o custo em centavos registrado por execução
+  IA_MCP_RECURSO: https://marcenaria.bronks.ia.br/mcp   # `resource` da PRM (RFC 9728); o Host aceito sai daqui
 envDeSecret:
   - { nome: OIDC_AUDIENCE, secret: bff-oidc, chave: ZITADEL_PROJECT_ID }
   # Gravado pelo Bronks (F5-plano A8). Opcional: sem o Secret o pod sobe e /v1/ia/estado responde motivo "sem-chave".
   - { nome: ANTHROPIC_API_KEY, secret: ia-anthropic, chave: ANTHROPIC_API_KEY, opcional: true }
+  # Client id do aplicativo "Esquadro MCP" (não é segredo), gravado por infra/k3s-compartilhado/configurar-zitadel-mcp.py.
+  # Opcional: sem o Secret o pod sobe e o /mcp responde 503 MCP_DESLIGADO.
+  - { nome: IA_MCP_CLIENT_ID, secret: ia-mcp, chave: IA_MCP_CLIENT_ID, opcional: true }
 saidaPara:
   - to:
       - podSelector:

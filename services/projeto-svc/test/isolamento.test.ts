@@ -212,6 +212,15 @@ const CASOS: [rota: string, caso: Caso][] = [
     expect(r.body).not.toContain("Isocorrediça");
     expect(JSON.stringify((await pedir(await token(ORG_A), "POST", "/interno/conhecimento/buscar", { pergunta: "isocorrediça exclusiva" })).json())).toContain(A.documento);
   }],
+  // Busca de catálogo para o servidor MCP (SPEC-006 R25; Z42): item e arestas da A nunca aparecem para a B.
+  ["POST /interno/catalogo/buscar", async (b) => {
+    const r = await pedir(b, "POST", "/interno/catalogo/buscar", { termo: "MDF Isolado ISO-MDF" });
+    expect(r.statusCode).toBe(200);
+    expect(r.body).not.toContain("ISO-MDF");
+    expect(r.body).not.toContain("Nota exclusiva");
+    const daA = (await pedir(await token(ORG_A), "POST", "/interno/catalogo/buscar", { termo: "MDF Isolado ISO-MDF" })).json().itens as { ref: string; compatibilidade: { substitutos: { ref: string }[] } }[];
+    expect(daA.find((i) => i.ref === "ISO-MDF")?.compatibilidade.substitutos.map((s) => s.ref)).toEqual(["DTX-BRD"]);
+  }],
   ["DELETE /v1/conhecimento/documentos/:documentoId", async (b) => {
     naoEncontrado(await pedir(b, "DELETE", `/v1/conhecimento/documentos/${A.documento}`));
     expect(await documentosDaA()).toEqual([A.documento]);

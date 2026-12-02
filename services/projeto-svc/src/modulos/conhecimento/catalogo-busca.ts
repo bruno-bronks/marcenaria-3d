@@ -96,6 +96,36 @@ export function descreverArestas(item: ItemCatalogo, mapa: MapaDaBusca): string 
   return partes.filter((p): p is string => !!p).join(" ");
 }
 
+/** Limites de cada lista de `compatibilidade` na busca do MCP (a resposta fica pequena mesmo com um item muito ligado). */
+export const LIMITES_COMPATIBILIDADE_BUSCA = { substitutos: 20, incompativelCom: 50 } as const;
+
+/** Mapa de compatibilidade de um item, estruturado, para a ferramenta `buscar_catalogo` do MCP (SPEC-006 R24, R25). */
+export interface CompatibilidadeDoItem {
+  substitutos: { ref: string; nome: string }[];
+  incompativelCom: { ref: string; nome: string }[];
+  exige: RequisitoFerragem[];
+}
+
+/**
+ * As mesmas arestas de `descreverArestas`, em forma de dados (sem as notas, que são texto livre da empresa): substitutos
+ * cadastrados com `de = item`, incompatibilidades em qualquer lado e uma exigência por tipo de requisito, na ordem de cadastro.
+ */
+export function compatibilidadeDoItem(item: ItemCatalogo, mapa: MapaDaBusca): CompatibilidadeDoItem {
+  const L = LIMITES_COMPATIBILIDADE_BUSCA;
+  const nome = (ref: string) => buscarItem(mapa.catalogo, ref)?.nome?.trim() || ref;
+  const doItem = mapa.arestas.filter((a) => a.de === item.ref || a.para === item.ref);
+  const exige: RequisitoFerragem[] = [];
+  for (const a of doItem) if (a.tipo === "exige" && a.de === item.ref && !exige.some((e) => e.tipo === a.requisito!.tipo)) exige.push(a.requisito!);
+  return {
+    substitutos: doItem.filter((a) => a.tipo === "substitui" && a.de === item.ref).slice(0, L.substitutos).map((a) => ({ ref: a.para!, nome: nome(a.para!) })),
+    incompativelCom: doItem.filter((a) => a.tipo === "incompativel_com").slice(0, L.incompativelCom).map((a) => {
+      const outra = a.de === item.ref ? a.para! : a.de;
+      return { ref: outra, nome: nome(outra) };
+    }),
+    exige,
+  };
+}
+
 /**
  * Descrição curta do item, que vira o texto da fonte citada (preços em reais, como no catálogo efetivo do core). Com o
  * mapa, acrescenta as arestas do item (R24).

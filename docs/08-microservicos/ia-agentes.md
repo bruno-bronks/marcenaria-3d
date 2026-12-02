@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.3 — grafos `gerar_layout` (F5.1), `revisar_projeto` (F5.2) e `perguntar` (F5.3) efetivos) |
+| Status | Aprovado (v1.4 — grafos `gerar_layout` (F5.1), `revisar_projeto` (F5.2) e `perguntar` (F5.3) e servidor MCP (F5.5) efetivos) |
 | Fase | 08 — Microserviços (ia-svc) |
-| Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md), [ADR-0024](../04-arquitetura/adr/ADR-0024-base-de-conhecimento-full-text.md) |
+| Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md), [ADR-0024](../04-arquitetura/adr/ADR-0024-base-de-conhecimento-full-text.md), [ADR-0026](../04-arquitetura/adr/ADR-0026-servidor-mcp.md) |
 | Saídas | `services/ia`, suíte de evals |
 | Critério de saída | Grafos, ferramentas, guardrails e evals definidos; gate de evals no CI |
 
@@ -205,6 +205,51 @@ flowchart LR
 
 ## 6. Servidor MCP (RF-063)
 
+### 6.1 Desenho efetivo (F5.5; SPEC-006 R13, R25; ADR-0026; Z42)
+
+O servidor fica no `ia-svc`, montado no mesmo app FastAPI dos grafos, e só usa peças públicas do SDK oficial `mcp` 2.3.0. O contrato das ferramentas, com os esquemas gerados do código, está em [docs/contracts/mcp/esquadro-mcp.md](../contracts/mcp/esquadro-mcp.md).
+
+```
+Claude ──HTTPS──▶ nginx do host (Host fixo, limit_req 5 r/s) ──▶ 127.0.0.1:30084 (NodePort) ──▶ ia-svc
+  /.well-known/oauth-protected-resource/mcp  → PRM (RFC 9728): resource, authorization_servers = Zitadel, scopes_supported
+  /mcp → Porta (chaves do Zitadel fora → 503)
+       → AuthenticationMiddleware + BearerAuthBackend(VerificadorMcp) → AuthContextMiddleware
+       → RequireAuthMiddleware (401 + WWW-Authenticate resource_metadata="…")
+       → StreamableHTTPSessionManager (stateless, json_response, DNS rebinding ligado, corpo ≤ 64 KiB)
+       → MCPServer: 6 ferramentas → Ferramentas._executar → ClienteFontes (lista fechada, token do usuário)
+                                                             ├─ projeto-svc: GET /v1/projetos, GET /v1/projetos/{id},
+                                                             │               GET /v1/catalogo/itens, POST /interno/catalogo/buscar
+                                                             └─ producao-svc: POST /interno/engenharia/simular
+```
+
+| Ferramenta | Papéis | Fonte | Saída |
+|---|---|---|---|
+| `listar_projetos` | todos | `GET /v1/projetos?limite=100` | `itens[{id, nome, revisao, modulos, atualizadoEm}]` e `proximoCursor`; `busca` sem diferença de maiúsculas e acentos |
+| `obter_projeto` | todos | `GET /v1/projetos/{id}` e `GET /v1/catalogo/itens` | nome, ambiente e módulos (medidas, posição, materiais e ferragens com nome), além da revisão; nunca `client`, `settings` nem `ov` |
+| `buscar_catalogo` | todos | `POST /interno/catalogo/buscar` | itens com preços em centavos e o mapa de compatibilidade |
+| `calcular_corte` | dono, projetista, produção | `POST /interno/engenharia/simular` | chapas, aproveitamento, peças, fita, retalhos e `temSobra` (com aviso no texto) |
+| `gerar_orcamento` | dono, projetista | a mesma simulação | `situacao: "simulação, não emitida"`, total e grupos |
+| `revisar_projeto` | todos | a mesma simulação | achados de regra e a contagem por severidade |
+
+Decisões de implementação:
+- **Sem estado e com JSON:** com `stateless_http=True` não há sessão no servidor, e o *rate limit* e a identidade vêm de cada token. `json_response=True` porque nenhuma ferramenta transmite progresso. Aceita as versões com *handshake* (até `2025-11-25`) e a `2026-07-28`, sem estado.
+- **Autenticação montada à mão, com as peças do SDK:** `MCPServer(auth=AuthSettings(...))` usaria a mesma lista para o `scopes_supported` da PRM e para o `required_scopes` do token. O token de acesso JWT do Zitadel não devolve esses escopos em `scope`, então exigir os escopos recusaria todo token. A permissão vem dos papéis (R13.3).
+- **`validate_token_resource` desligado:** o Zitadel não liga o token ao `resource` da RFC 8707. O `VerificadorMcp` reaproveita `Autenticador.validar` (JWKS, `iss`, `aud` = projeto, RS256, `exp` obrigatório e organização) e exige `client_id`, ou `azp` quando `client_id` não vem, igual a `IA_MCP_CLIENT_ID`. Assim, o token do editor não abre o `/mcp` (T-SPEC-006-24).
+- **Escopos na PRM:** `openid`, `offline_access`, `urn:zitadel:iam:user:resourceowner` (a organização no token; sem ela, o token é recusado, como no BFF), a audience do projeto e `urn:zitadel:iam:org:projects:roles`. O `authorization_servers` é o emissor exato, sem barra no fim, porque a RFC 8414 compara byte a byte.
+- **Host e Origin:** a proteção contra DNS rebinding do SDK fica ligada, com `allowed_hosts` = host de `IA_MCP_RECURSO` (o nginx fixa `Host: marcenaria.bronks.ia.br`) e `allowed_origins` = a própria origem, `https://claude.ai` e `https://claude.com`. O padrão do SDK para `host="127.0.0.1"` aceitaria só `127.0.0.1:*` e responderia `421` a todo pedido vindo da borda.
+- **Desligado sem configuração:** sem `IA_MCP_CLIENT_ID` (Secret opcional `ia-mcp`) ou `IA_MCP_RECURSO`, o `/mcp` e a PRM respondem `503 MCP_DESLIGADO`, com log de aviso na partida, e o resto do serviço segue (R12).
+- **Ordem de cada chamada:** token → limite de 30 chamadas por minuto por usuário, numa janela deslizante e em memória (`rate_limited`) → papel (`insufficient_scope`, com o papel exigido) → fonte. Erros de fonte viram códigos fixos (`nao_encontrado`, `projeto_nao_processavel`, `entrada_invalida`, `nao_autenticado`, `indisponivel`), sem status nem URL. Um projeto de outra empresa responde `nao_encontrado`, pela RLS (T-SPEC-006-25).
+- **Nomes no `obter_projeto`:** o projeto guarda só referências. Os nomes vêm do catálogo da empresa (`GET /v1/catalogo/itens`, uma rota `GET` do projeto-svc permitida pela Z42) e, na falta dele, de uma cópia dos nomes do catálogo base (`catalogo_base.py`), que um teste compara com `packages/core/src/catalogo/base.ts`.
+- **Auditoria:** um log `mcp.ferramenta` por chamada (ferramenta, tenant, sujeito, `projetoId`, resultado e ms) e um log `mcp.fonte` por chamada de saída (método e modelo do caminho, status e ms). Os textos livres (`busca`, `termo`) e o token nunca vão para o log. Os *spans* OpenTelemetry do próprio SDK ficam no *no-op* enquanto não houver *exporter* configurado.
+- **Z42:** `ClienteFontes._enviar` recusa qualquer par (método, caminho) fora de `ROTAS_PERMITIDAS` antes de enviar. Em `tests/test_mcp.py`, um teste de propriedade com Hypothesis gera ferramentas e argumentos aleatórios, inclusive `..`, `?`, `#` e ferramentas inexistentes, e confere no lado de quem recebe que toda chamada está na lista e leva o token do usuário.
+
+### 6.2 Fica para depois
+- Recursos MCP (*resources*) somente leitura: glossário e tipos de módulo.
+- Registro dinâmico de clientes (RFC 7591) ou *Client ID Metadata Document*, quando o Zitadel e a especificação MCP firmarem o mecanismo (ADR-0026 §2).
+- *Rate limit* compartilhado, se o `ia-svc` passar de uma réplica.
+
+### 6.3 Desenho original (v1.0)
+
 | Ferramenta | Escopo OAuth | Entrada | Efeito |
 |---|---|---|---|
 | `listar_projetos` | `projetos:ler` | filtro, cursor | leitura |
@@ -213,9 +258,7 @@ flowchart LR
 | `calcular_corte` | `engenharia:calcular` | `projetoId`, `rev`, estratégia | cálculo, sem persistir |
 | `gerar_orcamento` | `orcamento:simular` | `projetoId`, `rev`, config | simulação, não emite |
 
-- Transporte Streamable HTTP em `https://mcp.esquadro.app/mcp`; descoberta OAuth (*protected resource metadata*); tokens com `aud = mcp`.
-- *Rate limit* por token; auditoria de cada chamada (ferramenta, tenant, duração, resultado).
-- Recursos MCP (*resources*) somente leitura: glossário e tipos de módulo.
+- Transporte Streamable HTTP em `https://mcp.esquadro.app/mcp`; descoberta OAuth (*protected resource metadata*); tokens com `aud = mcp`. Substituído na F5.5: o servidor está em `marcenaria.bronks.ia.br/mcp`, os escopos viraram papéis e o token é preso ao cliente pelo `client_id` (ADR-0026).
 
 ## 7. Guardrails (OWASP LLM Top 10)
 

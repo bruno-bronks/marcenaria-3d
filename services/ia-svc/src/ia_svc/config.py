@@ -2,6 +2,9 @@
 
 A chave da Anthropic é OPCIONAL: sem ela o serviço sobe e responde `disponivel: false` com motivo `sem-chave`
 (ADR-0023 §10). Ela nunca aparece em `repr`, em log nem em mensagem de erro.
+
+O servidor MCP (SPEC-006 R13, ADR-0026) também é opcional: só liga com `IA_MCP_RECURSO` (URL pública do `/mcp`) E
+`IA_MCP_CLIENT_ID` (o aplicativo "Esquadro MCP" no Zitadel). Sem um dos dois, o `/mcp` responde 503 e o resto segue.
 """
 
 from __future__ import annotations
@@ -23,6 +26,11 @@ _URL_LOCAL = re.compile(r"http://(127\.0\.0\.1|localhost)(:[0-9]+)?")
 _URL_UPSTREAM = re.compile(r"https?://[a-z0-9.-]+(:[0-9]+)?")
 _AUDIENCIA = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _MODELO = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")
+# URL do recurso MCP (RFC 9728 `resource`): https://<domínio>/<caminho>, sem query, fragmento nem barra no fim.
+_RECURSO_SEGURO = re.compile(r"https://[a-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)+")
+_RECURSO_LOCAL = re.compile(r"http://(127\.0\.0\.1|localhost)(:[0-9]+)?(/[A-Za-z0-9._~-]+)+")
+# Client id do Zitadel (ex.: 312909075212468632@esquadro): não é segredo.
+_CLIENTE_MCP = re.compile(r"[A-Za-z0-9@._-]{1,128}")
 
 
 class ErroDeConfiguracao(ValueError):
@@ -41,12 +49,19 @@ class Config:
     ia_modelo: str
     ia_esforco: Esforco
     cotacao_usd_brl: Decimal
+    # Servidor MCP (R13): os dois juntos ligam o `/mcp`; sem um deles, o `/mcp` responde 503 (desligado).
+    mcp_recurso: str | None = None
+    mcp_client_id: str | None = None
     # repr=False: a chave nunca sai num log de depuração do objeto de configuração.
     anthropic_api_key: str | None = field(default=None, repr=False)
 
     @property
     def tem_chave(self) -> bool:
         return bool(self.anthropic_api_key)
+
+    @property
+    def mcp_ligado(self) -> bool:
+        return self.mcp_recurso is not None and self.mcp_client_id is not None
 
 
 def _nivel_log(valor: str) -> str:
@@ -100,6 +115,14 @@ def ler_config(env: Mapping[str, str]) -> Config:
     if not cotacao.is_finite() or cotacao <= 0:
         raise ErroDeConfiguracao("COTACAO_USD_BRL inválida")
 
+    recurso = (env.get("IA_MCP_RECURSO") or "").strip() or None
+    if recurso is not None and not (_RECURSO_SEGURO.fullmatch(recurso) or _RECURSO_LOCAL.fullmatch(recurso)):
+        raise ErroDeConfiguracao("IA_MCP_RECURSO precisa ser https://<domínio>/<caminho>, sem barra no fim")
+    # Vazio = ausente: o ConfigMap/Secret opcional `ia-mcp` só existe depois do script do Zitadel.
+    cliente_mcp = (env.get("IA_MCP_CLIENT_ID") or "").strip() or None
+    if cliente_mcp is not None and not _CLIENTE_MCP.fullmatch(cliente_mcp):
+        raise ErroDeConfiguracao("IA_MCP_CLIENT_ID inválido")
+
     # Vazio = ausente (Secret opcional não montado ou chave em branco): a IA fica indisponível, o serviço sobe.
     chave = (env.get("ANTHROPIC_API_KEY") or "").strip() or None
 
@@ -114,5 +137,7 @@ def ler_config(env: Mapping[str, str]) -> Config:
         ia_modelo=modelo,
         ia_esforco=esforco,
         cotacao_usd_brl=cotacao,
+        mcp_recurso=recurso,
+        mcp_client_id=cliente_mcp,
         anthropic_api_key=chave,
     )

@@ -1,5 +1,6 @@
 """ia-svc (SPEC-006, ADR-0023, ADR-0024): FastAPI. Saúde, `GET /v1/ia/estado` (F5.0), `POST /v1/ia/gerar` (F5.1, SSE),
-`POST /v1/ia/revisar` (F5.2, SSE) e `POST /v1/ia/perguntar` (F5.3, SSE).
+`POST /v1/ia/revisar` (F5.2, SSE), `POST /v1/ia/perguntar` (F5.3, SSE) e o servidor MCP em `/mcp` com a PRM em
+`/.well-known/oauth-protected-resource/mcp` (F5.5, ADR-0026).
 
 Uvicorn: `uvicorn ia_svc.main:app` — `app` é criado sob demanda (PEP 562) a partir das variáveis de ambiente,
 para que importar este módulo nos testes não exija configuração.
@@ -12,7 +13,7 @@ import os
 import re
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any, Literal, Protocol
 
 import httpx
@@ -32,11 +33,13 @@ from .creditos import (
     NaoAutenticadoNoProjeto,
     SemPermissao,
 )
+from .ferramentas_mcp import Ferramentas
+from .fontes_mcp import ClienteFontes
 from .gerar import RotaGerar
 from .grafos.gerar_layout import GrafoGerarLayout
 from .grafos.perguntar import GrafoPerguntar
 from .grafos.revisar_projeto import GrafoRevisarProjeto
-from .identidade import Identidade, JwksIndisponivel, TokenInvalido, autenticador_oidc
+from .identidade import Autenticador, Identidade, JwksIndisponivel, TokenInvalido, autenticador_oidc
 from .logs import NOME_SERVICO, agora_ms, configurar_logs
 from .modelo import ClienteModelo
 from .perguntar import RotaPerguntar
@@ -44,6 +47,7 @@ from .problemas import nao_autenticado, problema
 from .prompts import Prompt, carregar_prompt
 from .revisao_core import ClienteRevisao, Revisor
 from .revisar import RotaRevisar
+from .servidor_mcp import montar_mcp
 from .validacao_core import ClienteValidacao, Validador
 
 log = logging.getLogger("ia_svc")
@@ -133,6 +137,7 @@ def criar_app(
     prompt_revisar: Prompt | None = None,
     buscador: Buscador | None = None,
     prompt_perguntar: Prompt | None = None,
+    ferramentas_mcp: Ferramentas | None = None,
 ) -> FastAPI:
     grafo = GrafoGerarLayout(
         modelo,
@@ -163,7 +168,10 @@ def criar_app(
                 "ia.prompt.versao.perguntar": grafo_perguntar.prompt.rotulo,
             },
         )
-        yield
+        async with AsyncExitStack() as pilha:
+            if ciclo_mcp is not None:
+                await pilha.enter_async_context(ciclo_mcp)
+            yield
         if ao_encerrar:
             await ao_encerrar()
 
@@ -173,6 +181,13 @@ def criar_app(
     app.state.grafo_gerar = grafo
     app.state.grafo_revisar = grafo_revisar
     app.state.grafo_perguntar = grafo_perguntar
+    # MCP (R13): reaproveita o autenticador OIDC do serviço (mesmas chaves em cache); sem IA, sem créditos.
+    ciclo_mcp = montar_mcp(
+        app,
+        config,
+        autenticar if isinstance(autenticar, Autenticador) else None,
+        ferramentas_mcp or Ferramentas(ClienteFontes(config.upstream_projeto, config.upstream_producao, creditos.http)),
+    )
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

@@ -4,6 +4,7 @@ import { lerConfig } from "./config";
 import { criarServicoExportacao } from "./application/exportacao";
 import { criarServicoValidacao } from "./application/validacao";
 import { criarServicoRevisao } from "./application/revisao";
+import { criarServicoSimulacao } from "./application/simulacao";
 import { criarFonteProjetoSvc } from "./adapters/out/projeto-svc";
 
 const config = lerConfig(process.env);
@@ -14,6 +15,7 @@ const app = criarApp({
   gerar: criarServicoExportacao({ fonte, appUrl: config.appUrl }),
   validar: criarServicoValidacao({ fonte }),
   revisar: criarServicoRevisao({ fonte }),
+  simular: criarServicoSimulacao({ fonte }),
 });
 
 let encerrando = false;

@@ -14,6 +14,7 @@ import { lerConfig } from "../src/config";
 import { criarServicoExportacao, type FonteProjetos } from "../src/application/exportacao";
 import { criarServicoValidacao } from "../src/application/validacao";
 import { LIMITES_MAPA_REVISAO, criarServicoRevisao, mapaDasRefs } from "../src/application/revisao";
+import { criarServicoSimulacao } from "../src/application/simulacao";
 import { FonteIndisponivel, criarFonteProjetoSvc } from "../src/adapters/out/projeto-svc";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO_ZITADEL = "398864433880760367", ORG = "398856000000000001";
@@ -59,6 +60,7 @@ beforeAll(async () => {
     gerar: criarServicoExportacao({ fonte, appUrl: APP_URL }),
     validar: criarServicoValidacao({ fonte }),
     revisar: criarServicoRevisao({ fonte }),
+    simular: criarServicoSimulacao({ fonte }),
   });
 });
 afterAll(() => app.close());

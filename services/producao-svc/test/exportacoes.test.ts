@@ -16,6 +16,7 @@ import { lerConfig } from "../src/config";
 import { FonteRecusou, criarServicoExportacao, type BaseProducao, type EmpresaLida, type FonteProjetos, type LogoLida, type OrcamentoEmitido } from "../src/application/exportacao";
 import { criarServicoValidacao } from "../src/application/validacao";
 import { criarServicoRevisao } from "../src/application/revisao";
+import { criarServicoSimulacao } from "../src/application/simulacao";
 import { FonteIndisponivel, criarFonteProjetoSvc } from "../src/adapters/out/projeto-svc";
 import { exportarDxf } from "../src/exportadores/dxf";
 import { COLUNAS_CSV } from "../src/exportadores/csv";
@@ -82,6 +83,7 @@ beforeAll(async () => {
     gerar: criarServicoExportacao({ fonte, appUrl: APP_URL, agora: () => new Date("2026-11-09T15:00:00Z") }),
     validar: criarServicoValidacao({ fonte }),
     revisar: criarServicoRevisao({ fonte }),
+    simular: criarServicoSimulacao({ fonte }),
   });
   projetos.set("cozinha-1", { rev: 42, projeto: projetoDemo() });
 });

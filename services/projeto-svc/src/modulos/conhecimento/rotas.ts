@@ -3,14 +3,15 @@
 // - POST e DELETE /v1/conhecimento/documentos: dono e projetista.
 // - POST /interno/conhecimento/buscar: só o ia-svc chama (o BFF só repassa /v1/*; NetworkPolicy), com o token do
 //   usuário; dono, projetista e produção (os papéis que perguntam). Busca sob RLS.
+// - POST /interno/catalogo/buscar (F5.5, servidor MCP): mesma chamada interna, todos os papéis; catálogo efetivo pontuado.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { arestasValidas, catalogoEfetivo, itemDeCentavos } from "@esquadro/core";
+import { TIPOS_ITEM, arestasValidas, catalogoEfetivo, itemDeCentavos, itemParaCentavos } from "@esquadro/core";
 import { TokenInvalido, podeEscreverProjetos, podeExportarProducao, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
 import type { RepositorioCatalogo } from "../catalogo/repositorio";
 import type { RepositorioCompatibilidade } from "../catalogo/compatibilidade";
 import type { RepositorioConhecimento } from "./repositorio";
 import { LIMITES_CONHECIMENTO, consultaTsquery, prepararDocumento, termosDaPergunta, type DocumentoRecebido } from "./texto";
-import { descreverItem, melhoresItens } from "./catalogo-busca";
+import { compatibilidadeDoItem, descreverItem, melhoresItens } from "./catalogo-busca";
 
 type Problema = (reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) => FastifyReply;
 const IDENTIDADE = Symbol("identidade-conhecimento");
@@ -109,6 +110,34 @@ export function registrarRotasConhecimento(raiz: FastifyInstance, deps: {
       }
       req.log.info({ termos: termos.length, trechos: trechos.length, catalogo: fontes.length - trechos.length }, "ia.rag.recuperar");
       return { fontes };
+    });
+    // Busca no catálogo efetivo para o servidor MCP (SPEC-006 R13, R25; Z42): mesma pontuação da pergunta (melhoresItens),
+    // preços em centavos e o mapa de compatibilidade de cada item. Todos os papéis leem o catálogo; só leitura, sob RLS.
+    app.post<{ Body: { termo: string; tipo?: string; limite?: number } }>("/interno/catalogo/buscar", {
+      config: { acesso: "ler" },
+      bodyLimit: 4 * 1024,
+      schema: { body: { type: "object", additionalProperties: false, required: ["termo"], properties: {
+        termo: { type: "string", minLength: 2, maxLength: 100 },
+        tipo: { type: "string", enum: Object.keys(TIPOS_ITEM) },
+        limite: { type: "integer", minimum: 1, maximum: 20, default: 10 } } } },
+    }, async (req) => {
+      const { termo, tipo, limite = 10 } = req.body;
+      const termos = termosDaPergunta(termo);
+      if (!termos.length) return { itens: [] };
+      const tenant = quem(req).tenant;
+      const [daEmpresa, arestas] = await Promise.all([
+        catalogo.listar(tenant).then((c) => c.itens.map(itemDeCentavos)),
+        compatibilidade ? compatibilidade.listar(tenant) : Promise.resolve([]),
+      ]);
+      const efetivo = catalogoEfetivo(daEmpresa);
+      const mapa = { arestas: arestasValidas(arestas, efetivo), catalogo: efetivo };
+      const candidatos = tipo ? efetivo.filter((i) => i.tipo === tipo) : efetivo;
+      const itens = melhoresItens(candidatos, termos, limite).map((item) => {
+        const { ref, nome, fab, tipo: t, precos, preco, fita } = itemParaCentavos(item);
+        return { ref, nome, fab, tipo: t, ...(precos ? { precos } : {}), ...(preco != null ? { preco } : {}), ...(fita != null ? { fita } : {}), compatibilidade: compatibilidadeDoItem(item, mapa) };
+      });
+      req.log.info({ termos: termos.length, tipo: tipo ?? null, itens: itens.length }, "catalogo.buscar");
+      return { itens };
     });
   });
 }

@@ -1,10 +1,11 @@
 // producao-svc (ADR-0017): exportações síncronas a partir do projeto salvo no servidor.
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { CORE_VERSION } from "@esquadro/core";
-import { TokenInvalido, podeEscreverProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
+import { TokenInvalido, podeEscreverProjetos, podeExportarComercial, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
 import type { Config } from "./config";
 import { CAMPOS_MODULO, MODULOS_MAX, type criarServicoValidacao } from "./application/validacao";
 import type { criarServicoRevisao } from "./application/revisao";
+import type { criarServicoSimulacao } from "./application/simulacao";
 import { COMERCIAIS, DE_PRODUCAO, TIPOS, type Origem, type Resultado, type TipoExportacao, type criarServicoExportacao } from "./application/exportacao";
 
 export const NOME_SERVICO = "producao-svc";
@@ -15,10 +16,17 @@ export interface Dependencias {
   gerar: ReturnType<typeof criarServicoExportacao>;
   validar: ReturnType<typeof criarServicoValidacao>;
   revisar: ReturnType<typeof criarServicoRevisao>;
+  simular: ReturnType<typeof criarServicoSimulacao>;
 }
 
 /** Corpo máximo de `/interno/engenharia/validar` e `/revisar` (40 módulos cabem com folga; o padrão do Fastify é 1 MB). */
 const LIMITE_CORPO_VALIDAR = 256 * 1024;
+/** `/interno/engenharia/simular` recebe só `{ projetoId }`. */
+const LIMITE_CORPO_SIMULAR = 1024;
+const ESQUEMA_SIMULAR = {
+  type: "object", additionalProperties: false, required: ["projetoId"],
+  properties: { projetoId: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,64}$" } },   // mesmo padrão de id do projeto-svc
+} as const;
 const NUMERO = { type: "number" } as const;
 const TEXTO = (max: number) => ({ type: "string", maxLength: max }) as const;
 const FAIXA = (minimum: number, maximum: number, type: "number" | "integer" = "number") => ({ type, minimum, maximum }) as const;
@@ -112,7 +120,7 @@ function problema(reply: FastifyReply, status: number, codigo: string, title: st
 /** HTML gerado nunca executa nada: sem scripts, sem rede, origem isolada (defesa extra além do escape). */
 const CSP_ARQUIVO = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox allow-modals";
 
-export function criarApp({ config, autenticar, gerar, validar, revisar }: Dependencias): FastifyInstance {
+export function criarApp({ config, autenticar, gerar, validar, revisar, simular }: Dependencias): FastifyInstance {
   const app = Fastify({
     logger: {
       level: config.nivelLog,
@@ -213,8 +221,9 @@ export function criarApp({ config, autenticar, gerar, validar, revisar }: Depend
     },
   );
 
-  /** Rotas internas (SPEC-006 R17): token do usuário e papel de quem edita projetos, ANTES de ler o corpo. */
-  const exigirProjetista = (acao: string) => async (req: FastifyRequest, reply: FastifyReply) => {
+  /** Rotas internas (SPEC-006 R17): token do usuário e papel exigido, ANTES de ler o corpo. A identidade fica à mão do handler. */
+  const identidades = new WeakMap<FastifyRequest, Identidade>();
+  const exigirPapel = (acao: string, permite: (id: Identidade) => boolean) => async (req: FastifyRequest, reply: FastifyReply) => {
     let identidade: Identidade | null;
     try { identidade = await autenticar(req.headers.authorization); }
     catch (e) { if (!(e instanceof TokenInvalido)) throw e; identidade = null; }
@@ -222,8 +231,10 @@ export function criarApp({ config, autenticar, gerar, validar, revisar }: Depend
       reply.header("www-authenticate", 'Bearer realm="esquadro"');
       return problema(reply, 401, "NAO_AUTENTICADO", "Entre na sua conta para continuar");
     }
-    if (!podeEscreverProjetos(identidade)) return problema(reply, 403, "SEM_PERMISSAO", `Seu papel não permite ${acao}`);
+    if (!permite(identidade)) return problema(reply, 403, "SEM_PERMISSAO", `Seu papel não permite ${acao}`);
+    identidades.set(req, identidade);
   };
+  const exigirProjetista = (acao: string) => exigirPapel(acao, podeEscreverProjetos);
 
   // Rota entre serviços (SPEC-006 R17): fora de /v1, o BFF não a repassa. O token do usuário é exigido ANTES de ler o corpo.
   app.post<{ Body: Parameters<typeof validar>[0] }>(
@@ -264,6 +275,29 @@ export function criarApp({ config, autenticar, gerar, validar, revisar }: Depend
       const porSeveridade = { alta: 0, media: 0, baixa: 0 };
       for (const a of r.resposta.achados) porSeveridade[a.severidade]++;
       req.log.info({ modulos: r.resposta.resumo.modulos, achados: r.resposta.achados.length, ...porSeveridade }, "engenharia.revisar");
+      return r.resposta;
+    },
+  );
+
+  // Simulação de um projeto salvo para o servidor MCP (SPEC-006 R13/R25, Z42): só lê e calcula, nunca grava. Todos os papéis
+  // leem projetos, mas o orçamento só sai para quem vê valores no resto do sistema (dono e projetista); os demais recebem null.
+  app.post<{ Body: { projetoId: string } }>(
+    "/interno/engenharia/simular",
+    { bodyLimit: LIMITE_CORPO_SIMULAR, schema: { body: ESQUEMA_SIMULAR }, onRequest: exigirPapel("consultar projetos", podeLerProjetos) },
+    async (req, reply) => {
+      const identidade = identidades.get(req)!;
+      const r = await simular({ projetoId: req.body.projetoId, comOrcamento: podeExportarComercial(identidade) }, req.headers.authorization!);
+      if (!r.ok) {
+        switch (r.erro) {
+          case "nao-encontrado": return problema(reply, 404, "PROJETO_NAO_ENCONTRADO", "Projeto não encontrado");
+          case "fonte-indisponivel":
+            req.log.warn("engenharia.simular: projeto, catálogo ou mapa indisponível");
+            return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível simular agora: os dados do projeto estão indisponíveis");
+          case "nao-processavel":
+            return problema(reply, 422, "PROJETO_NAO_PROCESSAVEL", "O cálculo de peças e corte não conseguiu avaliar os módulos deste projeto (confira os ajustes de peça em ov)");
+        }
+      }
+      req.log.info({ chapas: r.resposta.corte.totalChapas, pecas: r.resposta.corte.pecas, achados: r.resposta.revisao.length, comOrcamento: r.resposta.orcamento !== null }, "engenharia.simular");
       return r.resposta;
     },
   );

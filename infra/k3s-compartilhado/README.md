@@ -70,3 +70,25 @@ KUBECONFIG=~/.kube/esquadro.yaml kubectl get nodes
 4. `python3 configurar-zitadel-oidc.py` — idempotente: projeto **Esquadro**, papéis `dono`/`projetista`/`producao`/`leitura` (SPEC-007 R5), aplicação OIDC `esquadro-bff` (code + PKCE + client secret, access token JWT) e papel `dono` para o admin. Grava o Secret `esquadro/bff-oidc` (`ZITADEL_ISSUER`, `ZITADEL_PROJECT_ID`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`).
 
 Nos tokens: `tenant_id` = claim `urn:zitadel:iam:user:resourceowner:id` (pedir o escopo `urn:zitadel:iam:user:resourceowner`); papéis = `urn:zitadel:iam:org:project:roles`; `aud` contém o id do projeto.
+
+## Passo 6 — servidor MCP (F5.5, ADR-0026)
+
+O `/mcp` fica no `ia-svc` (NodePort `30084`, só em `127.0.0.1`). Siga esta ordem, porque cada passo depende do anterior:
+
+1. **Copiar os arquivos** novos para `/root/esquadro-infra/`: `nginx-marcenaria.conf` e `configurar-zitadel-mcp.py`, do seu computador:
+   ```bash
+   scp infra/k3s-compartilhado/nginx-marcenaria.conf infra/k3s-compartilhado/configurar-zitadel-mcp.py 2.25.140.67:/root/esquadro-infra/
+   ```
+2. **Vhost**: `bash /root/esquadro-infra/atualizar-vhost.sh`. O script faz backup, roda `nginx -t` e recarrega, e restaura o vhost anterior se o teste falhar. Isso acrescenta `location = /mcp` e `location = /.well-known/oauth-protected-resource/mcp`, com zona de taxa própria. Enquanto o `ia-svc` não sobe, essas duas rotas respondem `502`, e o resto do site não muda.
+3. **Aplicativo no Zitadel**: `python3 /root/esquadro-infra/configurar-zitadel-mcp.py`. O script é idempotente. Cria no projeto **Esquadro** o aplicativo público `esquadro-mcp` (user agent, PKCE, sem secret, access token JWT com papéis, *redirects* do Claude), grava o Secret `esquadro/ia-mcp` (`IA_MCP_CLIENT_ID`) e imprime o **client id**, que não é segredo e vai no conector do Claude. Se o `ia-svc` já estiver rodando, o script o reinicia para ler o Secret.
+4. **Ativar o app**: o `ia-svc` entra no Argo quando o commit com `deploy/ambientes/producao/ia-svc.yaml` chega à `main` (a raiz `esquadro-raiz` sincroniza a pasta sozinha). Antes disso, o digest em `deploy/apps/ia-svc/values.yaml` precisa ser o do release que contém a F5.5. Sem a chave da Anthropic, o app sobe com gerar, revisar e perguntar indisponíveis (`sem-chave`), e o MCP funciona.
+5. **Verificar**:
+   ```bash
+   k3s kubectl -n argocd get application ia-svc                       # Synced / Healthy
+   curl -s https://marcenaria.bronks.ia.br/.well-known/oauth-protected-resource/mcp   # JSON com "resource" e "authorization_servers"
+   curl -si -X POST https://marcenaria.bronks.ia.br/mcp | grep -i www-authenticate   # 401 com resource_metadata="…"
+   ss -tlnp | grep 30084                                              # só 127.0.0.1
+   ```
+6. **Claude**: em *Settings → Connectors → Add custom connector*, informe a URL `https://marcenaria.bronks.ia.br/mcp` e, em *Advanced settings*, o client id do passo 3, sem client secret. Depois chame `listar_projetos`.
+
+Se o `/mcp` responder `503 MCP_DESLIGADO`, o pod subiu sem o Secret `ia-mcp`. Rode o passo 3 de novo, e ele reinicia o pod.

@@ -138,7 +138,14 @@ class Autenticador:
         partes = cabecalho.split(" ")
         if partes[0].lower() != "bearer" or len(partes) < 2 or not partes[1]:
             raise TokenInvalido("esquema de autorização não suportado")
-        token = partes[1]
+        identidade, _ = await self.validar(partes[1])
+        return identidade
+
+    async def validar(self, token: str) -> tuple[Identidade, dict[str, Any]]:
+        """Valida o JWT (sem o prefixo Bearer) e devolve a identidade e as claims verificadas.
+
+        As claims servem a quem precisa de uma regra a mais, como o `/mcp`, que exige o `client_id` do cliente MCP.
+        """
         try:
             cabecalho_jwt = jwt.get_unverified_header(token)
         except jwt.PyJWTError:
@@ -164,7 +171,7 @@ class Autenticador:
         if not isinstance(sub, str) or not isinstance(org, str) or not _ORG.fullmatch(org):
             raise TokenInvalido("claims obrigatórias ausentes")
         papeis = papeis_da_organizacao(payload.get(self.claim_papeis), org)
-        return Identidade(tenant=tenant_da_organizacao(org), sujeito=sub, papeis=papeis, organizacao=org)
+        return Identidade(tenant=tenant_da_organizacao(org), sujeito=sub, papeis=papeis, organizacao=org), payload
 
 
 def autenticador_oidc(issuer: str, audiencia: str, http: httpx.AsyncClient) -> Autenticador:
