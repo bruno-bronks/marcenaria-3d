@@ -1,0 +1,33 @@
+# ia-svc (F5.5, ADR-0026): servidor MCP em /mcp, sem a chave da Anthropic (gerar, revisar e perguntar seguem "sem-chave").
+# Onda 16: depois do projeto-svc (10) e do producao-svc (15), que são as fontes das ferramentas; antes do bff (20).
+# ATENÇÃO: a raiz (deploy/bootstrap/root-app.yaml) sincroniza esta pasta sozinha. Este arquivo chegar à main JÁ ATIVA o
+# app. Só faça o push depois de: (1) o release com a F5.5 publicar a imagem e o digest entrar em apps/ia-svc/values.yaml;
+# (2) o vhost com /mcp aplicado; (3) configurar-zitadel-mcp.py ter criado o Secret ia-mcp (infra/k3s-compartilhado/README.md).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ia-svc
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "16"
+spec:
+  project: esquadro
+  sources:
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
+      targetRevision: main
+      path: deploy/apps/_chart
+      helm:
+        valueFiles:
+          - $valores/deploy/apps/ia-svc/values.yaml
+    - repoURL: git@github.com:bruno-bronks/marcenaria-3d.git
+      targetRevision: main
+      ref: valores
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: esquadro
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
