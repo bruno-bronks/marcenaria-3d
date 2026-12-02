@@ -220,8 +220,18 @@ describe("POST /interno/creditos-ia/consumos (R6, Z38)", () => {
     }
     expect(await linhas(org)).toHaveLength(0);
     expect((await debitar(org, x, "geracao", ["dono"])).statusCode).toBe(201);
-    for (const p of ["producao", "leitura"]) expect((await estornar(org, x, [p])).statusCode).toBe(403);
+    expect((await estornar(org, x, ["leitura"])).statusCode).toBe(403);
+    expect((await estornar(org, x, ["producao"])).statusCode).toBe(204);   // produção só estorna perguntas: nada muda
     expect((await linhas(org))[0]!.estornado).toBe(false);
+  });
+
+  it("produção debita e estorna só perguntas (SPEC-006 R20)", async () => {
+    const org = await empresaInicial();
+    const p = randomUUID();
+    expect((await debitar(org, p, "revisao", ["producao"])).statusCode).toBe(403);
+    expect((await debitar(org, p, "pergunta", ["producao"])).statusCode).toBe(201);
+    expect((await estornar(org, p, ["producao"])).statusCode).toBe(204);
+    expect((await linhas(org))[0]!.estornado).toBe(true);
   });
 });
 

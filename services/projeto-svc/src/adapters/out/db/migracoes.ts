@@ -430,4 +430,69 @@ CREATE TRIGGER consumo_ia_so_estorno BEFORE UPDATE ON assinatura.consumo_ia
   FOR EACH ROW EXECUTE FUNCTION assinatura.consumo_ia_so_estorno();
 `,
   },
+  {
+    versao: 10,
+    nome: "base de conhecimento: fichas técnicas da empresa e boas práticas globais (SPEC-006 R7, R21, Z40, ADR-0024)",
+    sql: `
+-- Módulo de conhecimento (F5.3, monolito modular): esquema próprio, extraível para um serviço depois.
+-- Busca full-text com dicionário portuguese sobre o texto SEM acentos, calculado na aplicação (sem a extensão unaccent).
+CREATE SCHEMA conhecimento;
+GRANT USAGE ON SCHEMA conhecimento TO esquadro_app;
+
+-- Ficha técnica enviada pela empresa: só o texto extraído no navegador (o PDF nunca chega ao servidor).
+CREATE TABLE conhecimento.documento (
+  tenant_id    uuid        NOT NULL,
+  id           uuid        NOT NULL,
+  titulo       text        NOT NULL CHECK (length(titulo) BETWEEN 1 AND 160),
+  nome_arquivo text        NOT NULL CHECK (length(nome_arquivo) BETWEEN 1 AND 200),
+  paginas      integer     NOT NULL CHECK (paginas BETWEEN 1 AND 200),
+  caracteres   integer     NOT NULL CHECK (caracteres BETWEEN 1 AND 400000),
+  trechos      integer     NOT NULL CHECK (trechos >= 1),
+  criado_em    timestamptz NOT NULL DEFAULT now(),
+  criado_por   text        NOT NULL,
+  PRIMARY KEY (tenant_id, id)
+);
+CREATE INDEX documento_recentes ON conhecimento.documento (tenant_id, criado_em DESC);
+
+CREATE TABLE conhecimento.trecho (
+  tenant_id    uuid    NOT NULL,
+  documento_id uuid    NOT NULL,
+  ordem        integer NOT NULL CHECK (ordem >= 0),
+  pagina       integer NOT NULL CHECK (pagina >= 1),
+  texto        text    NOT NULL CHECK (length(texto) BETWEEN 1 AND 1200),
+  texto_busca  text    NOT NULL,
+  busca        tsvector GENERATED ALWAYS AS (to_tsvector('portuguese', texto_busca)) STORED,
+  PRIMARY KEY (tenant_id, documento_id, ordem),
+  FOREIGN KEY (tenant_id, documento_id) REFERENCES conhecimento.documento (tenant_id, id) ON DELETE CASCADE
+);
+CREATE INDEX trecho_busca ON conhecimento.trecho USING gin (busca);
+
+ALTER TABLE conhecimento.documento ENABLE ROW LEVEL SECURITY;
+ALTER TABLE conhecimento.documento FORCE  ROW LEVEL SECURITY;
+ALTER TABLE conhecimento.trecho    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE conhecimento.trecho    FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON conhecimento.documento TO esquadro_app
+  USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+CREATE POLICY isolamento ON conhecimento.trecho TO esquadro_app
+  USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+-- Sem UPDATE: um documento é gravado inteiro e apagado de verdade (R21, sem lixeira); os trechos saem em CASCADE.
+GRANT SELECT, INSERT, DELETE ON conhecimento.documento TO esquadro_app;
+GRANT SELECT, INSERT, DELETE ON conhecimento.trecho    TO esquadro_app;
+
+-- Boas práticas globais (services/projeto-svc/conhecimento/*.md): sem empresa, valem para todas.
+-- Só o papel dono escreve (sincronização no início do serviço, por hash do arquivo); a aplicação só lê.
+CREATE TABLE conhecimento.trecho_global (
+  arquivo     text    NOT NULL CHECK (arquivo ~ '^[a-z0-9][a-z0-9-]{0,80}[.]md$'),
+  hash        text    NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
+  ordem       integer NOT NULL CHECK (ordem >= 0),
+  titulo      text    NOT NULL CHECK (length(titulo) BETWEEN 1 AND 200),
+  texto       text    NOT NULL CHECK (length(texto) BETWEEN 1 AND 1200),
+  texto_busca text    NOT NULL,
+  busca       tsvector GENERATED ALWAYS AS (to_tsvector('portuguese', texto_busca)) STORED,
+  PRIMARY KEY (arquivo, ordem)
+);
+CREATE INDEX trecho_global_busca ON conhecimento.trecho_global USING gin (busca);
+GRANT SELECT ON conhecimento.trecho_global TO esquadro_app;
+`,
+  },
 ];

@@ -63,6 +63,11 @@ def pode_usar_ia(identidade: Identidade) -> bool:
     return "dono" in identidade.papeis or "projetista" in identidade.papeis
 
 
+def pode_perguntar(identidade: Identidade) -> bool:
+    """`POST /v1/ia/perguntar` (SPEC-006 R20): dono, projetista e produção (quem monta consulta as fichas técnicas)."""
+    return pode_usar_ia(identidade) or "producao" in identidade.papeis
+
+
 def papeis_da_organizacao(brutos: object, org: str) -> tuple[Papel, ...]:
     """Formato do Zitadel: {"<papel>": {"<orgId>": "<domínio>"}} — só valem papéis concedidos NESTA organização."""
     if not isinstance(brutos, dict):

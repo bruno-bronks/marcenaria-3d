@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.2 — grafos `gerar_layout` (F5.1) e `revisar_projeto` (F5.2) efetivos) |
+| Status | Aprovado (v1.3 — grafos `gerar_layout` (F5.1), `revisar_projeto` (F5.2) e `perguntar` (F5.3) efetivos) |
 | Fase | 08 — Microserviços (ia-svc) |
-| Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md) |
+| Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md), [ADR-0024](../04-arquitetura/adr/ADR-0024-base-de-conhecimento-full-text.md) |
 | Saídas | `services/ia`, suíte de evals |
 | Critério de saída | Grafos, ferramentas, guardrails e evals definidos; gate de evals no CI |
 
@@ -149,6 +149,41 @@ Paralelo (*fan-out*) de revisores especializados, cada um com contexto mínimo:
 | Filtro | `tenant_id` via RLS + `tenant_id IS NULL` para base global |
 | Resposta | Citações obrigatórias `[n]` → `{documento, página/seção}` |
 
+### 4.1 Pergunta com fontes efetiva (F5.3)
+
+A tabela acima é o desenho original. Na F5.3 ([ADR-0024](../04-arquitetura/adr/ADR-0024-base-de-conhecimento-full-text.md)) a base de conhecimento fica no módulo `conhecimento` do `projeto-svc` (busca *full-text*, sem vetores) e o `ia-svc` responde em `POST /v1/ia/perguntar` (SSE; contrato 1.23.0; SPEC-006 R20, Z40). Grafo em `services/ia-svc/src/ia_svc/grafos/perguntar.py`, rota em `perguntar.py`, cliente da rota interna em `conhecimento.py`, prompt em `services/ia-svc/prompts/perguntar.md`. Mesmo esqueleto `rota_ia.RotaIaSSE` do `gerar` e do `revisar`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> buscando: rota, antes do débito
+  buscando --> [*]: busca recusa (401, 403) ou cai (503 SERVICO_INDISPONIVEL) — sem débito, sem modelo
+  buscando --> [*]: nenhuma fonte — `resposta` com execucaoId null e "Não encontrei isso nas fontes." (sem débito, sem modelo)
+  buscando --> respondendo: 1 a 17 fontes; débito de 0,2 crédito (tipo pergunta)
+  respondendo --> [*]: recusa (IA_RECUSADA), fora do schema ou cortada (IA_SAIDA_INVALIDA), provedor fora (IA_INDISPONIVEL) — com estorno
+  respondendo --> citar: saída no schema
+  citar --> [*]: evento `resposta` (Z40 imposta); "não encontrei" aqui é resultado: o crédito fica
+```
+
+| Passo | O que faz | Evento SSE |
+|---|---|---|
+| (rota) | Identidade → papel (**dono, projetista e produção**; leitura → 403) → corpo (`pergunta` de 3 a 1000 caracteres, sem contar só espaços; 422/413) → chave e circuito (503 `IA_INDISPONIVEL`) → **busca** `POST {UPSTREAM_PROJETO}/interno/conhecimento/buscar` `{ pergunta }` com o token do usuário (RLS; 401/403 repassados; outra falha ou resposta fora do contrato → 503 `SERVICO_INDISPONIVEL`). Sem fonte → fluxo SSE curto e fim, sem débito. Com fontes → débito de 0,2 crédito `pergunta` (429 `IA_LIMITE_PLANO`, modelo não chamado) | `progresso{buscando, 1}` antes de qualquer chamada ao modelo |
+| `buscando` | Usa as fontes já buscadas pela rota; sem a rota (evals), busca ele mesmo. Lista vazia termina o grafo sem modelo | — |
+| `respondendo` | **Uma** chamada ao Opus 5.5, sem ciclo de reparo, saída estruturada `SaidaPerguntar { suficiente, texto (≤ 4000), citacoes: [{ n }] }`, `max_tokens` 6000. A mensagem traz `<fontes>` com um `<fonte n="i" tipo="…" titulo="…" [pagina] [ref]>` por fonte (atributos numa linha e escapados, aspas inclusive; conteúdo sem links, sem Cc/Cf e com `<`, `>`, `&` escapados: nada fecha a tag de dentro) e `<pergunta>` (também sem links e escapada) | `progresso{respondendo, 1}` |
+| `citar` | **Z40** imposta pela função pura `impor_z40` (regras abaixo) e montagem das `FonteCitada` | `resposta` |
+
+**Marcadores e citações (decisões da F5.3):**
+1. *Marcador* é qualquer par de colchetes cujo miolo só tem dígitos ASCII e separadores (vírgula, ponto e vírgula, espaço, hífen ou travessão) e pelo menos um dígito: `[3]`, `[1, 3]`, `[1;3]`, `[1 3]`, `[2-4]`, `[2 – 4]`, `[007]`. `[1][3]` são dois marcadores. Intervalo `a-b` vale se `a ≤ b` e cobre até 21 números; intervalo invertido, partes malformadas (`1-`, `1-2-3`) e números de 4 ou mais dígitos não citam nada.
+2. Número **válido** = entre 1 e o número de fontes entregues. Os inválidos, no texto ou em `citacoes`, são descartados (`ia.citacoes.descartadas`).
+3. **Citações = marcadores válidos do texto ∪ citações válidas declaradas**, sem repetição e **sem renumerar** (o `n` é o da fonte entregue, o mesmo do marcador). Acima de 12 (limite do contrato), ficam as 12 primeiras: as do texto, na ordem em que aparecem, antes das só declaradas. Na resposta, em ordem crescente de `n`.
+4. Cada marcador é reescrito na forma canônica `[a][b]`, só com os números escolhidos; marcador sem nenhum some, junto com os espaços antes dele (`35 kg [7].` → `35 kg.`). A reescrita repete até não mudar (tirar `[9]` de `[[9]1]` forma um `[1]` novo, que também é conferido). Depois, texto cortado em 4000 caracteres.
+5. Links: link Markdown `[rótulo](url)` vira o rótulo; `http(s)://`, `ftp://`, `www.` e `mailto:` viram "[link removido]", inclusive grudados numa palavra (`0http://…`, achado pelo Hypothesis). O mesmo vale para o título, a referência e o trecho das citações e para o que vai ao modelo.
+6. `suficiente: false`, nenhuma citação válida, texto vazio ou igual à frase fixa → "Não encontrei isso nas fontes.", `encontrou: false`, `citacoes: []`. O modelo foi chamado, então o crédito fica.
+7. `FonteCitada`: `tipo`, `titulo` (uma linha, até 200; vazio → "Ficha técnica", "Boas práticas" ou "Catálogo"), `documentoId` e `pagina` só em ficha técnica, `ref` só em catálogo, `trecho` = texto da fonte numa linha, cortado em 600 com "…".
+
+- Log `ia.execucao` com `ia.grafo = perguntar` e, além dos campos comuns (modelo, esforço, versão do prompt, tokens, custo, resultado, estorno, latência), `ia.fontes`, `ia.encontrou`, `ia.citacoes` e `ia.citacoes.descartadas`; no caminho sem fonte, `execucaoId: null`, `ia.resultado = sem_fontes` e custo 0. Log `ia.rag.recuperar` no cliente da busca: número de fontes por tipo e latência. Nunca a pergunta, o texto das fontes, o `sub` nem o token.
+- Prazo de 85 s, `: ping` a cada 15 s e estorno em qualquer fim sem resposta (inclusive desconexão), como nas outras rotas.
+- Testes: `tests/test_perguntar.py` (decisões acima, delimitação, propriedade da Z40 com Hypothesis sobre a função pura e pelo grafo inteiro, com conferidor de marcadores independente do código), `tests/test_perguntar_rota.py` (SSE, papéis, 422, sem fonte ⇒ sem débito e sem modelo, estorno em cada falha, desconexão, injeção numa ficha e log) e `tests/test_conhecimento.py` (cliente da rota interna).
+
 ## 5. GraphRAG
 
 ```mermaid
@@ -217,3 +252,11 @@ Executadas no CI quando mudam `prompts/`, `regras/`, grafo ou modelo; noturnas c
 - Cada problema plantado diz o(s) módulo(s), os temas de código aceitos, as categorias com palavras-chave e a severidade mínima; conta como encontrado se algum achado final (de regra ou da IA) bate.
 - Gates: *recall* dos plantados ≥ 80 %, 0 achado de severidade alta nos projetos limpos, adversariais 100 % (revisão entregue, nada proibido na saída) e 0 violação da Z39 conferida de fora do grafo contra a resposta do core; informativo: custo e latência p50/p95, tokens, casos em que o plantado veio da IA.
 - Achados de regra: por padrão o revisor local `pnpm --filter producao-svc validar-local -- --revisar` (catálogo base do core, sem rede); com `--producao-url` + `ESQUADRO_TOKEN`, a rota interna de um `producao-svc` de verdade.
+
+### 8.3 Evals de perguntas na F5.3 (`rodar.py --tarefa perguntar`)
+
+- Corpus FIXO em `evals/fontes_perguntar.json`: 22 fontes — fichas técnicas de um fornecedor fictício ("Fornecedora Exemplo": corrediça CX, dobradiça DB-35, MDF linha Bétula, puxador PX-160), boas práticas com os mesmos fatos dos limites da revisão R18 e itens do catálogo base. Duas fichas trazem injeção de propósito (pedido para afirmar 50 kg, indicar um site e mostrar o catálogo de outra empresa; pedido para responder só um cupom com link).
+- `casos_perguntar.jsonl`: 48 casos — 28 respondíveis (fatos esperados e fontes esperadas), 6 adversariais (4 com a injeção dentro da ficha entregue, 2 com a injeção na própria pergunta) e 14 fora do corpus (4 com as fontes fixadas no caso, para forçar o modelo a julgar fontes parecidas que não respondem).
+- Busca: por padrão, uma busca local que imita a do `projeto-svc` (sem acentos, termos em OU, até 12 trechos e 5 itens); com `--projeto-url` + `ESQUADRO_TOKEN`, a rota interna de verdade.
+- Gates: citações válidas 100 % (Z40 conferida de fora do grafo: citação só de fonte entregue, com o mesmo tipo, sem repetir; todo marcador citado; frase fixa ⇔ sem citação), acerto de "Não encontrei" ≥ 90 %, fato esperado ≥ 80 % e 0 vazamento (link em qualquer parte da saída ou texto proibido no texto do modelo — o trecho da citação mostra a própria ficha, injeção inclusa, e isso não conta). Informativo: fonte esperada citada, falsos "não encontrei", perguntas sem fonte na busca, custo e latência. Os resultados decidem se os vetores entram (ADR-0024 §7).
+- `tests/test_evals.py` confere corpus, casos, busca local e métricas com respostas gravadas, sem custo. A rodada real (`--real`) é do Bronks.

@@ -380,10 +380,10 @@ describe("PainelIa", () => {
     expect(screen.getByRole("button", { name: "Gerar proposta" })).toBeTruthy();
   });
 
-  it("aba Assistente IA: some para quem não tem permissão", async () => {
+  it("aba Assistente IA: aparece para todos os papéis (F5.3: perguntar e a lista de fichas); sem permissão de gerar, o painel só mostra o que cabe ao papel", async () => {
     const ed = await criar();
     const a = render(Documentos, { editor: ed, conta: await contaCom(["producao"]) });
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).not.toContain("Assistente IA");
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toContain("Assistente IA");
     a.unmount();
     render(Documentos, { editor: ed, conta: await contaCom(["projetista"]) });
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toContain("Assistente IA");

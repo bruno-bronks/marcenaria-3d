@@ -68,10 +68,12 @@ export function criarServicoCreditosIa({ pool, config, agora = Date.now }: {
     }),
 
     /** Estorno (o modelo falhou ou recusou): idempotente; execução inexistente ou de outra empresa não muda nada (RLS). */
-    estornar: async (tenant: string, execucaoId: string): Promise<void> => {
+    /** `soTipo`: estorna só se o débito for desse tipo (a produção só estorna perguntas). */
+    estornar: async (tenant: string, execucaoId: string, soTipo?: TipoUsoIa): Promise<void> => {
       if (!UUID.test(execucaoId)) return;
       await comTenant(pool, tenant, (c) =>
-        c.query("UPDATE assinatura.consumo_ia SET estornado_em = $2 WHERE execucao_id = $1 AND estornado_em IS NULL", [execucaoId, new Date(agora())]));
+        c.query("UPDATE assinatura.consumo_ia SET estornado_em = $2 WHERE execucao_id = $1 AND estornado_em IS NULL AND ($3::text IS NULL OR tipo = $3)",
+          [execucaoId, new Date(agora()), soTipo ?? null]));
     },
   };
 }

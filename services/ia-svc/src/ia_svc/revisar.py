@@ -21,6 +21,7 @@ from fastapi import Request, Response
 from .creditos import ClienteCreditos, TipoConsumo
 from .esquemas import PedidoRevisar, RespostaRevisaoRegra, RevisaoProjeto
 from .grafos.revisar_projeto import Contexto, GrafoRevisarProjeto
+from .identidade import Identidade
 from .modelo import ClienteModelo
 from .problemas import nao_autenticado, problema
 from .revisao_core import RevisaoIndisponivel, RevisaoRecusada
@@ -72,7 +73,10 @@ class RotaRevisar(RotaIaSSE[PedidoRevisar, Contexto]):
     def batida_s(self) -> float:
         return BATIDA_S
 
-    async def antes_do_debito(self, request: Request, authorization: str, pedido: PedidoRevisar) -> Response | object:
+    async def antes_do_debito(
+        self, request: Request, authorization: str, identidade: Identidade, pedido: PedidoRevisar
+    ) -> Response | object:
+        del identidade
         try:
             return await self.grafo.revisor.revisar(authorization, pedido.ambiente, pedido.modulos, pedido.settings)
         except RevisaoRecusada as e:

@@ -10,6 +10,7 @@ Três famílias, com papéis diferentes:
 
 from __future__ import annotations
 
+import uuid
 from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -322,3 +323,91 @@ class RevisaoProjeto(BaseModel):
     achados: list[AchadoRevisao]
     resumo: str = Field(max_length=1500)
     modelo: str
+
+
+# =====================================================================================================================
+# Perguntar com fontes (contrato 1.23.0: `/v1/ia/perguntar`, `RespostaIa`, `FonteCitada`; SPEC-006 R7, R9, R20; Z40)
+# =====================================================================================================================
+TipoFonte = Literal["ficha-tecnica", "boas-praticas", "catalogo"]
+PERGUNTA_MIN = 3
+PERGUNTA_MAX = 1000
+# Rota interna: até 12 trechos (fichas da empresa + boas práticas globais) e 5 itens do catálogo efetivo (ADR-0024 §2).
+FONTES_MAX = 17
+CITACOES_MAX = 12  # `RespostaIa.citacoes.maxItems`
+TEXTO_RESPOSTA_MAX = 4000
+TITULO_FONTE_MAX = 200
+TRECHO_MAX = 600
+
+
+class PedidoPerguntar(BaseModel):
+    """Corpo de `POST /v1/ia/perguntar` (additionalProperties: false). Só espaços não contam como pergunta."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    pergunta: str = Field(min_length=PERGUNTA_MIN, max_length=PERGUNTA_MAX)
+
+    @model_validator(mode="after")
+    def _nao_vazia(self) -> Self:
+        if len(self.pergunta.strip()) < PERGUNTA_MIN:
+            raise ValueError("a pergunta precisa de pelo menos 3 caracteres além dos espaços")
+        return self
+
+
+class Fonte(BaseModel):
+    """Uma fonte da rota interna `POST {UPSTREAM_PROJETO}/interno/conhecimento/buscar` (ADR-0024 §5).
+
+    Lida com `extra="ignore"` (campo novo do projeto-svc não derruba a pergunta). Os limites aqui são só de sanidade:
+    título e texto são cortados (e limpos) ao montar a resposta, nunca recusados por tamanho."""
+
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(min_length=1, max_length=200)
+    tipo: TipoFonte
+    titulo: str = Field(max_length=2000)
+    documentoId: uuid.UUID | None = None  # noqa: N815 — nome do contrato
+    pagina: int | None = Field(default=None, ge=1)
+    ref: str | None = Field(default=None, max_length=200)
+    texto: str = Field(max_length=20000)
+
+
+class RespostaBusca(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    fontes: list[Fonte] = Field(max_length=FONTES_MAX)
+
+
+# ---------- saída do modelo (saída estruturada) ----------
+class CitacaoIa(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    # Sem faixa no schema: número fora de 1..n é descartado pelo serviço (Z40), sem gastar uma chamada de reparo.
+    n: int = Field(description="Número da fonte citada, o mesmo do atributo n de <fonte> e do marcador [n] no texto.")
+
+
+class SaidaPerguntar(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    suficiente: bool = Field(description="true só se as fontes entregues respondem à pergunta.")
+    texto: str = Field(
+        max_length=TEXTO_RESPOSTA_MAX,
+        description="Resposta curta em pt-BR, só com o que está nas fontes, com marcadores [n]; vazio se suficiente=false.",
+    )
+    citacoes: list[CitacaoIa] = Field(max_length=30, description="As fontes usadas na resposta.")
+
+
+# ---------- evento final ----------
+class FonteCitada(BaseModel):
+    """Schema `FonteCitada` (additionalProperties: false; campos ausentes saem do JSON)."""
+
+    n: int = Field(ge=1)
+    tipo: TipoFonte
+    titulo: str = Field(max_length=TITULO_FONTE_MAX)
+    documentoId: str | None = None  # noqa: N815
+    pagina: int | None = Field(default=None, ge=1)
+    ref: str | None = None
+    trecho: str = Field(max_length=TRECHO_MAX)
+
+
+class RespostaIa(BaseModel):
+    """Schema `RespostaIa`. `execucaoId` null ⇔ nenhuma fonte encontrada (sem modelo e sem débito)."""
+
+    execucaoId: str | None  # noqa: N815
+    texto: str = Field(max_length=TEXTO_RESPOSTA_MAX)
+    encontrou: bool
+    citacoes: list[FonteCitada] = Field(max_length=CITACOES_MAX)
+    modelo: str | None = None

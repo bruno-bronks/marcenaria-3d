@@ -13,6 +13,10 @@ import { criarRepositorioAssinatura } from "./modulos/assinatura/repositorio";
 import { criarServicoAssinatura, type ServicoAssinatura } from "./modulos/assinatura/servico";
 import { criarInfinitePay } from "./modulos/assinatura/infinitepay";
 import { criarServicoCreditosIa, type ServicoCreditosIa } from "./modulos/assinatura/creditos-ia";
+import { criarRepositorioConhecimento, type RepositorioConhecimento } from "./modulos/conhecimento/repositorio";
+import { lerBoasPraticas, sincronizarBoasPraticas } from "./modulos/conhecimento/sincronizar-global";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { iniciarConsumidor } from "./modulos/producao/consumidor-outbox";
 import { tratadoresOutbox } from "./modulos/producao/tratadores";
 import { autenticadorFixo, autenticadorOidc, type Autenticador } from "@esquadro/identidade";
@@ -27,6 +31,7 @@ let producao: RepositorioProducao | undefined;
 let empresa: RepositorioEmpresa | undefined;
 let assinatura: ServicoAssinatura | undefined;
 let creditosIa: ServicoCreditosIa | undefined;
+let conhecimento: RepositorioConhecimento | undefined;
 let pararConsumidor: () => Promise<void> = async () => {};
 // Produção: OIDC. Desenvolvimento: TENANT_PADRAO. Sem nenhum dos dois, a API de projetos fica desligada.
 const autenticar: Autenticador | undefined = config.oidc
@@ -38,6 +43,14 @@ if (config.urlBanco) {
   if (config.urlMigracao) {
     const { aplicadas } = await migrar(config.urlMigracao);
     if (aplicadas.length) console.log(JSON.stringify({ level: 30, msg: "migrações aplicadas", aplicadas }));
+    // Boas práticas globais (ADR-0024 §4), com o mesmo papel dono. A pasta fica ao lado do main.js na imagem
+    // (/app/conhecimento) e em services/projeto-svc/conhecimento no desenvolvimento (src/ e dist/).
+    // Sem a pasta, nada é apagado: a imagem quebrada não pode zerar a base global.
+    const pasta = ["./conhecimento/", "../conhecimento/"].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p));
+    if (pasta) {
+      const r = await sincronizarBoasPraticas(config.urlMigracao, await lerBoasPraticas(pasta));
+      console.log(JSON.stringify({ level: 30, msg: "boas práticas sincronizadas", trocados: r.trocados, removidos: r.removidos, inalterados: r.inalterados }));
+    } else console.log(JSON.stringify({ level: 40, msg: "pasta de boas práticas não encontrada; base global mantida como está" }));
   }
   const pool = criarPool(config.urlBanco);
   const repo = criarRepositorioProjetos(pool);
@@ -49,7 +62,8 @@ if (config.urlBanco) {
       repo: criarRepositorioAssinatura(pool), config: config.assinatura,
       infinitepay: config.infinitepayHandle ? criarInfinitePay({ handle: config.infinitepayHandle }) : null,
     });
-    creditosIa = criarServicoCreditosIa({ pool, config: config.assinatura }); }
+    creditosIa = criarServicoCreditosIa({ pool, config: config.assinatura });
+    conhecimento = criarRepositorioConhecimento(pool); }
   // Consumidor da outbox (ADR-0019): aprovação vira ordem de produção. Roda mesmo sem API (as mensagens não podem esperar o login).
   const repoProducao = producao ?? criarRepositorioProducao(pool);
   const consumidor = iniciarConsumidor(pool, tratadoresOutbox(repoProducao), {
@@ -60,7 +74,7 @@ if (config.urlBanco) {
   pararConsumidor = () => consumidor.parar();
 }
 
-const app = criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, empresa, assinatura, creditosIa, autenticar });
+const app = criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, empresa, assinatura, creditosIa, conhecimento, autenticar });
 
 let encerrando = false;
 async function encerrar(sinal: string) {

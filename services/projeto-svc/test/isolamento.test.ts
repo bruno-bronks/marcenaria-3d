@@ -23,6 +23,7 @@ import { criarRepositorioAssinatura } from "../src/modulos/assinatura/repositori
 import { criarServicoAssinatura } from "../src/modulos/assinatura/servico";
 import { criarInfinitePay } from "../src/modulos/assinatura/infinitepay";
 import { criarServicoCreditosIa } from "../src/modulos/assinatura/creditos-ia";
+import { criarRepositorioConhecimento } from "../src/modulos/conhecimento/repositorio";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO = "398864433880760367";
 const ORG_A = "398856000000000501", ORG_B = "398856000000000502";
@@ -34,7 +35,7 @@ let app: FastifyInstance;
 let token: (org: string) => Promise<string>;
 const rotas = new Set<string>();
 /** Recursos da empresa A que a B tenta alcançar. */
-const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "", cobranca: "", execucaoIa: "5f0c4a8e-2b7d-4c1e-9a3f-6d8e1b2c3a4f" };
+const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "", cobranca: "", execucaoIa: "5f0c4a8e-2b7d-4c1e-9a3f-6d8e1b2c3a4f", documento: "" };
 /** InfinitePay simulada: cria links e NUNCA confirma pagamento (nenhum caso aqui pode creditar nada). */
 const checks: unknown[] = [];
 const fetchIp = (async (url: string, init?: RequestInit) => {
@@ -65,7 +66,7 @@ beforeAll(async () => {
     projetos: criarRepositorioProjetos(pool), catalogo: criarRepositorioCatalogo(pool),
     comercial: criarRepositorioComercial(pool), linkPublico: criarRepositorioLinkPublico(pool), producao, empresa: criarRepositorioEmpresa(pool),
     assinatura: criarServicoAssinatura({ repo: criarRepositorioAssinatura(pool), config: config.assinatura, infinitepay: criarInfinitePay({ handle: "esquadro", fetch: fetchIp }) }),
-    creditosIa: criarServicoCreditosIa({ pool, config: config.assinatura }),
+    creditosIa: criarServicoCreditosIa({ pool, config: config.assinatura }), conhecimento: criarRepositorioConhecimento(pool),
     autenticar: autenticadorOidc({ ...config.oidc!, chaves: createLocalJWKSet({ keys: [jwk] }) }),
     aoRegistrarRota: (m, url) => rotas.add(`${m} ${url}`),
   });
@@ -100,6 +101,11 @@ beforeAll(async () => {
   A.cobranca = cob.json().id;
   // Um débito de IA da A (SPEC-006 R6).
   expect((await app.inject({ method: "POST", url: "/interno/creditos-ia/consumos", headers: { authorization: auth }, payload: { execucaoId: A.execucaoIa, tipo: "geracao" } })).statusCode).toBe(201);
+  // Uma ficha técnica da A na base de conhecimento (SPEC-006 R21).
+  const doc = await app.inject({ method: "POST", url: "/v1/conhecimento/documentos", headers: { authorization: auth },
+    payload: { titulo: "Ficha da A", nomeArquivo: "a.pdf", paginas: [{ numero: 1, texto: "Isocorrediça exclusiva da empresa A." }] } });
+  expect(doc.statusCode).toBe(201);
+  A.documento = doc.json().id;
 });
 afterAll(async () => { await app.close(); await pool.end(); });
 
@@ -126,6 +132,7 @@ const semDadosDaEmpresaA = (corpo: string) => {
   expect(corpo).not.toContain(A.logoHash);
 };
 const creditosUsadosDaA = async () => (await pedir(await token(ORG_A), "GET", "/v1/creditos-ia")).json().usados;
+const documentosDaA = async () => ((await pedir(await token(ORG_A), "GET", "/v1/conhecimento/documentos")).json().documentos as { id: string }[]).map((d) => d.id);
 const precoDaA = async () =>
   ((await pedir(await token(ORG_A), "GET", "/v1/catalogo/itens")).json().itens as { ref: string; precos?: Record<string, number> }[])
     .find((i) => i.ref === "ISO-MDF")?.precos;
@@ -188,6 +195,24 @@ const CASOS: [rota: string, caso: Caso][] = [
     expect((await pedir(b, "POST", "/interno/creditos-ia/consumos", { execucaoId: A.execucaoIa, tipo: "geracao" })).statusCode).toBe(201);
     expect(await creditosUsadosDaA()).toBe(1);
     expect((await pedir(b, "GET", "/v1/creditos-ia")).json().usados).toBe(1);
+  }],
+  // Base de conhecimento (SPEC-006 R9, R21; Z40): documentos e busca sob RLS; os globais não pertencem a ninguém.
+  ["GET /v1/conhecimento/documentos", async (b) => { expect((await pedir(b, "GET", "/v1/conhecimento/documentos")).body).not.toContain(A.documento); }],
+  ["POST /interno/conhecimento/buscar", async (b) => {
+    const r = await pedir(b, "POST", "/interno/conhecimento/buscar", { pergunta: "isocorrediça exclusiva" });
+    expect(r.statusCode).toBe(200);
+    expect(r.body).not.toContain(A.documento);
+    expect(r.body).not.toContain("Isocorrediça");
+    expect(JSON.stringify((await pedir(await token(ORG_A), "POST", "/interno/conhecimento/buscar", { pergunta: "isocorrediça exclusiva" })).json())).toContain(A.documento);
+  }],
+  ["DELETE /v1/conhecimento/documentos/:documentoId", async (b) => {
+    naoEncontrado(await pedir(b, "DELETE", `/v1/conhecimento/documentos/${A.documento}`));
+    expect(await documentosDaA()).toEqual([A.documento]);
+  }],
+  ["POST /v1/conhecimento/documentos", async (b) => {   // o documento nasce SEMPRE na empresa do token
+    const r = await pedir(b, "POST", "/v1/conhecimento/documentos", { titulo: "Ficha da B", nomeArquivo: "b.pdf", paginas: [{ numero: 1, texto: "Texto da B." }] });
+    expect(r.statusCode).toBe(201);
+    expect(await documentosDaA()).toEqual([A.documento]);
   }],
   ["POST /v1/projetos/:id/operacoes", async (b) => {
     naoEncontrado(await pedir(b, "POST", `/v1/projetos/${A.projeto}/operacoes`, { dispositivoId: "invasor", operacoes: [{ seq: 1, comando: { t: "projeto.renomear", nome: "Invadido" } }] }));

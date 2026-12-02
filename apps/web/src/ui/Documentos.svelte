@@ -9,15 +9,14 @@
 
   import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
   import PainelIa from "./PainelIa.svelte";
-  import { papeisDaConta, podeGerarComIa } from "../lib/ia";
 
   let { editor, conta, sync, avisar, empresa }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void; empresa?: EmpresaSessao } = $props();
   const todasAbas = [["orc", "Orçamento"], ["mat", "Lista de material"], ["corte", "Plano de corte"], ["arq", "Arquivos e etiquetas"], ["ia", "Assistente IA"]] as const;
-  // Papéis sem permissão para a IA (ex.: produção) não veem a aba; demonstração e offline veem só a dica (SPEC-006 R12).
-  const semIa = $derived(!!conta?.autenticado && !podeGerarComIa(papeisDaConta(conta.estado)));
-  const abas = $derived(semIa ? todasAbas.filter(([id]) => id !== "ia") : todasAbas);
+  // A aba é de todos os papéis (F5.3): perguntar é do dono, projetistas e produção, e a lista de fichas técnicas é de todos;
+  // o painel mostra a cada papel só o que ele pode usar. Demonstração e offline veem só a dica (SPEC-006 R12).
   let escolhida = $state<(typeof todasAbas)[number][0]>("orc");
-  const aba = $derived(semIa && escolhida === "ia" ? "orc" : escolhida);
+  const aba = $derived(escolhida);
+  const abas = todasAbas;
 </script>
 
 <section class="docs" id="documentos" tabindex="-1" aria-label="Documentos do projeto">

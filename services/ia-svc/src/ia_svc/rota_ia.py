@@ -1,9 +1,12 @@
-"""Esqueleto comum das rotas de IA por SSE (`/v1/ia/gerar`, `/v1/ia/revisar`; SPEC-006 R6, R11, R16, R19; RNF-073).
+"""Esqueleto comum das rotas de IA por SSE (`/v1/ia/gerar`, `/v1/ia/revisar`, `/v1/ia/perguntar`; SPEC-006 R6, R11, R16,
+R19, R20; RNF-073).
 
 Antes de abrir o fluxo (respostas HTTP comuns, problem+json):
-  401/503 identidade → 403 papel → 413/422 corpo → 503 IA_INDISPONIVEL (sem chave, circuito aberto)
-  → `antes_do_debito` (opcional: a revisão busca aqui os achados de regra, sem custo; erro → resposta HTTP, sem débito)
-  → débito de 1 crédito com `execucaoId` novo (Z38) → 429 IA_LIMITE_PLANO sem chamar o modelo.
+  401/503 identidade → 403 papel (`permitido`: dono e projetista; a pergunta aceita produção) → 413/422 corpo
+  → 503 IA_INDISPONIVEL (sem chave, circuito aberto)
+  → `antes_do_debito` (opcional, sem custo: a revisão busca aqui os achados de regra e a pergunta busca as fontes; erro
+    → resposta HTTP, sem débito; a pergunta sem fonte também termina aqui, num fluxo SSE curto e sem débito)
+  → débito do tipo da rota com `execucaoId` novo (Z38) → 429 IA_LIMITE_PLANO sem chamar o modelo.
 
 Depois (200 `text/event-stream`): `progresso` (o primeiro sai antes de qualquer chamada ao modelo), comentário
 `: ping` periódico e um evento final: o resultado da rota (`proposta`, `revisao`) ou `erro` (Problema). Em QUALQUER fim
@@ -152,10 +155,19 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
     def batida_s(self) -> float:
         return BATIDA_S
 
-    async def antes_do_debito(self, request: Request, authorization: str, pedido: P) -> Response | object:
+    def permitido(self, identidade: Identidade) -> bool:
+        """Papéis que usam a rota. O débito no projeto-svc confere o papel de novo (403 → SEM_PERMISSAO)."""
+        return pode_usar_ia(identidade)
+
+    def log_contexto(self, ctx: C) -> Mapping[str, Any]:
+        """Campos do log por execução que já se sabem antes do grafo (ex.: número de fontes), com ou sem resultado."""
+        del ctx
+        return {}
+
+    async def antes_do_debito(self, request: Request, authorization: str, identidade: Identidade, pedido: P) -> Response | object:
         """Trabalho sem custo antes do débito. Devolver uma `Response` encerra aqui (sem débito); outro valor vai para
         `contexto(..., preparo)`."""
-        del request, authorization, pedido
+        del request, authorization, identidade, pedido
         return None
 
     @abstractmethod
@@ -177,7 +189,7 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
             return problema(request, 503, "SERVICO_INDISPONIVEL", "Serviço indisponível")
         if identidade is None or cabecalho is None:
             return nao_autenticado(request)
-        if not pode_usar_ia(identidade):
+        if not self.permitido(identidade):
             return problema(request, 403, "SEM_PERMISSAO", "Seu papel não permite usar a IA")
 
         corpo = bytearray()
@@ -193,7 +205,7 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
         if not self.modelo.tem_chave or self.modelo.circuito.estado == "aberto":
             return problema(request, 503, "IA_INDISPONIVEL", "IA indisponível", "A IA está indisponível no momento.")
 
-        preparo = await self.antes_do_debito(request, cabecalho, pedido)
+        preparo = await self.antes_do_debito(request, cabecalho, identidade, pedido)
         if isinstance(preparo, Response):
             return preparo
 
@@ -257,7 +269,7 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
         resultado = "erro"
         sucesso = False
         falha: FalhaGeracao | None = None
-        extras: dict[str, Any] = dict(self.log_sem_resultado)
+        extras: dict[str, Any] = {**self.log_sem_resultado, **self.log_contexto(ctx)}
         try:
             await emitir(self.etapa_inicial, 1)  # antes de qualquer chamada ao modelo (RNF-073: < 2 s)
             async with asyncio.timeout(self.prazo_s()):

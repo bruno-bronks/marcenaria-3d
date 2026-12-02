@@ -331,6 +331,24 @@ Debitar ≙ [ ΔCreditosIa; x? : EXECUCAO; e? : EMPRESA; m? : MES; v? : ℕ₁; 
     (∀ f : F • f.modulo = null ∨ f.modulo ∈ dom p.modules)
 ```
 
+### Perguntar com fontes (SPEC-006 R20)
+
+```
+[FONTE]
+NAO_ENCONTREI == "Não encontrei isso nas fontes."
+visivel : TENANT → ℙ FONTE
+visivel t = { f : FONTE | f.tenant = t ∨ f.tenant = global }
+
+-- (Z40) toda citação aponta para uma fonte entregue nesta pergunta e visível para a empresa;
+--       sem citação, a resposta é a frase fixa; todo marcador no texto tem a sua citação
+∀ q : Pergunta • let E == recuperar (q.tenant, q.texto); r == responder q •
+    E ⊆ visivel q.tenant ∧
+    ran r.citacoes ⊆ E ∧
+    (r.citacoes = ⟨⟩ ⇔ r.texto = NAO_ENCONTREI) ∧
+    marcadores r.texto ⊆ dom r.citacoes ∧
+    (E = ∅ ⇒ r.texto = NAO_ENCONTREI ∧ ¬ chamouModelo q ∧ ¬ debitou q)
+```
+
 ## 6. Isolamento de tenant
 
 ```
@@ -508,6 +526,8 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z34 | retalhos de qualquer plano válido: dentro da área útil, lados ≥ 300, disjuntos (com kerf) das peças e entre si | `packages/core/test/retalhos.prop.test.ts` |
 | Z35, Z36 | módulos válidos com `s32` e `minifix`: furos dentro da peça; tambores = Ø 8 de topo = Ø 5 de minifix = `HAF-MINIFIX` | `packages/core/test/furacao.prop.test.ts` |
 | Z39 | projetos aleatórios × respostas aleatórias do modelo (falso): achados de regra preservados; IA nunca repete id de regra; módulo citado existe | `services/ia-svc/tests/test_revisar.py` |
+| Z40 | conjuntos de fontes aleatórios × respostas aleatórias do modelo (falso, com citações e marcadores inventados): citações ⊆ fontes entregues; marcadores ⊆ citações; sem citação ⇔ frase fixa; sem fonte ⇒ modelo e débito não chamados | `services/ia-svc/tests/test_perguntar.py` |
+| Z40 (RLS) | duas empresas com fichas distintas: a busca de uma nunca devolve trecho da outra; trechos globais aparecem para ambas | `services/projeto-svc/test/conhecimento.test.ts` |
 | Z38 | débitos concorrentes e repetidos em ordem aleatória: soma do mês ≤ limite; mesmo `execucaoId` debita uma vez | `services/projeto-svc/test/creditos-ia.test.ts` |
 | Z37 | módulos válidos: cotas externas = medidas do módulo; cadeias somam largura e altura com valores positivos; furos da vista lateral = furos A/B da lateral esquerda | `packages/core/test/croqui.prop.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |

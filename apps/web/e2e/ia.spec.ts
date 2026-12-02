@@ -23,6 +23,7 @@ async function simular(page: Page, o: Opcoes = {}) {
   for (const p of ["**/v1/projetos**", "**/v1/catalogo**", "**/v1/empresa**", "**/v1/assinatura**"]) await page.route(p, (r: Route) => r.fulfill({ status: 404, json: {} }));
   await page.route("**/v1/creditos-ia", (r: Route) => r.fulfill({ json: (estadoOk.creditos) }));
   await page.route("**/v1/ia/estado", (r: Route) => r.fulfill({ status: o.estadoStatus ?? 200, json: o.estado ?? estadoOk }));
+  await page.route("**/v1/conhecimento/documentos", (r: Route) => r.fulfill({ json: { documentos: [], limite: 100 } }));   // fichas técnicas (F5.3): lista vazia
   await page.route("**/v1/ia/gerar", async (r: Route) => {
     gerarCorpos.push(r.request().postDataJSON());
     if (o.gerar) return o.gerar(r);
@@ -163,11 +164,13 @@ test("estado da IA com erro do servidor (503) também esconde a ação", async (
   await expect(page.getByRole("button", { name: "Gerar proposta" })).toHaveCount(0);
 });
 
-test("papel sem permissão (produção) não vê a aba do assistente", async ({ page }) => {
+test("papel sem permissão de gerar (produção): a aba existe (perguntar e fichas), mas sem o formulário de gerar", async ({ page }) => {
   await simular(page, { papeis: ["producao"] });
-  await page.goto("/");
+  await abrirIa(page);
   await expect(page.getByRole("tab", { name: "Arquivos e etiquetas" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Assistente IA" })).toHaveCount(0);
+  await expect(page.getByText("Gerar e revisar projetos com IA é do dono e dos projetistas")).toBeVisible();
+  await expect(page.getByLabel("Descrição do ambiente")).toHaveCount(0);
+  await expect(page.getByLabel("Sua pergunta")).toBeVisible();
 });
 
 test("Cancelar interrompe a geração: nada muda e dá para pedir de novo", async ({ page }) => {

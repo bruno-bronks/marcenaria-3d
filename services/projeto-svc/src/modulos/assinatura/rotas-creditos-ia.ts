@@ -1,7 +1,7 @@
 // Créditos de IA (contrato 1.20.0; SPEC-006 R6, R17; ADR-0023 §6–7). A empresa vem SEMPRE do token.
 // - GET /v1/creditos-ia: todos os papéis leem o saldo do mês.
 // - /interno/creditos-ia/*: só o ia-svc chama (o BFF só repassa /v1/*; NetworkPolicy), com o token do usuário.
-//   Débito e estorno exigem dono ou projetista, os papéis que usam a IA no editor.
+//   Débito e estorno: dono e projetista (qualquer uso); produção só perguntas (SPEC-006 R20, v1.3).
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { TokenInvalido, podeEscreverProjetos, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
 import { TIPOS_USO_IA, type TipoUsoIa } from "@esquadro/core";
@@ -32,7 +32,8 @@ export function registrarRotasCreditosIa(raiz: FastifyInstance, deps: { servico:
       (req as ComIdentidade)[IDENTIDADE] = id;
     });
     const quem = (req: FastifyRequest) => (req as ComIdentidade)[IDENTIDADE]!;
-    const semPermissao = (reply: FastifyReply) => problema(reply, 403, "SEM_PERMISSAO", "Só o dono ou o projetista usam a IA");
+    const semPermissao = (reply: FastifyReply) => problema(reply, 403, "SEM_PERMISSAO", "Seu papel não permite este uso da IA");
+    const soPerguntas = (id: Identidade) => !podeEscreverProjetos(id) && id.papeis.includes("producao");
 
     app.get("/v1/creditos-ia", async (req) => corpoCreditosIa(await servico.saldo(quem(req).tenant)));
 
@@ -42,7 +43,7 @@ export function registrarRotasCreditosIa(raiz: FastifyInstance, deps: { servico:
         execucaoId: { type: "string", pattern: UUID }, tipo: { type: "string", enum: [...TIPOS_USO_IA] } } } },
     }, async (req, reply) => {
       const id = quem(req);
-      if (!podeEscreverProjetos(id)) return semPermissao(reply);
+      if (!podeEscreverProjetos(id) && !(soPerguntas(id) && req.body.tipo === "pergunta")) return semPermissao(reply);
       const r = await servico.debitar(id.tenant, req.body.execucaoId.toLowerCase(), req.body.tipo);
       req.log.info({ execucao: req.body.execucaoId, tipo: req.body.tipo, resultado: r.resultado, restantes: r.saldo.restantes }, "ia.creditos.debito");
       if (r.resultado === "sem_saldo") {
@@ -56,8 +57,8 @@ export function registrarRotasCreditosIa(raiz: FastifyInstance, deps: { servico:
       schema: { params: { type: "object", required: ["execucaoId"], properties: { execucaoId: { type: "string", pattern: UUID } } } },
     }, async (req, reply) => {
       const id = quem(req);
-      if (!podeEscreverProjetos(id)) return semPermissao(reply);
-      await servico.estornar(id.tenant, req.params.execucaoId.toLowerCase());
+      if (!podeEscreverProjetos(id) && !soPerguntas(id)) return semPermissao(reply);
+      await servico.estornar(id.tenant, req.params.execucaoId.toLowerCase(), soPerguntas(id) ? "pergunta" : undefined);
       req.log.info({ execucao: req.params.execucaoId }, "ia.creditos.estorno");
       return reply.code(204).send();
     });

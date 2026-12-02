@@ -1,6 +1,7 @@
 // Assistente de IA no editor (F5.1, SPEC-006 R2–R4, R11, R12; F5.2, R19): estado, geração e revisão por SSE e conversão da proposta.
 // A proposta NUNCA altera o projeto sozinha: este módulo só lê e converte; quem aplica é o clique do usuário no painel.
 // A revisão pela IA nem propõe alteração: só devolve achados para leitura.
+// F5.3 (R20): perguntar com fontes reaproveita o fluxo SSE (postarSse) em `perguntar.ts`.
 import { TIPOS_MODULO, criarModulo, type Ambiente, type AchadoRevisao, type ConfigProjeto, type Modulo, type TipoModulo } from "@esquadro/core";
 
 export const DESCRICAO_MIN = 10;
@@ -51,7 +52,7 @@ export function dataRenovacao(iso: string | null | undefined): string | null {
   return Number.isNaN(d.getTime()) ? null : fmtData.format(d);
 }
 
-export type AcaoIa = "gerar" | "revisar";
+export type AcaoIa = "gerar" | "revisar" | "perguntar";
 
 const MENSAGEM_PADRAO = "Não foi possível gerar a proposta agora. Tente de novo em instantes.";
 const MENSAGEM_PADRAO_REVISAO = "Não foi possível revisar o projeto agora. Tente de novo em instantes.";
@@ -60,6 +61,12 @@ const MENSAGEM_POR_CODIGO: Record<string, string> = {
   IA_RECUSADA: "O assistente recusou este pedido. O crédito foi devolvido. Reescreva a descrição focando no ambiente e nos móveis.",
   IA_INDISPONIVEL: "O assistente de IA está indisponível no momento. O crédito foi devolvido. O editor continua funcionando; tente de novo em alguns minutos.",
   IA_PROPOSTA_INVALIDA: "A proposta não passou na validação de engenharia, então não foi mostrada. O crédito foi devolvido. Tente de novo ou detalhe melhor as medidas.",
+};
+const MENSAGEM_PADRAO_PERGUNTA = "Não foi possível responder agora. Tente de novo em instantes.";
+const MENSAGEM_POR_CODIGO_PERGUNTA: Record<string, string> = {
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma resposta válida desta vez. O crédito foi devolvido. Tente reformular a pergunta.",
+  IA_RECUSADA: "O assistente recusou esta pergunta. O crédito foi devolvido. Reformule falando de materiais, ferragens e do catálogo.",
+  IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
 };
 const MENSAGEM_POR_CODIGO_REVISAO: Record<string, string> = {
   IA_SAIDA_INVALIDA: "O assistente não conseguiu concluir a revisão desta vez. O crédito foi devolvido. Tente de novo em instantes; a revisão técnica gratuita continua valendo.",
@@ -72,10 +79,14 @@ export interface ProblemaIa { codigo?: string; detail?: string; renovaEm?: strin
 /** Mensagem em pt-BR para uma falha HTTP anterior ao fluxo (401/403/422/429/503…) ou para o evento `erro` do SSE. */
 export function mensagemDeErro(status: number | null, problema: ProblemaIa | null | undefined, renovaEm?: string | null, acao: AcaoIa = "gerar"): { mensagem: string; codigo?: string } {
   const codigo = problema?.codigo;
-  const porCodigo = acao === "revisar" ? MENSAGEM_POR_CODIGO_REVISAO : MENSAGEM_POR_CODIGO;
+  const porCodigo = acao === "revisar" ? MENSAGEM_POR_CODIGO_REVISAO : acao === "perguntar" ? MENSAGEM_POR_CODIGO_PERGUNTA : MENSAGEM_POR_CODIGO;
   if (codigo && porCodigo[codigo]) return { mensagem: porCodigo[codigo]!, codigo };
   if (status === 401) return { mensagem: "Sua sessão expirou. Entre de novo para usar o assistente de IA.", codigo };
-  if (status === 403) return { mensagem: `Seu papel não permite ${acao === "revisar" ? "revisar projetos" : "gerar projetos"} com IA. Isso é do dono e dos projetistas.`, codigo };
+  if (status === 403) {
+    return { mensagem: acao === "perguntar"
+      ? "Seu papel não permite perguntar ao assistente. Isso é do dono, dos projetistas e da produção."
+      : `Seu papel não permite ${acao === "revisar" ? "revisar projetos" : "gerar projetos"} com IA. Isso é do dono e dos projetistas.`, codigo };
+  }
   if (status === 429) {
     const quando = dataRenovacao(problema?.renovaEm ?? renovaEm);
     return { mensagem: `Os créditos de IA deste mês acabaram.${quando ? ` Eles renovam em ${quando}.` : " Eles renovam no início do próximo mês."}`, codigo: codigo ?? "IA_LIMITE_PLANO" };
@@ -84,9 +95,11 @@ export function mensagemDeErro(status: number | null, problema: ProblemaIa | nul
   if (status === 422) {
     return { mensagem: acao === "revisar"
       ? `O projeto não foi aceito para revisão. Ele precisa ter de 1 a ${MAX_MODULOS} módulos.`
-      : `A descrição não foi aceita. Escreva entre ${DESCRICAO_MIN} e ${DESCRICAO_MAX} caracteres, falando do ambiente e dos móveis.`, codigo };
+      : acao === "perguntar"
+        ? "A pergunta não foi aceita. Escreva entre 3 e 1.000 caracteres."
+        : `A descrição não foi aceita. Escreva entre ${DESCRICAO_MIN} e ${DESCRICAO_MAX} caracteres, falando do ambiente e dos móveis.`, codigo };
   }
-  return { mensagem: acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : MENSAGEM_PADRAO, codigo };
+  return { mensagem: acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : acao === "perguntar" ? MENSAGEM_PADRAO_PERGUNTA : MENSAGEM_PADRAO, codigo };
 }
 
 /** Texto curto de por que o assistente não está disponível (SPEC-006 R12; UC-02). */
@@ -161,13 +174,13 @@ export function criarParserSse(aoEvento: (e: EventoSse) => void) {
 
 const ehAborto = (e: unknown, signal?: AbortSignal) => !!signal?.aborted || (e instanceof DOMException && e.name === "AbortError");
 
-interface OpcoesFluxo {
+export interface OpcoesFluxo {
   onProgresso?: (p: { etapa: string; tentativa: number }) => void;
   signal?: AbortSignal;
   renovaEm?: string | null;
   f?: typeof fetch;
 }
-interface DefinicaoFluxo<T> {
+export interface DefinicaoFluxo<T> {
   url: string;
   acao: AcaoIa;
   /** Evento final com o resultado; o que chega nele passa por `validar` antes de ser aceito. */
@@ -181,9 +194,9 @@ interface DefinicaoFluxo<T> {
  * POST + leitura do fluxo SSE (fetch + ReadableStream; EventSource não faz POST). Resolve com o resultado validado ou com uma
  * falha já em pt-BR; cancelar (signal) resolve com `cancelado: true`.
  */
-async function postarSse<T>(d: DefinicaoFluxo<T>, corpo: unknown, op: OpcoesFluxo): Promise<{ ok: true; valor: T } | FalhaIa> {
+export async function postarSse<T>(d: DefinicaoFluxo<T>, corpo: unknown, op: OpcoesFluxo): Promise<{ ok: true; valor: T } | FalhaIa> {
   const f = op.f ?? ((...a) => fetch(...a));
-  const padrao = d.acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : MENSAGEM_PADRAO;
+  const padrao = d.acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : d.acao === "perguntar" ? MENSAGEM_PADRAO_PERGUNTA : MENSAGEM_PADRAO;
   let r: Response;
   try {
     r = await f(d.url, {
@@ -417,3 +430,7 @@ type EstadoConta = { autenticado: boolean; papeis?: string[] } | null | "carrega
 export const papeisDaConta = (e: EstadoConta): readonly string[] => (e && e !== "carregando" && e.autenticado ? e.papeis ?? [] : []);
 /** Gerar com IA: dono e projetista (o BFF/serviço repetem a checagem; isto só evita mostrar o que daria 403). */
 export const podeGerarComIa = (papeis: readonly string[]) => papeis.some((p) => p === "dono" || p === "projetista");
+/** Perguntar às fontes (R20): dono, projetista e produção (leitura não). */
+export const podePerguntarComIa = (papeis: readonly string[]) => papeis.some((p) => p === "dono" || p === "projetista" || p === "producao");
+/** Enviar e apagar fichas técnicas (R21): dono e projetista. Listar vale para todos os papéis. */
+export const podeGerirFichas = (papeis: readonly string[]) => papeis.some((p) => p === "dono" || p === "projetista");

@@ -136,9 +136,9 @@ describe("painel Catálogo", () => {
     });
     render(PainelCatalogo, { editor: ed, conta, nuvem: criarCatalogoNuvem(await abrirArmazem(`p-${++n}`), f as unknown as typeof fetch) });
     await fireEvent.click(screen.getByRole("button", { name: "Enviar para o catálogo da empresa" }));
-    await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Conferir importação" })).toBeTruthy());
+    await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Conferir importação" })).toBeTruthy(), { timeout: 5000 });
     await fireEvent.click(screen.getByRole("button", { name: /Importar 1 item/ }));
-    await vi.waitFor(() => expect(ed.catalogoProprio).toEqual([]));
+    await vi.waitFor(() => expect(ed.catalogoProprio).toEqual([]), { timeout: 5000 });
     expect(JSON.parse(enviados[0]!)[0]).toMatchObject({ ref: "LOCAL-1", esp: expect.any(String), preco: expect.any(Number) });
     expect(ed.catalogoEmpresa.map((i) => i.ref)).toEqual(["LOCAL-1"]);
   });

@@ -1,5 +1,5 @@
-"""ia-svc (SPEC-006, ADR-0023): FastAPI. Saúde, `GET /v1/ia/estado` (F5.0), `POST /v1/ia/gerar` (F5.1, SSE) e
-`POST /v1/ia/revisar` (F5.2, SSE).
+"""ia-svc (SPEC-006, ADR-0023, ADR-0024): FastAPI. Saúde, `GET /v1/ia/estado` (F5.0), `POST /v1/ia/gerar` (F5.1, SSE),
+`POST /v1/ia/revisar` (F5.2, SSE) e `POST /v1/ia/perguntar` (F5.3, SSE).
 
 Uvicorn: `uvicorn ia_svc.main:app` — `app` é criado sob demanda (PEP 562) a partir das variáveis de ambiente,
 para que importar este módulo nos testes não exija configuração.
@@ -23,6 +23,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .config import Config, ler_config
+from .conhecimento import Buscador, ClienteConhecimento
 from .creditos import (
     MENOR_CONSUMO,
     ClienteCreditos,
@@ -33,10 +34,12 @@ from .creditos import (
 )
 from .gerar import RotaGerar
 from .grafos.gerar_layout import GrafoGerarLayout
+from .grafos.perguntar import GrafoPerguntar
 from .grafos.revisar_projeto import GrafoRevisarProjeto
 from .identidade import Identidade, JwksIndisponivel, TokenInvalido, autenticador_oidc
 from .logs import NOME_SERVICO, agora_ms, configurar_logs
 from .modelo import ClienteModelo
+from .perguntar import RotaPerguntar
 from .problemas import nao_autenticado, problema
 from .prompts import Prompt, carregar_prompt
 from .revisao_core import ClienteRevisao, Revisor
@@ -128,6 +131,8 @@ def criar_app(
     prompt: Prompt | None = None,
     revisor: Revisor | None = None,
     prompt_revisar: Prompt | None = None,
+    buscador: Buscador | None = None,
+    prompt_perguntar: Prompt | None = None,
 ) -> FastAPI:
     grafo = GrafoGerarLayout(
         modelo,
@@ -138,6 +143,11 @@ def criar_app(
         modelo,
         revisor or ClienteRevisao(config.upstream_producao, creditos.http),
         prompt_revisar or carregar_prompt("revisar_projeto"),
+    )
+    grafo_perguntar = GrafoPerguntar(
+        modelo,
+        buscador or ClienteConhecimento(config.upstream_projeto, creditos.http),
+        prompt_perguntar or carregar_prompt("perguntar"),
     )
 
     @asynccontextmanager
@@ -150,6 +160,7 @@ def criar_app(
                 "chave": config.tem_chave,
                 "ia.prompt.versao": grafo.prompt.rotulo,
                 "ia.prompt.versao.revisar": grafo_revisar.prompt.rotulo,
+                "ia.prompt.versao.perguntar": grafo_perguntar.prompt.rotulo,
             },
         )
         yield
@@ -161,6 +172,7 @@ def criar_app(
     app.add_middleware(CabecalhosELog)
     app.state.grafo_gerar = grafo
     app.state.grafo_revisar = grafo_revisar
+    app.state.grafo_perguntar = grafo_perguntar
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -201,6 +213,8 @@ def criar_app(
     app.add_api_route("/v1/ia/gerar", rota_gerar, methods=["POST"], response_model=None)
     rota_revisar = RotaRevisar(autenticar, creditos, modelo, grafo_revisar)
     app.add_api_route("/v1/ia/revisar", rota_revisar, methods=["POST"], response_model=None)
+    rota_perguntar = RotaPerguntar(autenticar, creditos, modelo, grafo_perguntar)
+    app.add_api_route("/v1/ia/perguntar", rota_perguntar, methods=["POST"], response_model=None)
 
     @app.exception_handler(StarletteHTTPException)
     async def erro_http(request: Request, exc: StarletteHTTPException) -> Response:

@@ -27,6 +27,8 @@ LABEL org.opencontainers.image.title="esquadro-projeto-svc" \
       org.opencontainers.image.licenses="LicenseRef-Proprietary"
 WORKDIR /app
 COPY --from=build --chown=nonroot:nonroot /repo/services/projeto-svc/dist/main.js ./main.js
+# Boas práticas globais (SPEC-006 R7.2; ADR-0024 §4): sincronizadas no início, ao lado do main.js (/app/conhecimento).
+COPY --chown=nonroot:nonroot services/projeto-svc/conhecimento ./conhecimento
 USER nonroot
 EXPOSE 8080
 CMD ["main.js"]

@@ -5,10 +5,12 @@
   import type { Conta } from "../lib/conta.svelte";
   import {
     DESCRICAO_MAX, DESCRICAO_MIN, ROTULO_ETAPA, ambienteMudou, dataRenovacao, dicaIndisponivel, estadoIa, gerarLayout,
-    papeisDaConta, podeGerarComIa, sobreposicoes, type EstadoIa, type ProgressoIa, type PropostaLayout,
+    papeisDaConta, podeGerarComIa, podePerguntarComIa, sobreposicoes, type EstadoIa, type ProgressoIa, type PropostaLayout,
   } from "../lib/ia";
   import { brl, medidas, n1 } from "../lib/formato";
   import PainelRevisaoIa from "./PainelRevisaoIa.svelte";
+  import PainelPerguntar from "./PainelPerguntar.svelte";
+  import PainelFichas from "./PainelFichas.svelte";
 
   let { editor, conta, avisar, f }: { editor: Editor; conta?: Conta; avisar?: (m: string) => void; f?: typeof fetch } = $props();
 
@@ -29,6 +31,8 @@
   const estadoConta = $derived(conta?.estado ?? null);
   const papeis = $derived(papeisDaConta(estadoConta));
   const podeUsar = $derived(!!conta && conta.autenticado && podeGerarComIa(papeis));
+  // Perguntar (F5.3) também é da produção; o estado da IA vale para as duas ações.
+  const podePerguntar = $derived(!!conta && conta.autenticado && podePerguntarComIa(papeis));
   const creditos = $derived(estado !== "carregando" && estado ? estado.creditos : null);
   const tamanho = $derived(descricao.trim().length);
   const podeGerar = $derived(fase === "form" && !revisando && tamanho >= DESCRICAO_MIN && descricao.length <= DESCRICAO_MAX);
@@ -43,7 +47,7 @@
   async function carregarEstado() {
     estado = await estadoIa(f);   // sem voltar a "carregando": a proposta na tela não pode sumir quando o saldo é relido
   }
-  $effect(() => { if (podeUsar) untrack(() => void carregarEstado()); });
+  $effect(() => { if (podeUsar || podePerguntar) untrack(() => void carregarEstado()); });
   onDestroy(() => controle?.abort());
 
   const num = (v: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(v);
@@ -112,7 +116,7 @@
     <p class="hint" data-testid="ia-dica">O assistente de IA gera uma proposta de layout a partir da sua descrição. Entre na sua conta para usar.</p>
     <button class="btn pri" type="button" onclick={() => conta.entrar()}>Entrar</button>
   {:else if !podeUsar}
-    <p class="hint">O assistente de IA é do dono e dos projetistas da empresa.</p>
+    <p class="hint">Gerar e revisar projetos com IA é do dono e dos projetistas da empresa.</p>
   {:else if estado === "carregando"}
     <p class="hint">Verificando o assistente de IA…</p>
   {:else if (estado === null || !estado.disponivel) && fase === "form" && !proposta}
@@ -234,6 +238,9 @@
       <PainelRevisaoIa {editor} {creditos} disponivel={!!estado?.disponivel} bloqueado={fase === "gerando"} bind:ocupado={revisando} aoTerminar={() => void carregarEstado()} {f} />
     {/if}
   {/if}
+  <!-- F5.3: perguntar às fontes (precisa da IA) e as fichas técnicas (só do projeto-svc: funcionam com a IA fora do ar, R12). -->
+  <PainelPerguntar {conta} {estado} aoTerminar={() => void carregarEstado()} {f} />
+  <PainelFichas {conta} {f} />
 </section>
 
 <style>

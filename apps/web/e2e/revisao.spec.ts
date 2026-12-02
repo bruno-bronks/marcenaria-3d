@@ -24,6 +24,7 @@ async function simular(page: Page, o: Opcoes = {}) {
   for (const p of ["**/v1/projetos**", "**/v1/catalogo**", "**/v1/empresa**", "**/v1/assinatura**"]) await page.route(p, (r: Route) => r.fulfill({ status: 404, json: {} }));
   await page.route("**/v1/creditos-ia", (r: Route) => r.fulfill({ json: estadoOk.creditos }));
   await page.route("**/v1/ia/estado", (r: Route) => r.fulfill({ json: o.estado ?? estadoOk }));
+  await page.route("**/v1/conhecimento/documentos", (r: Route) => r.fulfill({ json: { documentos: [], limite: 100 } }));   // fichas técnicas (F5.3): lista vazia
   await page.route("**/v1/ia/revisar", async (r: Route) => {
     corpos.push(r.request().postDataJSON());
     if (o.revisar) return o.revisar(r);
@@ -173,10 +174,14 @@ test("IA indisponível: o botão some com a dica, e a revisão grátis continua 
   await expect(page.getByTestId("revisao-selo")).toHaveText("4 alertas (4 baixas)");
 });
 
-test("papel sem permissão (produção): sem a aba do assistente, mas com a revisão grátis", async ({ page }) => {
+test("papel sem permissão de gerar (produção): vê a aba só com o que cabe ao papel (sem gerar nem revisar) e a revisão grátis", async ({ page }) => {
   await simular(page, { papeis: ["producao"] });
-  await abrir(page);
-  await expect(page.getByRole("tab", { name: "Assistente IA" })).toHaveCount(0);
+  await abrirIa(page);
+  await expect(page.getByText("Gerar e revisar projetos com IA é do dono e dos projetistas")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Gerar proposta" })).toHaveCount(0);
+  await expect(botaoRevisar(page)).toHaveCount(0);
+  await expect(page.getByTestId("revisao-ia")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Orçamento" }).click();
   await expect(page.getByTestId("revisao-selo")).toHaveText("4 alertas (4 baixas)");
 });
 
