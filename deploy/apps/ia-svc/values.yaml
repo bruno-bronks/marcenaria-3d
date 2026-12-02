@@ -6,9 +6,8 @@ nome: ia-svc
 dono: time-ia
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-ia-svc
-  # PENDENTE (F5.5): trocar pelo digest do release que contém o servidor MCP. A imagem 0711b33 não tem o /mcp; a política
-  # exigir-digest aceita qualquer sha256:..., então NÃO ative o app (ambientes/producao/ia-svc.yaml) antes de trocar.
-  digest: "sha256:da92811b18d532ce2b9d57cbddf71d59c4f1bd39c23253f9159a620463f232f0"   # 0.1.0-0711b33
+  # Release com o servidor MCP (F5.5). Atualizado a partir do release assinado (conferir o digest no log do release.yml).
+  digest: "sha256:e9b859e59f723d2d6edd8c5ba3b8544201e59f58715650224baa128efd210bc4"   # 0.1.0-a2956db
 replicas: 1                  # 1 worker assíncrono; quase todo o tempo é espera de rede (F5-plano A9)
 # Borda = nginx do host (ADR-0013, ADR-0026 §6): /mcp e /.well-known/oauth-protected-resource/mcp → 127.0.0.1:30084.
 # permitirDoHost acrescenta à NetworkPolicy a entrada de 10.42.0.1/32 (gateway da rede de pods, após o SNAT do kube-proxy),
