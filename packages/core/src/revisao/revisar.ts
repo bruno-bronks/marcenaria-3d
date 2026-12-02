@@ -3,13 +3,21 @@
 import type { Ambiente, ItemCatalogo, Modulo, Projeto } from "../tipos";
 import { AMBIENTE_PADRAO } from "../modulo/fabrica";
 import { geometria } from "../pecas/geometria";
+import { gerarPecas } from "../pecas/gerador";
 import { consolidar, type ResultadoProjeto } from "../projeto/consolidar";
 import type { AvisoEstrutural } from "../estrutura/flecha";
+import { CATALOGO_BASE } from "../catalogo/base";
+import { buscarItem } from "../catalogo/precos";
+import { sha256Hex } from "../util/hash";
+import {
+  arestasValidas, compararRef, comprimentoCorredica, cumpreExigencia, indexarMapa, substitutosComIndice, usoEfetivo,
+  type CampoTroca, type IndiceMapa, type NovaAresta, type TrocaSugerida, type UsoEfetivo,
+} from "../compatibilidade/mapa";
 
 export type SeveridadeAchado = "alta" | "media" | "baixa";
 export type CategoriaAchado = "geometria" | "ergonomia" | "estrutura" | "ferragens" | "aproveitamento" | "custo" | "outros";
 
-/** Igual ao schema `AchadoRevisao` do contrato (OpenAPI 1.22.0). Os achados do core têm sempre `origem: "regra"`. */
+/** Igual ao schema `AchadoRevisao` do contrato (OpenAPI 1.24.0). Os achados do core têm sempre `origem: "regra"`. */
 export interface AchadoRevisao {
   id: string;
   origem: "regra" | "ia";
@@ -21,11 +29,18 @@ export interface AchadoRevisao {
   codigo: string;
   mensagem: string;
   sugestao?: string;
+  /** Só nos achados de regra da R22 que têm substituto (F5.4); a IA nunca cria nem altera. */
+  troca?: TrocaSugerida;
 }
 
 export interface OpcoesRevisao {
-  /** Catálogo efetivo da empresa, usado só quando `resultado` não é informado (o core consolida). */
+  /**
+   * Catálogo efetivo da empresa: consolida o projeto quando `resultado` não é informado e dá o tipo, o nome, a fita e
+   * os preços dos itens nas regras da R22. Ausente = catálogo base.
+   */
   catalogo?: readonly ItemCatalogo[];
+  /** Arestas do mapa de compatibilidade da empresa (R8, R22). Sem elas, só `REV_SEM_FITA` (que depende só do catálogo) roda. */
+  compatibilidade?: readonly NovaAresta[];
 }
 
 /** Limites da tabela da R18, em mm (e fração, para a chapa ociosa). */
@@ -45,14 +60,30 @@ export const TOLERANCIA_MM = 1;
 /** Tampo "sobre o balcão": base do tampo entre o topo do balcão (−1 mm) e 50 mm acima dele. */
 export const APOIO_TAMPO_MM = 50;
 
-/** Ordem dos códigos na tabela da R18 (desempate estável dentro do mesmo módulo e severidade). */
+/**
+ * Ordem dos códigos nas tabelas da R18 e da R22 (desempate estável dentro do mesmo módulo e severidade): as regras do
+ * mapa entram com as de ferragens, e a fita, que é custo de chapa, antes da chapa ociosa.
+ */
 const ORDEM_CODIGOS = [
   "REV_SOBREPOSICAO", "REV_FORA_DO_AMBIENTE", "REV_ALTURA_BANCADA", "REV_AEREO_BAIXO", "REV_AEREO_ALTO",
-  "REV_PROFUNDIDADE", "REV_FLECHA", "REV_GAVETA_LARGA", "REV_PORTA_LARGA", "REV_CHAPA_OCIOSA",
+  "REV_PROFUNDIDADE", "REV_FLECHA", "REV_GAVETA_LARGA", "REV_PORTA_LARGA",
+  "REV_INCOMPATIVEL", "REV_REQUISITO_FERRAGEM", "REV_SEM_FITA", "REV_CHAPA_OCIOSA",
 ] as const;
 type CodigoRevisao = (typeof ORDEM_CODIGOS)[number];
 const PESO_SEVERIDADE: Readonly<Record<SeveridadeAchado, number>> = { alta: 0, media: 1, baixa: 2 };
 const MAX_TEXTO = 500;
+const MAX_ID = 120;
+
+/**
+ * id estável = código + id do módulo + referências (R22). Se passar dos 120 caracteres do contrato, as referências
+ * viram um resumo SHA-256 (e, se ainda passar, o módulo também): continua estável e único na prática.
+ */
+function idEstavel(codigo: string, chave: string, refs: readonly string[]): string {
+  const completo = [codigo, chave, ...refs].join(":");
+  if (completo.length <= MAX_ID) return completo;
+  const curto = `${codigo}:${chave}:${sha256Hex(refs.join(":")).slice(0, 16)}`;
+  return curto.length <= MAX_ID ? curto : `${codigo}:${sha256Hex([chave, ...refs].join(":")).slice(0, 32)}`;
+}
 
 /** Caixa ocupada no ambiente (mm): x e z no piso, y na altura. */
 export interface CaixaModulo { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
@@ -119,10 +150,14 @@ export function revisarProjeto(projeto: Projeto, resultado?: ResultadoProjeto, o
   modulos.forEach((m, i) => { if (!indiceDoId.has(m.id)) indiceDoId.set(m.id, i); });
 
   const achados: AchadoRevisao[] = [];
-  const doModulo = (i: number, codigo: CodigoRevisao, categoria: CategoriaAchado, severidade: SeveridadeAchado, mensagem: string, sugestao: string) => {
+  const doModulo = (
+    i: number, codigo: CodigoRevisao, categoria: CategoriaAchado, severidade: SeveridadeAchado, mensagem: string, sugestao: string,
+    extra: { refs?: readonly string[]; troca?: TrocaSugerida | null } = {},
+  ) => {
     achados.push({
-      id: `${codigo}:${chave[i]}`, origem: "regra", severidade, categoria, modulo: i, moduloId: modulos[i]!.id,
-      codigo, mensagem: corta(mensagem), sugestao: corta(sugestao),
+      id: extra.refs ? idEstavel(codigo, chave[i]!, extra.refs) : `${codigo}:${chave[i]}`, origem: "regra", severidade, categoria,
+      modulo: i, moduloId: modulos[i]!.id, codigo, mensagem: corta(mensagem), sugestao: corta(sugestao),
+      ...(extra.troca ? { troca: extra.troca } : {}),
     });
   };
 
@@ -262,6 +297,8 @@ export function revisarProjeto(projeto: Projeto, resultado?: ResultadoProjeto, o
     }
   });
 
+  regrasDoMapa(modulos, opts, doModulo);
+
   // REV_CHAPA_OCIOSA — um achado do projeto, listando os grupos com uma chapa só e ocupação abaixo de 25 % da área útil.
   if (r) {
     const util = (r.config.sheetL - 2 * r.config.trim) * (r.config.sheetW - 2 * r.config.trim);
@@ -284,4 +321,96 @@ export function revisarProjeto(projeto: Projeto, resultado?: ResultadoProjeto, o
     PESO_SEVERIDADE[a.severidade] - PESO_SEVERIDADE[b.severidade]
     || peso(a) - peso(b)
     || ORDEM_CODIGOS.indexOf(a.codigo as CodigoRevisao) - ORDEM_CODIGOS.indexOf(b.codigo as CodigoRevisao));
+}
+
+// ---------------- regras do mapa de compatibilidade (R22, F5.4) ----------------
+
+type DoModulo = (
+  i: number, codigo: CodigoRevisao, categoria: CategoriaAchado, severidade: SeveridadeAchado, mensagem: string, sugestao: string,
+  extra?: { refs?: readonly string[]; troca?: TrocaSugerida | null },
+) => void;
+
+const ehMaterial = (tipo: string | undefined) => tipo === "chapa" || tipo === "fundo";
+const CAMPOS_FERRAGEM: readonly CampoTroca[] = ["hinge", "slide", "handle"];
+const CAMPOS_MATERIAL: readonly CampoTroca[] = ["matF", "mat", "matB"];
+const juntar = (itens: string[]) => (itens.length <= 1 ? itens.join("") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`);
+
+/**
+ * `REV_INCOMPATIVEL`, `REV_REQUISITO_FERRAGEM` e `REV_SEM_FITA` sobre as referências efetivas de cada módulo. Módulo
+ * cujas peças não podem ser geradas fica de fora (as regras de geometria já o avaliam).
+ */
+function regrasDoMapa(modulos: readonly Modulo[], opts: OpcoesRevisao, doModulo: DoModulo): void {
+  const catalogo = opts.catalogo ?? CATALOGO_BASE;
+  const idx: IndiceMapa = indexarMapa(arestasValidas(opts.compatibilidade, catalogo));
+  const item = (ref: string) => buscarItem(catalogo, ref);
+  const nomeItem = (ref: string) => `«${corta(item(ref)?.nome?.trim() || ref, 80)}»`;
+  // Atalho: sem arestas válidas, só a fita importa, e só se o módulo usa (por campo ou ajuste) uma chapa sem fita. O
+  // editor revisa a cada edição: assim o caso comum não gera as peças de novo.
+  const chapasSemFita = new Set(catalogo.filter((it) => item(it.ref) === it && it.tipo === "chapa" && !(typeof it.fita === "number" && it.fita > 0)).map((it) => it.ref));
+  const semMapa = idx.pares.length === 0 && idx.exige.size === 0;
+  const podeTerFita = (m: Modulo) =>
+    [m.mat, m.matF, m.matB, ...Object.values(m.ov || {}).map((o) => o?.mat)].some((r) => typeof r === "string" && chapasSemFita.has(r));
+
+  modulos.forEach((m, i) => {
+    if (semMapa && !podeTerFita(m)) return;
+    let pecas;
+    try { pecas = gerarPecas(m); } catch { return; }
+    const u: UsoEfetivo = usoEfetivo(m, pecas);
+    const nome = nomeDe(m, i);
+    const refs = new Set([...u.campos.map((c) => c.ref), ...u.ajustes, ...u.automaticas]);
+    const trocaEm = (campo: CampoTroca, atual: string): TrocaSugerida | null => {
+      const subs = substitutosComIndice(atual, m, campo, catalogo, idx, u);
+      return subs.length ? { campo, atual, substitutos: subs } : null;
+    };
+    const porTroca = (t: TrocaSugerida) => `troque ${nomeItem(t.atual)} por ${juntar(t.substitutos.slice(0, 3).map((s) => nomeItem(s.ref)))}`;
+
+    // REV_INCOMPATIVEL — um achado por par (de < para), na ordem das referências.
+    const pares = idx.pares.filter((a) => refs.has(a.de) && refs.has(a.para!))
+      .sort((a, b) => compararRef(a.de, b.de) || compararRef(a.para!, b.para!));
+    for (const par of pares) {
+      const doPar = (c: { ref: string }) => c.ref === par.de || c.ref === par.para;
+      const ferragens = u.campos.filter((c) => CAMPOS_FERRAGEM.includes(c.campo) && doPar(c) && !ehMaterial(item(c.ref)?.tipo));
+      const candidatos = ferragens.length ? ferragens
+        : CAMPOS_MATERIAL.flatMap((campo) => u.campos.filter((c) => c.campo === campo && doPar(c)));
+      let troca: TrocaSugerida | null = null;
+      for (const c of candidatos) { troca = trocaEm(c.campo, c.ref); if (troca) break; }
+      doModulo(i, "REV_INCOMPATIVEL", "ferragens", "alta",
+        `No módulo ${nome}, ${nomeItem(par.de)} e ${nomeItem(par.para!)} estão marcados como incompatíveis no mapa de compatibilidade${par.nota ? `: ${par.nota}` : "."}`,
+        troca ? `Para resolver, ${porTroca(troca)}.` : "Troque um dos dois itens por outro que combine com o restante do módulo.",
+        { refs: [par.de, par.para!], troca });
+    }
+
+    // REV_REQUISITO_FERRAGEM — dobradiça × espessura das portas; corrediça × comprimento que o gerador usa.
+    const hinge = u.campos.find((c) => c.campo === "hinge");
+    const reqH = hinge && idx.exige.get(hinge.ref);
+    if (hinge && reqH?.tipo === "espessura_porta" && !cumpreExigencia(reqH, m, u)) {
+      const faixa = reqH.min === reqH.max ? `${reqH.min} mm` : `${reqH.min} a ${reqH.max} mm`;
+      const troca = trocaEm("hinge", hinge.ref);
+      doModulo(i, "REV_REQUISITO_FERRAGEM", "ferragens", "alta",
+        `A dobradiça ${nomeItem(hinge.ref)} do módulo ${nome} aceita porta de ${faixa}, mas as portas têm ${mm(m.t)}.`,
+        `${troca ? `Para resolver, ${porTroca(troca)}, ou` : "Use outra dobradiça ou"} ajuste a espessura do módulo para ${faixa}.`,
+        { refs: [hinge.ref], troca });
+    }
+    const slide = u.campos.find((c) => c.campo === "slide");
+    const reqS = slide && idx.exige.get(slide.ref);
+    if (slide && reqS?.tipo === "comprimentos_corredica" && !cumpreExigencia(reqS, m, u)) {
+      const troca = trocaEm("slide", slide.ref);
+      doModulo(i, "REV_REQUISITO_FERRAGEM", "ferragens", "alta",
+        `A corrediça ${nomeItem(slide.ref)} do módulo ${nome} existe em ${juntar(reqS.valores.map(String))} mm, mas a profundidade do módulo pede ${mm(comprimentoCorredica(m))}.`,
+        `${troca ? `Para resolver, ${porTroca(troca)}, ou` : "Use outra corrediça ou"} ajuste a profundidade do módulo para um comprimento disponível.`,
+        { refs: [slide.ref], troca });
+    }
+
+    // REV_SEM_FITA — chapa usada em peça com fita, sem preço de fita no catálogo (um achado por chapa).
+    const semFita = [...new Set(pecas.filter((p) => p.edges.some((e) => e > 0)).map((p) => p.mat))].filter((ref) => {
+      const it = item(ref);
+      return !!it && it.tipo === "chapa" && !(typeof it.fita === "number" && it.fita > 0);
+    });
+    for (const ref of semFita) {
+      doModulo(i, "REV_SEM_FITA", "custo", "media",
+        `A chapa ${nomeItem(ref)} do módulo ${nome} vai em peças com fita de borda, mas não tem preço de fita no catálogo: o orçamento sai sem a fita.`,
+        "Cadastre o preço da fita (R$/m) dessa chapa no catálogo ou escolha outra chapa.",
+        { refs: [ref] });
+    }
+  });
 }

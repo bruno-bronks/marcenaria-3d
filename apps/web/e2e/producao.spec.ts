@@ -13,6 +13,7 @@ async function simular(page: Page, papeis: string[]) {
   await page.route("**/auth/sessao", (r: Route) => r.fulfill({ json: { autenticado: true, usuario: { id: "u", nome: "Oficina" }, organizacao: "org", papeis } }));
   await page.route("**/v1/projetos**", (r: Route) => r.fulfill({ status: 404, json: {} }));
   await page.route("**/v1/catalogo**", (r: Route) => r.fulfill({ status: 404, json: {} }));
+  await page.route("**/v1/catalogo/compatibilidade", (r: Route) => r.fulfill({ json: { arestas: [], limite: 2000 } }));   // F5.4: mapa de compatibilidade vazio
   await page.route("**/v1/ordens**", async (r: Route) => {
     const req = r.request();
     if (req.method() === "POST") {

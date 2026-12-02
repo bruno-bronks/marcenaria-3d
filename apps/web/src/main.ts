@@ -16,6 +16,7 @@ import { criarConta } from "./lib/conta.svelte";
 import { criarApiProjetos } from "./lib/nuvem";
 import { criarSincronizador } from "./lib/sincronizador.svelte";
 import { criarCatalogoNuvem } from "./lib/catalogo-nuvem";
+import { criarCompatibilidadeApi } from "./lib/compatibilidade";
 import { CHAVES_PROTOTIPO } from "@esquadro/editor-estado";
 import PaginaProposta from "./ui/PaginaProposta.svelte";
 import { tokenDaRota } from "./lib/proposta-publica";
@@ -61,7 +62,7 @@ async function iniciar() {
   document.getElementById("carregando")?.remove();
   mount(App, {
     target: document.getElementById("app")!,
-    props: { editor, conta, sync, catalogoNuvem: criarCatalogoNuvem(armazem), temaInicial: preferido, aoTrocarTema: (t) => void armazem.gravarPreferencia("tema", t) },
+    props: { editor, conta, sync, catalogoNuvem: criarCatalogoNuvem(armazem), compatibilidadeApi: criarCompatibilidadeApi(), temaInicial: preferido, aoTrocarTema: (t) => void armazem.gravarPreferencia("tema", t) },
   });
 }
 

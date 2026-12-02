@@ -2,8 +2,8 @@
 // exatos da tabela. Exemplos T-SPEC-006-11 e T-SPEC-006-12.
 import { describe, expect, it } from "vitest";
 import {
-  LIMITES_REVISAO, caixaDoModulo, consolidar, criarModulo, normalizarProjeto, revisarProjeto,
-  type AchadoRevisao, type Modulo, type ResultadoProjeto, type TipoModulo,
+  CATALOGO_BASE, LIMITES_REVISAO, caixaDoModulo, consolidar, criarModulo, normalizarProjeto, revisarProjeto, validarAresta,
+  type AchadoRevisao, type ItemCatalogo, type Modulo, type NovaAresta, type ResultadoProjeto, type TipoModulo,
 } from "../src/index";
 
 let n = 0;
@@ -351,5 +351,209 @@ describe("caixaDoModulo (mesma convenção do editor 3D)", () => {
     expect(caixaDoModulo({ ...m, rot: 90 })).toEqual({ x0: 300, x1: 700, y0: 50, y1: 750, z0: 0, z1: 800 });
     expect(caixaDoModulo({ ...m, rot: 270 })).toEqual(caixaDoModulo({ ...m, rot: 90 }));
     expect(caixaDoModulo({ ...m, rot: -90 })).toEqual(caixaDoModulo({ ...m, rot: 90 }));
+  });
+});
+
+// ---------------- SPEC-006 v1.4 R22 (F5.4): revisão com o mapa de compatibilidade ----------------
+
+describe("R22 — revisão com o mapa (T-SPEC-006-18…22)", () => {
+  const revisarCom = (mods: Modulo[], compatibilidade: NovaAresta[], catalogo: readonly ItemCatalogo[] = CATALOGO_BASE) =>
+    revisarProjeto(projeto(mods), undefined, { catalogo, compatibilidade });
+
+  it("T-SPEC-006-18: dobradiça exige porta de 16 a 19 mm e o módulo tem portas de 25 mm → REV_REQUISITO_FERRAGEM com troca no hinge", () => {
+    const m = mod("balcao", { id: "b1", nome: "Pia", t: 25, hinge: "BLM-71B3550" });
+    const mapa: NovaAresta[] = [
+      { tipo: "exige", de: "BLM-71B3550", requisito: { tipo: "espessura_porta", min: 16, max: 19 } },
+      { tipo: "exige", de: "HTT-8645I", requisito: { tipo: "espessura_porta", min: 15, max: 19 } },   // também não aceita 25
+    ];
+    const [a, ...resto] = de(revisarCom([m], mapa), "REV_REQUISITO_FERRAGEM");
+    expect(resto).toHaveLength(0);
+    expect(a).toMatchObject({
+      id: "REV_REQUISITO_FERRAGEM:b1:BLM-71B3550", severidade: "alta", categoria: "ferragens", origem: "regra", modulo: 0, moduloId: "b1",
+      troca: { campo: "hinge", atual: "BLM-71B3550", substitutos: [{ ref: "FGV-DOB35-AMT", motivo: "mesmo-tipo" }] },
+    });
+    expect(a!.mensagem).toContain("«Pia»");
+    expect(a!.mensagem).toContain("«Dobradiça Clip top Blumotion 110° reta»");
+    expect(a!.mensagem).toContain("16 a 19 mm");
+    expect(a!.mensagem).toContain("25 mm");
+    expect(a!.sugestao).toContain("«Dobradiça caneco 35 mm com amortecedor»");
+    // Dentro da faixa, nada.
+    expect(codigos(revisarCom([mod("balcao", { t: 18 })], mapa))).not.toContain("REV_REQUISITO_FERRAGEM");
+  });
+
+  it("espessura: os limites da faixa valem; sem portas não há achado; sem substituto, sem troca", () => {
+    const so = (min: number, max: number): NovaAresta[] => [{ tipo: "exige", de: "BLM-71B3550", requisito: { tipo: "espessura_porta", min, max } }];
+    expect(codigos(revisarCom([mod("balcao", { t: 18 })], so(18, 18)))).not.toContain("REV_REQUISITO_FERRAGEM");
+    expect(codigos(revisarCom([mod("balcao", { t: 18 })], so(19, 25)))).toContain("REV_REQUISITO_FERRAGEM");
+    expect(codigos(revisarCom([mod("gaveteiro", { t: 25 })], so(16, 19)))).not.toContain("REV_REQUISITO_FERRAGEM");
+    const exigeTodas: NovaAresta[] = ["BLM-71B3550", "HTT-8645I", "FGV-DOB35-AMT"].map((de) => ({ tipo: "exige", de, requisito: { tipo: "espessura_porta", min: 16, max: 19 } }));
+    const [a] = de(revisarCom([mod("balcao", { t: 25 })], exigeTodas), "REV_REQUISITO_FERRAGEM");
+    expect(a).toBeDefined();
+    expect(a!.troca).toBeUndefined();
+    expect(a!.sugestao).toContain("Use outra dobradiça");
+  });
+
+  it("T-SPEC-006-19: corrediça de 300/400/500 mm e balcão de 600 mm de profundidade (o gerador usa 550) → REV_REQUISITO_FERRAGEM", () => {
+    const m = mod("balcao", { id: "b2", d: 600, slide: "FGV-TEL-45" });
+    const mapa: NovaAresta[] = [{ tipo: "exige", de: "FGV-TEL-45", requisito: { tipo: "comprimentos_corredica", valores: [500, 300, 400] } }];
+    const [a] = de(revisarCom([m], mapa), "REV_REQUISITO_FERRAGEM");
+    expect(a).toMatchObject({ id: "REV_REQUISITO_FERRAGEM:b2:FGV-TEL-45", severidade: "alta", categoria: "ferragens", troca: { campo: "slide", atual: "FGV-TEL-45" } });
+    expect(a!.mensagem).toContain("300, 400 e 500 mm");
+    expect(a!.mensagem).toContain("550 mm");
+    // 560 mm de profundidade → 500: está na lista. Sem gavetas, não conta.
+    expect(codigos(revisarCom([mod("balcao", { d: 560 })], mapa))).not.toContain("REV_REQUISITO_FERRAGEM");
+    expect(codigos(revisarCom([mod("balcao", { d: 600, drawers: 0 })], mapa))).not.toContain("REV_REQUISITO_FERRAGEM");
+    expect(codigos(revisarCom([mod("tampo", { d: 600 })], mapa))).not.toContain("REV_REQUISITO_FERRAGEM");
+  });
+
+  it("T-SPEC-006-20: puxador incompatível com a chapa da frente no mesmo módulo → REV_INCOMPATIVEL, um achado por par, troca no puxador", () => {
+    const m = mod("balcao", { id: "b3", nome: "Cooktop", matF: "DTX-HAN", handle: "HAF-PERF-160" });
+    const mapa: NovaAresta[] = [
+      { tipo: "incompativel_com", de: "HAF-PERF-160", para: "DTX-HAN", nota: "  O perfil risca o padrão amadeirado.  " },
+      { tipo: "incompativel_com", de: "DTX-HAN", para: "HAF-PERF-160" },   // a mesma aresta na outra direção: um par só
+      { tipo: "substitui", de: "HAF-PERF-160", para: "GEN-CAVA" },
+    ];
+    const achados = de(revisarCom([m], mapa), "REV_INCOMPATIVEL");
+    expect(achados).toHaveLength(1);
+    expect(achados[0]).toMatchObject({
+      id: "REV_INCOMPATIVEL:b3:DTX-HAN:HAF-PERF-160", severidade: "alta", categoria: "ferragens",
+      troca: { campo: "handle", atual: "HAF-PERF-160", substitutos: [{ ref: "GEN-CAVA", motivo: "cadastrado" }, { ref: "HAF-BOT-ESC", motivo: "mesmo-tipo" }] },
+    });
+    expect(achados[0]!.mensagem).toContain("«Cooktop»");
+    expect(achados[0]!.mensagem).toContain("«MDF Carvalho Hanover»");
+    expect(achados[0]!.mensagem).toContain("O perfil risca o padrão amadeirado.");
+    // Sem o par no módulo (frente de outra chapa), nada.
+    expect(codigos(revisarCom([mod("balcao", { matF: "DTX-BRD" })], mapa))).not.toContain("REV_INCOMPATIVEL");
+  });
+
+  it("incompatibilidade entre duas chapas: troca na frente quando uma delas é a frente, senão no corpo", () => {
+    const frente = mod("balcao", { id: "f", mat: "DTX-BRD", matF: "DTX-HAN" });
+    const a = de(revisarCom([frente], [{ tipo: "incompativel_com", de: "DTX-BRD", para: "DTX-HAN" }]), "REV_INCOMPATIVEL")[0]!;
+    expect(a.troca?.campo).toBe("matF");
+    // Corpo × ajuste de peça (não é campo do módulo): a troca vai no corpo.
+    const ajuste = mod("balcao", { id: "g", mat: "DTX-BRD", matF: "DTX-BRD", ov: { "lat-e": { mat: "ARC-NOG" } } });
+    const b = de(revisarCom([ajuste], [{ tipo: "incompativel_com", de: "ARC-NOG", para: "DTX-BRD" }]), "REV_INCOMPATIVEL")[0]!;
+    expect(b.troca?.campo).toBe("matF");   // DTX-BRD também é a frente
+    const ajuste2 = mod("balcao", { id: "h", mat: "DTX-BRD", matF: "DTX-HAN", ov: { "lat-e": { mat: "ARC-NOG" } } });
+    const c = de(revisarCom([ajuste2], [{ tipo: "incompativel_com", de: "ARC-NOG", para: "DTX-BRD" }]), "REV_INCOMPATIVEL")[0]!;
+    expect(c.troca?.campo).toBe("mat");
+    expect(c.troca!.substitutos.every((s) => s.ref !== "ARC-NOG" && s.ref !== "DTX-BRD")).toBe(true);
+    // Ferragem automática (minifix) × chapa: o minifix não é editável, a troca vai na chapa.
+    const d = de(revisarCom([mod("balcao", { mat: "DTX-BRD", matF: "DTX-HAN" })], [{ tipo: "incompativel_com", de: "DTX-BRD", para: "HAF-MINIFIX" }]), "REV_INCOMPATIVEL")[0]!;
+    expect(d.troca?.campo).toBe("mat");
+  });
+
+  it("referências que o módulo não usa não contam (dobradiça num gaveteiro sem portas)", () => {
+    const g = mod("gaveteiro", { hinge: "BLM-71B3550", matF: "DTX-HAN" });
+    expect(codigos(revisarCom([g], [{ tipo: "incompativel_com", de: "BLM-71B3550", para: "DTX-HAN" }]))).not.toContain("REV_INCOMPATIVEL");
+  });
+
+  it("arestas com referência fora do catálogo, malformadas ou de tipo trocado são ignoradas em silêncio", () => {
+    const m = mod("balcao", { t: 25 });
+    const mapa = [
+      { tipo: "incompativel_com", de: "HAF-PERF-160", para: "SAIU-DO-CATALOGO" },
+      { tipo: "exige", de: "FGV-TEL-45", requisito: { tipo: "espessura_porta", min: 16, max: 19 } },   // espessura em corrediça
+      { tipo: "qualquer", de: "DTX-BRD" },
+    ] as unknown as NovaAresta[];
+    const a = revisarCom([m], mapa);
+    expect(codigos(a)).not.toContain("REV_INCOMPATIVEL");
+    expect(codigos(a)).not.toContain("REV_REQUISITO_FERRAGEM");
+  });
+
+  it("T-SPEC-006-21: chapa da empresa sem fita usada em módulo → REV_SEM_FITA (média), um por chapa e módulo", () => {
+    const semFita: ItemCatalogo = { ref: "EMP-MDF", fab: "Empresa", nome: "MDF da casa", tipo: "chapa", cor: "#ffffff", precos: { 18: 200 } };
+    const zero: ItemCatalogo = { ...semFita, ref: "EMP-ZERO", nome: "MDF fita zero", fita: 0 };
+    const catalogo = [semFita, zero, ...CATALOGO_BASE];
+    const m = mod("balcao", { id: "c1", nome: "Coifa", mat: "EMP-MDF", matF: "EMP-ZERO" });
+    const a = revisarProjeto(projeto([m]), undefined, { catalogo });   // sem mapa: a regra depende só do catálogo
+    const sf = de(a, "REV_SEM_FITA");
+    expect(sf.map((x) => x.id)).toEqual(["REV_SEM_FITA:c1:EMP-MDF", "REV_SEM_FITA:c1:EMP-ZERO"]);
+    expect(sf[0]).toMatchObject({ severidade: "media", categoria: "custo", modulo: 0 });
+    expect(sf[0]!.troca).toBeUndefined();
+    expect(sf[0]!.mensagem).toContain("«MDF da casa»");
+    expect(sf[0]!.mensagem).toContain("«Coifa»");
+    // Com resultado já consolidado, a regra usa o catálogo das opções.
+    expect(de(revisarProjeto(projeto([m]), consolidar(projeto([m]), { catalogo }), { catalogo }), "REV_SEM_FITA")).toHaveLength(2);
+  });
+
+  it("REV_SEM_FITA: fundo sem fita não conta, peça sem borda com fita não conta e ajuste de peça conta", () => {
+    const semFita: ItemCatalogo = { ref: "EMP-MDF", fab: "Empresa", nome: "MDF da casa", tipo: "chapa", cor: "#ffffff", precos: { 18: 200 } };
+    const catalogo = [...CATALOGO_BASE, semFita];
+    expect(codigos(revisarProjeto(projeto([mod("balcao")]), undefined, { catalogo }))).not.toContain("REV_SEM_FITA");
+    const soNoFundo = mod("balcao", { ov: { fundo: { mat: "EMP-MDF" } } });
+    expect(codigos(revisarProjeto(projeto([soNoFundo]), undefined, { catalogo }))).not.toContain("REV_SEM_FITA");
+    const semBorda = mod("balcao", { ov: { "lat-e": { mat: "EMP-MDF", edges: [0, 0, 0, 0] } } });
+    expect(codigos(revisarProjeto(projeto([semBorda]), undefined, { catalogo }))).not.toContain("REV_SEM_FITA");
+    const comBorda = mod("balcao", { id: "k", ov: { "lat-e": { mat: "EMP-MDF" } } });
+    expect(de(revisarProjeto(projeto([comBorda]), undefined, { catalogo }), "REV_SEM_FITA").map((x) => x.id)).toEqual(["REV_SEM_FITA:k:EMP-MDF"]);
+    const semOv = { ...mod("balcao", { id: "s", mat: "EMP-MDF" }), ov: undefined } as unknown as Modulo;
+    expect(de(revisarProjeto({ id: "p", name: "x", modules: [semOv] }, undefined, { catalogo }), "REV_SEM_FITA")).toHaveLength(1);
+    const ovEstranho = mod("balcao", { ov: { "lat-e": null } as unknown as Modulo["ov"] });
+    expect(codigos(revisarProjeto(projeto([ovEstranho]), undefined, { catalogo }))).not.toContain("REV_SEM_FITA");
+  });
+
+  it("sem mapa e com o catálogo base, nenhum tipo de módulo do editor gera achado da R22", () => {
+    const tipos: TipoModulo[] = ["balcao", "aereo", "gaveteiro", "torre", "estante", "nicho", "painel", "tampo"];
+    const a = revisarProjeto(projeto(tipos.map((t, i) => mod(t, { x: i * 1000 }))));
+    for (const c of ["REV_INCOMPATIVEL", "REV_REQUISITO_FERRAGEM", "REV_SEM_FITA"]) expect(codigos(a)).not.toContain(c);
+  });
+
+  it("ordem: os códigos da R22 entram na posição da tabela; id muito longo vira resumo estável de até 120 caracteres", () => {
+    const longa = "R" + "X".repeat(63);
+    const catalogo: ItemCatalogo[] = [
+      ...CATALOGO_BASE,
+      { ref: longa, fab: "F", nome: "Puxador longo", tipo: "puxador", cor: "#000000", preco: 1 },
+      { ref: longa.slice(0, 63) + "Y", fab: "F", nome: "Chapa longa", tipo: "chapa", cor: "#000000", precos: { 18: 1 } },
+    ];
+    const idLongo = "M".repeat(64);
+    const m = mod("balcao", { id: idLongo, handle: longa, matF: longa.slice(0, 63) + "Y" });
+    const mapa: NovaAresta[] = [{ tipo: "incompativel_com", de: longa, para: longa.slice(0, 63) + "Y" }];
+    const a1 = revisarCom([m], mapa, catalogo), a2 = revisarCom([m], mapa, catalogo);
+    const inc = de(a1, "REV_INCOMPATIVEL")[0]!;
+    expect(inc.id.length).toBeLessThanOrEqual(120);
+    expect(inc.id.startsWith("REV_INCOMPATIVEL:")).toBe(true);
+    expect(inc.id).toBe(de(a2, "REV_INCOMPATIVEL")[0]!.id);
+    const sf = de(a1, "REV_SEM_FITA")[0]!;   // a chapa longa não tem fita
+    expect(sf.id.length).toBeLessThanOrEqual(120);
+    const curto = mod("balcao", { id: "m".repeat(40), handle: longa, matF: longa.slice(0, 63) + "Y" });
+    const id2 = de(revisarCom([curto], mapa, catalogo), "REV_INCOMPATIVEL")[0]!.id;
+    expect(id2.startsWith(`REV_INCOMPATIVEL:${"m".repeat(40)}:`)).toBe(true);
+    expect(id2.length).toBeLessThanOrEqual(120);
+    // Mesmo módulo e severidade alta: sobreposição antes do mapa.
+    const b = revisarCom([mod("balcao", { handle: "HAF-PERF-160", matF: "DTX-HAN" }), mod("balcao", { x: 400, handle: "HAF-PERF-160", matF: "DTX-HAN" })],
+      [{ tipo: "incompativel_com", de: "DTX-HAN", para: "HAF-PERF-160" }]).filter((x) => x.modulo === 1 && x.severidade === "alta");
+    expect(codigos(b)).toEqual(["REV_SOBREPOSICAO", "REV_INCOMPATIVEL"]);
+  });
+
+  it("módulo cujas peças não podem ser geradas fica de fora das regras do mapa", () => {
+    const quebrado = mod("balcao", { ov: { "lat-e": { ops: 5 } } as unknown as Modulo["ov"], handle: "HAF-PERF-160", matF: "DTX-HAN" });
+    const a = revisarProjeto({ id: "p", name: "x", modules: [quebrado] }, undefined,
+      { compatibilidade: [{ tipo: "incompativel_com", de: "DTX-HAN", para: "HAF-PERF-160" }] });
+    expect(codigos(a)).not.toContain("REV_INCOMPATIVEL");
+  });
+
+  it("textos: faixa de um valor só, corrediça sem substituto, item sem nome e vários pares no mesmo módulo", () => {
+    const umValor: NovaAresta[] = [{ tipo: "exige", de: "BLM-71B3550", requisito: { tipo: "espessura_porta", min: 18, max: 18 } }];
+    expect(de(revisarCom([mod("balcao", { t: 25 })], umValor), "REV_REQUISITO_FERRAGEM")[0]!.mensagem).toContain("porta de 18 mm,");
+    const corredicas = ["BLM-TBX-ANT", "BLM-MOV-40", "HTT-ATIRA", "FGV-TEL-45"];
+    const todas: NovaAresta[] = corredicas.map((de) => ({ tipo: "exige", de, requisito: { tipo: "comprimentos_corredica", valores: [300] } }));
+    const [s] = de(revisarCom([mod("balcao", { d: 600 })], todas), "REV_REQUISITO_FERRAGEM");
+    expect(s!.troca).toBeUndefined();
+    expect(s!.sugestao).toContain("Use outra corrediça");
+    const catalogo: ItemCatalogo[] = [{ ref: "SEM-NOME", fab: "F", nome: "  ", tipo: "puxador", cor: "#000000", preco: 1 }, ...CATALOGO_BASE];
+    const pares: NovaAresta[] = [
+      { tipo: "incompativel_com", de: "DTX-HAN", para: "SEM-NOME" },
+      { tipo: "incompativel_com", de: "DTX-HAN", para: "GEN-PE-100" },
+      { tipo: "incompativel_com", de: "DTX-BRD", para: "SEM-NOME" },
+    ];
+    const inc = de(revisarCom([mod("balcao", { id: "v", handle: "SEM-NOME" })], pares, catalogo), "REV_INCOMPATIVEL");
+    expect(inc.map((x) => x.id)).toEqual(["REV_INCOMPATIVEL:v:DTX-BRD:SEM-NOME", "REV_INCOMPATIVEL:v:DTX-HAN:GEN-PE-100", "REV_INCOMPATIVEL:v:DTX-HAN:SEM-NOME"]);
+    expect(inc[0]!.mensagem).toContain("«SEM-NOME»");
+  });
+
+  it("T-SPEC-006-22: substitui entre uma chapa e uma dobradiça é recusada (o projeto-svc devolve 422 COMPAT_INVALIDA)", () => {
+    const r = validarAresta({ tipo: "substitui", de: "DTX-BRD", para: "BLM-71B3550" }, CATALOGO_BASE);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.motivo).toContain("mesmo tipo");
   });
 });

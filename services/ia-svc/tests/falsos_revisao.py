@@ -1,4 +1,5 @@
-"""Falsos da revisão (F5.2): módulos no formato do editor, achados de regra do core e saídas gravadas do modelo."""
+"""Falsos da revisão (F5.2, F5.4): módulos no formato do editor, achados de regra do core (com `troca`), o mapa de
+compatibilidade das referências usadas e saídas gravadas do modelo."""
 
 from __future__ import annotations
 
@@ -88,8 +89,35 @@ def resumo_corte(**kw: Any) -> dict[str, Any]:
     }
 
 
-def resposta_regra(achados: list[dict[str, Any]] | None = None, **resumo: Any) -> RespostaRevisaoRegra:
-    return RespostaRevisaoRegra.model_validate({"achados": achados or [], "resumo": resumo_corte(**resumo)})
+def troca_sugerida(
+    campo: str = "hinge", atual: str = "BLM-CLIP", substitutos: list[str] | None = None, motivo: str = "mesmo-tipo"
+) -> dict[str, Any]:
+    """Schema `TrocaSugerida` (R22): só em achado de regra."""
+    refs = substitutos if substitutos is not None else ["FGV-DOB35-AMT"]
+    return {"campo": campo, "atual": atual, "substitutos": [{"ref": r, "nome": f"Item {r}", "motivo": motivo} for r in refs]}
+
+
+def mapa_ref(ref: str = "BLM-CLIP", **kw: Any) -> dict[str, Any]:
+    """Uma entrada de `compatibilidade` da rota interna (R24)."""
+    return {
+        "ref": ref,
+        "nome": kw.pop("nome", f"Item {ref}"),
+        "substitutos": kw.pop(
+            "substitutos", [{"ref": "HTT-8645I", "nome": "Dobradiça Sensys", "motivo": "cadastrado", "nota": "mesma furação"}]
+        ),
+        "incompativelCom": kw.pop("incompativelCom", [{"ref": "DTX-PTX", "nome": "MDF Preto"}]),
+        "exige": kw.pop("exige", [{"tipo": "espessura_porta", "min": 16, "max": 19}]),
+        **kw,
+    }
+
+
+def resposta_regra(
+    achados: list[dict[str, Any]] | None = None, compatibilidade: list[dict[str, Any]] | None = None, **resumo: Any
+) -> RespostaRevisaoRegra:
+    dados: dict[str, Any] = {"achados": achados or [], "resumo": resumo_corte(**resumo)}
+    if compatibilidade is not None:
+        dados["compatibilidade"] = compatibilidade
+    return RespostaRevisaoRegra.model_validate(dados)
 
 
 def achado_ia(
@@ -131,9 +159,11 @@ __all__ = [
     "RevisorFalso",
     "achado_ia",
     "achado_regra",
+    "mapa_ref",
     "modulo_projeto",
     "projeto_cozinha",
     "resposta_regra",
     "resumo_corte",
     "saida_revisao",
+    "troca_sugerida",
 ]

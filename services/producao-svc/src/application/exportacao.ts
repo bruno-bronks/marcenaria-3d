@@ -3,7 +3,7 @@
 // arquivos de produção, a partir de uma ordem de produção (F3.3, ADR-0019): a base técnica congelada, sem preços.
 import {
   CONFIG_PADRAO, buscarItem, catalogoEfetivo, consolidar, itemDeCentavos, verificarOrcamento,
-  type ConfigProjeto, type ItemCatalogo, type ItemCatalogoCentavos, type ProjetoNormalizado, type SnapshotOrcamento,
+  type Aresta, type ConfigProjeto, type ItemCatalogo, type ItemCatalogoCentavos, type ProjetoNormalizado, type SnapshotOrcamento,
 } from "@esquadro/core";
 import { podeExportarComercial, podeExportarProducao, type Identidade } from "@esquadro/identidade";
 import { nomeArquivo, slug, type Arquivo, type Contexto, type IdentidadeEmpresa } from "../exportadores/comum";
@@ -65,6 +65,11 @@ export interface FonteProjetos {
   obter(id: string, authorization: string): Promise<{ rev: number; projeto: ProjetoNormalizado } | null>;
   /** Itens do catálogo da EMPRESA (centavos, como no contrato); o base vem do @esquadro/core. */
   catalogo(authorization: string): Promise<ItemCatalogoCentavos[]>;
+  /**
+   * Arestas do mapa de compatibilidade da empresa (`GET /v1/catalogo/compatibilidade`; SPEC-006 R8), como gravadas: o
+   * core revalida cada uma contra o catálogo efetivo antes de usar (arestasValidas). Lança se o projeto-svc falha.
+   */
+  compatibilidade(authorization: string): Promise<Aresta[]>;
   /** Orçamento emitido (foto imutável); `null` se não existe ou é de outra empresa. */
   orcamento(id: string, authorization: string): Promise<OrcamentoEmitido | null>;
   /** Base técnica de uma ordem de produção (sem preços); `null` se não existe ou é de outra empresa. */

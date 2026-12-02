@@ -349,6 +349,35 @@ visivel t = { f : FONTE | f.tenant = t ∨ f.tenant = global }
     (E = ∅ ⇒ r.texto = NAO_ENCONTREI ∧ ¬ chamouModelo q ∧ ¬ debitou q)
 ```
 
+### Mapa de compatibilidade (SPEC-006 R8, R22, R23)
+
+```
+TipoAresta ::= substitui | incompativel_com | exige
+┌─ Compatibilidade ────────────────────────────────────
+│ arestas : ℙ Aresta                         -- por empresa (RLS)
+├──────────────────────────────────────────────────────
+│ -- (Z41a) arestas bem formadas
+│ ∀ a : arestas •
+│     (a.tipo ≠ exige ⇒ a.de ≠ a.para) ∧
+│     (a.tipo = substitui ⇒ tipo a.de = tipo a.para) ∧
+│     (a.tipo = incompativel_com ⇒ a.de < a.para) ∧              -- simétrica, uma só forma
+│     (a.tipo = exige ⇒ tipo a.de ∈ {dobradica, corredica} ∧ a.para = ∅)
+│ ∀ a, b : arestas | a ≠ b • chave a ≠ chave b                   -- sem duplicata
+│ chave a = (a.tipo, a.de, a.para, a.requisito.tipo)
+└──────────────────────────────────────────────────────
+
+-- (Z41b) substitutos nunca pioram o módulo
+∀ r : REF; m : Modulo; c : CAMPO | m.c = r • ∀ s : substitutos(r, m, c) •
+    s ≠ r ∧ s ∈ dom catalogo ∧ tipo s = tipo r ∧
+    (∀ o : refs m \ {r} • ¬ incompativel(s, o)) ∧ cumpre(s, m) ∧
+    #substitutos(r, m, c) ≤ 5
+
+-- (Z41c) trocar pelo substituto não cria achado novo da R22 no mesmo campo
+∀ a : revisarProjeto p | a.troca ≠ ∅ • ∀ s : a.troca.substitutos •
+    let p' == p ⊕ {a.modulo ↦ p.modules a.modulo ⊕ {a.troca.campo ↦ s.ref}} •
+    ¬ (∃ a' : revisarProjeto p' • a'.codigo = a.codigo ∧ a'.modulo = a.modulo ∧ a.troca.campo ∈ camposDe a')
+```
+
 ## 6. Isolamento de tenant
 
 ```
@@ -528,6 +557,9 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z39 | projetos aleatórios × respostas aleatórias do modelo (falso): achados de regra preservados; IA nunca repete id de regra; módulo citado existe | `services/ia-svc/tests/test_revisar.py` |
 | Z40 | conjuntos de fontes aleatórios × respostas aleatórias do modelo (falso, com citações e marcadores inventados): citações ⊆ fontes entregues; marcadores ⊆ citações; sem citação ⇔ frase fixa; sem fonte ⇒ modelo e débito não chamados | `services/ia-svc/tests/test_perguntar.py` |
 | Z40 (RLS) | duas empresas com fichas distintas: a busca de uma nunca devolve trecho da outra; trechos globais aparecem para ambas | `services/projeto-svc/test/conhecimento.test.ts` |
+| Z41a | arestas aleatórias (tipos, refs do catálogo, requisitos): `validarAresta` aceita só as bem formadas; normaliza `incompativel_com` para `de < para` | `packages/core/test/compatibilidade.prop.test.ts` |
+| Z41b, Z41c | módulos e mapas aleatórios: cada substituto cumpre a Z41b; aplicar a troca não recria o achado no mesmo campo | `packages/core/test/compatibilidade.prop.test.ts` |
+| Z41 (RLS) | duas empresas com mapas distintos: uma nunca lê nem apaga a aresta da outra | `services/projeto-svc/test/compatibilidade.test.ts` |
 | Z38 | débitos concorrentes e repetidos em ordem aleatória: soma do mês ≤ limite; mesmo `execucaoId` debita uma vez | `services/projeto-svc/test/creditos-ia.test.ts` |
 | Z37 | módulos válidos: cotas externas = medidas do módulo; cadeias somam largura e altura com valores positivos; furos da vista lateral = furos A/B da lateral esquerda | `packages/core/test/croqui.prop.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |

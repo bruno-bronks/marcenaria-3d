@@ -21,6 +21,7 @@ async function simular(page: Page, o: Opcoes = {}) {
   const gerarCorpos: unknown[] = [];
   await page.route("**/auth/sessao", (r: Route) => r.fulfill({ json: { autenticado: true, usuario: { id: "1001", nome: "Ana" }, organizacao: "org", papeis: o.papeis ?? ["dono"] } }));
   for (const p of ["**/v1/projetos**", "**/v1/catalogo**", "**/v1/empresa**", "**/v1/assinatura**"]) await page.route(p, (r: Route) => r.fulfill({ status: 404, json: {} }));
+  await page.route("**/v1/catalogo/compatibilidade", (r: Route) => r.fulfill({ json: { arestas: [], limite: 2000 } }));   // F5.4: mapa de compatibilidade vazio
   await page.route("**/v1/creditos-ia", (r: Route) => r.fulfill({ json: (estadoOk.creditos) }));
   await page.route("**/v1/ia/estado", (r: Route) => r.fulfill({ status: o.estadoStatus ?? 200, json: o.estado ?? estadoOk }));
   await page.route("**/v1/conhecimento/documentos", (r: Route) => r.fulfill({ json: { documentos: [], limite: 100 } }));   // fichas técnicas (F5.3): lista vazia

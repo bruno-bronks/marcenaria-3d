@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.23.0
+  version: 1.24.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -2028,6 +2028,86 @@ paths:
         '404':
           $ref: '#/components/responses/NaoEncontrado'
 
+  /v1/catalogo/compatibilidade:
+    get:
+      tags: [catalogo]
+      operationId: listarCompatibilidade
+      summary: Arestas do mapa de compatibilidade da empresa (SPEC-006 R8; F5.4)
+      description: Todos os papéis. A camada derivada (fita, furação) não vem aqui; o core a calcula do catálogo.
+      responses:
+        '200':
+          description: Arestas da empresa, na ordem de cadastro.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [arestas, limite]
+                properties:
+                  arestas:
+                    type: array
+                    maxItems: 2000
+                    items:
+                      $ref: '#/components/schemas/ArestaCompatibilidade'
+                  limite:
+                    type: integer
+                    description: Máximo de arestas por empresa (2000).
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+    post:
+      tags: [catalogo]
+      operationId: criarArestaCompatibilidade
+      summary: Cadastra uma aresta (substitui, incompativel_com ou exige)
+      description: >-
+        Dono e projetista. Validada pelo core contra o catálogo efetivo (Z41a): COMPAT_INVALIDA (laço, tipos diferentes em
+        substitui, referência fora do catálogo, requisito incoerente com o tipo do item); COMPAT_DUPLICADA; COMPAT_LIMITE
+        (mais de 2000). `incompativel_com` é gravada com `de < para`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NovaArestaCompatibilidade'
+      responses:
+        '201':
+          description: Aresta gravada (já normalizada).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArestaCompatibilidade'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '409':
+          $ref: '#/components/responses/Conflito'
+        '422':
+          $ref: '#/components/responses/Invalido'
+
+  /v1/catalogo/compatibilidade/{arestaId}:
+    delete:
+      tags: [catalogo]
+      operationId: removerArestaCompatibilidade
+      summary: Remove uma aresta do mapa
+      description: Dono e projetista.
+      parameters:
+        - name: arestaId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Removida.
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
 components:
   securitySchemes:
     cookieAuth:
@@ -3610,6 +3690,9 @@ components:
         sugestao:
           type: string
           maxLength: 500
+        troca:
+          $ref: '#/components/schemas/TrocaSugerida'
+          description: Só em achados de regra da R22 (F5.4); a IA nunca cria nem altera.
     RevisaoProjeto:
       type: object
       required: [execucaoId, achados, resumo, modelo]
@@ -3706,6 +3789,113 @@ components:
             $ref: '#/components/schemas/FonteCitada'
         modelo:
           type: string
+    RequisitoFerragem:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [tipo, min, max]
+          properties:
+            tipo:
+              const: espessura_porta
+            min:
+              type: integer
+              minimum: 3
+              maximum: 60
+            max:
+              type: integer
+              minimum: 3
+              maximum: 60
+          description: Só para dobradiça; min ≤ max.
+        - type: object
+          additionalProperties: false
+          required: [tipo, valores]
+          properties:
+            tipo:
+              const: comprimentos_corredica
+            valores:
+              type: array
+              minItems: 1
+              maxItems: 20
+              uniqueItems: true
+              items:
+                type: integer
+                minimum: 100
+                maximum: 1200
+          description: Só para corrediça.
+    NovaArestaCompatibilidade:
+      type: object
+      additionalProperties: false
+      required: [tipo, de]
+      properties:
+        tipo:
+          type: string
+          enum: [substitui, incompativel_com, exige]
+        de:
+          $ref: '#/components/schemas/Ref'
+        para:
+          $ref: '#/components/schemas/Ref'
+          description: Obrigatório em substitui e incompativel_com; ausente em exige.
+        requisito:
+          $ref: '#/components/schemas/RequisitoFerragem'
+          description: Obrigatório em exige; ausente nos outros tipos.
+        nota:
+          type: string
+          maxLength: 300
+    ArestaCompatibilidade:
+      description: >-
+        Aresta gravada, já normalizada (`incompativel_com` com `de < para`, comprimentos em ordem crescente, nota aparada).
+        Campos ausentes ficam fora do JSON (nunca `null`). Objeto próprio, e não `allOf` sobre `NovaArestaCompatibilidade`,
+        porque o `additionalProperties: false` de lá recusaria `id`, `criadoEm` e `criadoPor`.
+      type: object
+      additionalProperties: false
+      required: [id, tipo, de, criadoEm, criadoPor]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipo:
+          type: string
+          enum: [substitui, incompativel_com, exige]
+        de:
+          $ref: '#/components/schemas/Ref'
+        para:
+          $ref: '#/components/schemas/Ref'
+        requisito:
+          $ref: '#/components/schemas/RequisitoFerragem'
+        nota:
+          type: string
+          maxLength: 300
+        criadoEm:
+          type: string
+          format: date-time
+        criadoPor:
+          type: string
+    TrocaSugerida:
+      type: object
+      additionalProperties: false
+      required: [campo, atual, substitutos]
+      properties:
+        campo:
+          type: string
+          enum: [mat, matF, matB, hinge, slide, handle]
+        atual:
+          $ref: '#/components/schemas/Ref'
+        substitutos:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            type: object
+            additionalProperties: false
+            required: [ref, nome, motivo]
+            properties:
+              ref:
+                $ref: '#/components/schemas/Ref'
+              nome:
+                type: string
+              motivo:
+                type: string
+                enum: [cadastrado, mesmo-tipo]
     CreditosIa:
       type: object
       required: [plano, limite, usados, restantes, renovaEm]

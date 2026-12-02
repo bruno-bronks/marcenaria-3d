@@ -5,6 +5,7 @@ import { criarPool } from "./adapters/out/db/pool";
 import { criarRepositorioProjetos } from "./adapters/out/db/repositorio-projetos";
 import type { RepositorioProjetos } from "./application/projetos";
 import { criarRepositorioCatalogo, type RepositorioCatalogo } from "./modulos/catalogo/repositorio";
+import { criarRepositorioCompatibilidade, type RepositorioCompatibilidade } from "./modulos/catalogo/compatibilidade";
 import { criarRepositorioComercial, type RepositorioComercial } from "./modulos/comercial/repositorio";
 import { criarRepositorioLinkPublico, type RepositorioLinkPublico } from "./modulos/comercial/link-publico";
 import { criarRepositorioProducao, type RepositorioProducao } from "./modulos/producao/repositorio";
@@ -25,6 +26,7 @@ const config = lerConfig(process.env);
 const verificacoes: Verificacao[] = [];
 let projetos: RepositorioProjetos | undefined;
 let catalogo: RepositorioCatalogo | undefined;
+let compatibilidade: RepositorioCompatibilidade | undefined;
 let comercial: RepositorioComercial | undefined;
 let linkPublico: RepositorioLinkPublico | undefined;
 let producao: RepositorioProducao | undefined;
@@ -57,7 +59,7 @@ if (config.urlBanco) {
   verificacoes.push(() => repo.verificar());
   encerrarBanco = () => pool.end();
   // A API de projetos só é servida com autenticação: sem ela, qualquer pessoa leria e alteraria projetos (LGPD).
-  if (autenticar) { projetos = repo; catalogo = criarRepositorioCatalogo(pool); comercial = criarRepositorioComercial(pool); linkPublico = criarRepositorioLinkPublico(pool); producao = criarRepositorioProducao(pool); empresa = criarRepositorioEmpresa(pool);
+  if (autenticar) { projetos = repo; catalogo = criarRepositorioCatalogo(pool); compatibilidade = criarRepositorioCompatibilidade(pool); comercial = criarRepositorioComercial(pool); linkPublico = criarRepositorioLinkPublico(pool); producao = criarRepositorioProducao(pool); empresa = criarRepositorioEmpresa(pool);
     assinatura = criarServicoAssinatura({
       repo: criarRepositorioAssinatura(pool), config: config.assinatura,
       infinitepay: config.infinitepayHandle ? criarInfinitePay({ handle: config.infinitepayHandle }) : null,
@@ -74,7 +76,7 @@ if (config.urlBanco) {
   pararConsumidor = () => consumidor.parar();
 }
 
-const app = criarApp({ config, verificacoes, projetos, catalogo, comercial, linkPublico, producao, empresa, assinatura, creditosIa, conhecimento, autenticar });
+const app = criarApp({ config, verificacoes, projetos, catalogo, compatibilidade, comercial, linkPublico, producao, empresa, assinatura, creditosIa, conhecimento, autenticar });
 
 let encerrando = false;
 async function encerrar(sinal: string) {

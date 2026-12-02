@@ -14,7 +14,7 @@ from ia_svc.esquemas import Ambiente, ModuloProjeto
 from ia_svc.revisao_core import ClienteRevisao, RevisaoIndisponivel, RevisaoRecusada, corpo_revisao
 
 from .falsos import AMBIENTE
-from .falsos_revisao import achado_regra, modulo_projeto, projeto_cozinha, resumo_corte
+from .falsos_revisao import achado_regra, mapa_ref, modulo_projeto, projeto_cozinha, resumo_corte, troca_sugerida
 
 PRODUCAO = "http://producao-svc.teste"
 URL = f"{PRODUCAO}/interno/engenharia/revisar"
@@ -69,8 +69,52 @@ def test_corpo_sem_settings_e_sem_campos_nulos() -> None:
         httpx.Response(200, json={"achados": [{**achado_regra(), "origem": "ia"}], "resumo": resumo_corte()}),
         httpx.Response(200, json={"achados": [achado_regra(modulo=3)], "resumo": resumo_corte()}),
         httpx.Response(200, json={"achados": [achado_regra(), achado_regra()], "resumo": resumo_corte()}),
+        httpx.Response(200, json={"achados": [achado_regra(troca=troca_sugerida(substitutos=[]))], "resumo": resumo_corte()}),
+        httpx.Response(
+            200, json={"achados": [achado_regra(troca={**troca_sugerida(), "campo": "ov"})], "resumo": resumo_corte()}
+        ),
+        httpx.Response(
+            200,
+            json={
+                "achados": [achado_regra(troca=troca_sugerida(substitutos=[f"S-{i}" for i in range(6)]))],
+                "resumo": resumo_corte(),
+            },
+        ),
+        httpx.Response(
+            200,
+            json={
+                "achados": [],
+                "resumo": resumo_corte(),
+                "compatibilidade": [mapa_ref(exige=[{"tipo": "espessura_porta", "min": 20, "max": 18}])],
+            },
+        ),
+        httpx.Response(
+            200,
+            json={
+                "achados": [],
+                "resumo": resumo_corte(),
+                "compatibilidade": [mapa_ref(exige=[{"tipo": "comprimentos_corredica"}])],
+            },
+        ),
+        httpx.Response(200, json={"achados": [], "resumo": resumo_corte(), "compatibilidade": [mapa_ref() for _ in range(101)]}),
+        httpx.Response(200, json={"achados": [], "resumo": resumo_corte(), "compatibilidade": [mapa_ref(nome="x" * 201)]}),
     ],
-    ids=["503", "nao-json", "sem-resumo", "severidade", "origem-ia", "modulo-inexistente", "id-repetido"],
+    ids=[
+        "503",
+        "nao-json",
+        "sem-resumo",
+        "severidade",
+        "origem-ia",
+        "modulo-inexistente",
+        "id-repetido",
+        "troca-sem-substitutos",
+        "troca-campo",
+        "troca-6-substitutos",
+        "mapa-faixa",
+        "mapa-sem-valores",
+        "mapa-101",
+        "mapa-nome",
+    ],
 )
 async def test_respostas_fora_do_contrato(respx_mock: respx.MockRouter, resposta: httpx.Response) -> None:
     respx_mock.post(URL).mock(return_value=resposta)
@@ -122,3 +166,39 @@ async def test_posicao_negativa_e_fracionaria_aceita(respx_mock: respx.MockRoute
     assert (mod.x, mod.z) == (-120, 10.5)
     corpo = corpo_revisao(Ambiente.model_validate(AMBIENTE), [mod], None)
     assert corpo["modulos"][0]["x"] == -120  # type: ignore[index]
+
+
+# ---------- F5.4: troca nos achados de regra e mapa de compatibilidade (R22, R24) ----------
+async def test_troca_e_mapa_lidos_da_resposta(respx_mock: respx.MockRouter) -> None:
+    troca = troca_sugerida(substitutos=["FGV-DOB35-AMT", "MDF 18/BR"], motivo="cadastrado")  # ref do catálogo com espaço e barra
+    corpo = {
+        "achados": [
+            achado_regra("REV_REQUISITO_FERRAGEM", 0, "alta", "ferragens", id="REV_REQUISITO_FERRAGEM:m1:BLM-CLIP", troca=troca)
+        ],
+        "resumo": resumo_corte(),
+        "compatibilidade": [
+            mapa_ref(novo="ignorado"),
+            mapa_ref(
+                "FGV-TEL-45",
+                substitutos=[],
+                incompativelCom=[],
+                exige=[{"tipo": "comprimentos_corredica", "valores": [300, 400, 500], "nota": "fabricante só tem esses"}],
+            ),
+        ],
+    }
+    respx_mock.post(URL).mock(return_value=httpx.Response(200, json=corpo))
+    r = await _revisar()
+    (a,) = r.achados
+    assert a.troca is not None
+    assert a.troca.model_dump(mode="json") == troca
+    assert [m.ref for m in r.compatibilidade] == ["BLM-CLIP", "FGV-TEL-45"]
+    assert r.compatibilidade[0].substitutos[0].nota == "mesma furação"
+    assert r.compatibilidade[0].exige[0].min == 16
+    assert r.compatibilidade[1].exige[0].valores == [300, 400, 500]
+
+
+async def test_producao_anterior_sem_mapa_vale_lista_vazia(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(URL).mock(return_value=httpx.Response(200, json={"achados": [achado_regra()], "resumo": resumo_corte()}))
+    r = await _revisar()
+    assert r.compatibilidade == []
+    assert r.achados[0].troca is None

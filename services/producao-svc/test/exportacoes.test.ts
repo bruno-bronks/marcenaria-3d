@@ -60,6 +60,7 @@ const fonte: FonteProjetos = {
     return bases.get(oid) ?? null;
   },
   empresa: async () => { leiturasEmpresa.empresa++; if (empresaSimulada instanceof Error) throw empresaSimulada; return empresaSimulada; },
+  compatibilidade: async () => [],
   logoEmpresa: async () => { leiturasEmpresa.logo++; if (logoSimulada instanceof Error) throw logoSimulada; return logoSimulada; },
 };
 

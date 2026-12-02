@@ -24,6 +24,7 @@ const fonte: FonteProjetos = {
   orcamento: async () => null,
   baseProducao: async () => null,
   empresa: async () => null,
+  compatibilidade: async () => [],
   logoEmpresa: async () => null,
 };
 

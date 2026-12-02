@@ -495,4 +495,46 @@ CREATE INDEX trecho_global_busca ON conhecimento.trecho_global USING gin (busca)
 GRANT SELECT ON conhecimento.trecho_global TO esquadro_app;
 `,
   },
+  {
+    versao: 11,
+    nome: "mapa de compatibilidade: arestas curadas pela empresa (SPEC-006 R8, R22–R24, Z41, ADR-0025)",
+    sql: `
+-- Camada curada do mapa (F5.4). A camada derivada (fita, furação) não é gravada: o core a calcula do catálogo.
+-- A validação é a do core (validarAresta, Z41a) na gravação; os CHECKs abaixo só garantem a forma.
+-- Referências: as mesmas do catálogo efetivo (base do core + itens da empresa), sem chave estrangeira, porque o item
+-- pode sair do catálogo depois e a aresta continua gravada (os usos a ignoram, R8).
+CREATE TABLE catalogo.compatibilidade (
+  tenant_id  uuid        NOT NULL,
+  id         uuid        NOT NULL,
+  -- Ordem de cadastro estável (a gravação é serializada pela trava consultiva da empresa).
+  ordem      bigint      GENERATED ALWAYS AS IDENTITY,
+  tipo       text        NOT NULL CHECK (tipo IN ('substitui', 'incompativel_com', 'exige')),
+  de         text        NOT NULL CHECK (length(de) BETWEEN 1 AND 64),
+  para       text        CHECK (para IS NULL OR length(para) BETWEEN 1 AND 64),
+  requisito  jsonb       CHECK (requisito IS NULL OR (jsonb_typeof(requisito) = 'object'
+                                AND requisito->>'tipo' IN ('espessura_porta', 'comprimentos_corredica'))),
+  nota       text        CHECK (nota IS NULL OR length(nota) BETWEEN 1 AND 300),
+  criado_em  timestamptz NOT NULL DEFAULT now(),
+  criado_por text        NOT NULL,
+  PRIMARY KEY (tenant_id, id),
+  -- exige: sem destino e com requisito; substitui e incompativel_com: com destino, sem requisito e sem laço.
+  CHECK ((tipo = 'exige') = (para IS NULL)),
+  CHECK ((tipo = 'exige') = (requisito IS NOT NULL)),
+  CHECK (para IS NULL OR de <> para),
+  -- incompativel_com é simétrica: uma só forma gravada, de < para (comparação por bytes, como compararRef do core).
+  CHECK (tipo <> 'incompativel_com' OR de COLLATE "C" < para COLLATE "C")
+);
+-- Sem duplicata (Z41a): chave = (tipo, de, para, tipo do requisito), por empresa.
+CREATE UNIQUE INDEX compatibilidade_chave ON catalogo.compatibilidade
+  (tenant_id, tipo, de, coalesce(para, ''), coalesce(requisito->>'tipo', ''));
+CREATE INDEX compatibilidade_ordem ON catalogo.compatibilidade (tenant_id, ordem);
+
+ALTER TABLE catalogo.compatibilidade ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalogo.compatibilidade FORCE  ROW LEVEL SECURITY;
+CREATE POLICY isolamento ON catalogo.compatibilidade TO esquadro_app
+  USING (tenant_id = public.tenant_atual()) WITH CHECK (tenant_id = public.tenant_atual());
+-- Sem UPDATE: uma aresta é cadastrada inteira e removida de verdade (para mudar, remove e cadastra de novo).
+GRANT SELECT, INSERT, DELETE ON catalogo.compatibilidade TO esquadro_app;
+`,
+  },
 ];

@@ -12,7 +12,7 @@ export {
   itemParaCentavos, itemDeCentavos, itensParaBrutos, corHex,
   type ItemBruto, type RelatorioImportacao, type ResultadoNormalizacao, type LinhaTabela, type ItemCatalogoCentavos,
 } from "./catalogo/importar";
-export { canecos, qtdCanecos } from "./pecas/furacao";
+export { canecos, qtdCanecos, DIAMETRO_CANECO } from "./pecas/furacao";
 export { S32, MINIFIX } from "./pecas/montagem";
 export { geometria, type Geometria } from "./pecas/geometria";
 export { gerarPecas, overridesOrfaos } from "./pecas/gerador";
@@ -20,7 +20,7 @@ export {
   croquiDoModulo, croquiSvg, medidaCota,
   type Croqui, type VistaCroqui, type RetanguloCroqui, type FuroCroqui, type CotaCroqui, type Traco,
 } from "./croqui/croqui";
-export { calcularFerragens } from "./ferragens/calcular";
+export { calcularFerragens, FERRAGENS_AUTOMATICAS } from "./ferragens/calcular";
 export type { PecaCorte, Colocacao, Chapa, Retangulo, ResultadoCorte, EstrategiaCorte } from "./corte/estrategia";
 export { maxRectsBSSF, maxRectsBSSFLegado } from "./corte/maxrects-bssf";
 export { retalhos, RETALHO_MINIMO } from "./corte/retalhos";
@@ -53,3 +53,9 @@ export {
   revisarProjeto, caixaDoModulo, LIMITES_REVISAO, TOLERANCIA_MM, APOIO_TAMPO_MM,
   type AchadoRevisao, type SeveridadeAchado, type CategoriaAchado, type OpcoesRevisao, type CaixaModulo,
 } from "./revisao/revisar";
+export {
+  validarAresta, chaveAresta, arestasValidas, grafoDerivado, refsDoModulo, usoEfetivo, substitutos, cumpreExigencia,
+  comprimentoCorredica, compararRef, TIPOS_ARESTA, CAMPOS_TROCA, LIMITES_COMPATIBILIDADE,
+  type TipoAresta, type RequisitoFerragem, type NovaAresta, type Aresta, type CampoTroca, type Substituto, type TrocaSugerida,
+  type ResultadoAresta, type GrafoDerivado, type FuroExigido, type UsoEfetivo, type ContextoSubstitutos,
+} from "./compatibilidade/mapa";

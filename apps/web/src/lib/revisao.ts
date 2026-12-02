@@ -10,6 +10,8 @@ export const ROTULO_CATEGORIA: Record<CategoriaAchado, string> = {
   geometria: "Geometria", ergonomia: "Ergonomia", estrutura: "Estrutura", ferragens: "Ferragens",
   aproveitamento: "Aproveitamento", custo: "Custo", outros: "Outros",
 };
+/** Por que o item é sugerido no lugar do atual (R23): cadastrado pela empresa no mapa, ou só do mesmo tipo. */
+export const ROTULO_MOTIVO_SUBSTITUTO: Record<"cadastrado" | "mesmo-tipo", string> = { cadastrado: "cadastrado pela empresa", "mesmo-tipo": "mesmo tipo" };
 /** Selo de origem: "Regra" (motor de engenharia, grátis) ou "IA". */
 export const ROTULO_ORIGEM: Record<AchadoRevisao["origem"], string> = { regra: "Regra", ia: "IA" };
 

@@ -1,5 +1,6 @@
-// Adaptador HTTP para o projeto-svc (contrato 1.3.0, obterProjeto), repassando o access token do usuário.
-import type { ItemCatalogoCentavos, ProjetoNormalizado } from "@esquadro/core";
+// Adaptador HTTP para o projeto-svc (contrato 1.3.0, obterProjeto; 1.24.0, listarCompatibilidade), repassando o access
+// token do usuário.
+import type { Aresta, ItemCatalogoCentavos, ProjetoNormalizado } from "@esquadro/core";
 import { FonteRecusou, OrcamentoAdulterado, type BaseProducao, type EmpresaLida, type FonteProjetos, type LogoLida, type OrcamentoEmitido } from "../../application/exportacao";
 import { COR_EMPRESA, LOGO_BYTES_MAX, TIPOS_LOGO } from "../../exportadores/comum";
 
@@ -32,6 +33,22 @@ export function criarFonteProjetoSvc(base: string, f: typeof fetch = fetch): Fon
       // Sem catálogo não dá para gerar arquivo fiel: falha em vez de calcular com preços errados.
       if (!r.ok) throw new FonteIndisponivel(`catálogo respondeu ${r.status}`);
       return ((await r.json()) as { itens: ItemCatalogoCentavos[] }).itens;
+    },
+    async compatibilidade(authorization) {
+      let r: Response;
+      try {
+        r = await f(`${base}/v1/catalogo/compatibilidade`, { headers: { authorization, accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+      } catch (e) {
+        throw new FonteIndisponivel(`projeto-svc inacessível: ${e instanceof Error ? e.message : e}`);
+      }
+      // Mesma regra do catálogo: sem o mapa, a revisão sairia sem as regras dele, como se o projeto estivesse limpo.
+      if (!r.ok) throw new FonteIndisponivel(`mapa de compatibilidade respondeu ${r.status}`);
+      const j = (await r.json().catch(() => null)) as { arestas?: unknown } | null;
+      // Só a forma geral; cada aresta é revalidada pelo core contra o catálogo efetivo antes de qualquer uso.
+      if (!j || !Array.isArray(j.arestas) || !j.arestas.every((a) => !!a && typeof a === "object" && !Array.isArray(a))) {
+        throw new FonteIndisponivel("mapa de compatibilidade fora do formato esperado");
+      }
+      return j.arestas as Aresta[];
     },
     async orcamento(id, authorization) {
       let r: Response;

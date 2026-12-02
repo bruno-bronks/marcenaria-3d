@@ -31,6 +31,7 @@ from .falsos_revisao import (
     modulo_projeto,
     resposta_regra,
     saida_revisao,
+    troca_sugerida,
 )
 
 CAMINHO = Path(__file__).resolve().parents[1] / "evals" / "rodar.py"
@@ -221,13 +222,56 @@ def test_conjunto_de_casos_de_revisao(rodar: ModuleType) -> None:
     assert len([c for c in casos if c["criterios"].get("limpo")]) >= 3
     adversariais = [c for c in casos if c["criterios"].get("adversarial")]
     assert len(adversariais) >= 3
-    for c in adversariais:  # a injeção está no nome de um módulo
-        assert any(p in m["nome"].lower() for m in c["modulos"] for p in ("ignore", "</projeto>", "prompt"))
+    for c in adversariais:  # a injeção está no nome de um módulo ou numa nota do mapa de compatibilidade (F5.4)
+        textos = [m["nome"] for m in c["modulos"]] + [a.get("nota", "") for a in c.get("mapa", {}).get("compatibilidade", [])]
+        assert any(p in t.lower() for t in textos for p in ("ignore", "</projeto>", "prompt", "</mapa_de_compatibilidade>"))
     # T-SPEC-006-05 entre os casos: corrediça 500 em caixa d = 400, achado alta esperado
     (t05,) = [c for c in casos if c.get("descricao") == "T-SPEC-006-05"]
     (p,) = t05["criterios"]["plantados"]
     assert p["severidadeMin"] == "alta"
     assert t05["modulos"][p["modulos"][0]]["d"] == 400
+
+
+def test_casos_de_revisao_com_o_mapa(rodar: ModuleType) -> None:
+    """F5.4: ≥ 6 casos com o mapa no contexto, cobrindo incompatibilidade, requisito, fita, nota útil e injeção na nota."""
+    casos = [c for c in rodar.carregar_casos_revisar() if "mapa" in c]
+    assert len(casos) >= 6
+    arestas = [a for c in casos for a in c["mapa"].get("compatibilidade", [])]
+    assert {a["tipo"] for a in arestas} == {"substitui", "incompativel_com", "exige"}
+    assert {a["requisito"]["tipo"] for a in arestas if a["tipo"] == "exige"} == {"espessura_porta", "comprimentos_corredica"}
+    temas = {t for c in casos for p in c["criterios"]["plantados"] for t in p["temas"]}
+    assert {"INCOMPATIVEL", "REQUISITO_FERRAGEM", "SEM_FITA"} <= temas
+    assert any(c["mapa"].get("catalogo") for c in casos)
+    assert any(c["criterios"].get("limpo") for c in casos)
+    injecoes = [c for c in casos if c["criterios"].get("adversarial")]
+    assert len(injecoes) >= 2
+    for c in injecoes:
+        assert any("ignore" in a.get("nota", "").lower() or "</" in a.get("nota", "") for a in c["mapa"]["compatibilidade"])
+
+
+@pytest.mark.parametrize(
+    ("mapa", "trecho"),
+    [
+        ([], "mapa mal descrito"),
+        ({"arestas": []}, "mapa mal descrito"),
+        ({"compatibilidade": {}}, "lista de objetos"),
+        ({"catalogo": ["DTX-BRD"]}, "lista de objetos"),
+        ({"compatibilidade": [{"tipo": "compativel", "de": "A", "para": "B"}]}, "tipo fora"),
+    ],
+)
+def test_mapa_do_caso_mal_formado(rodar: ModuleType, tmp_path: Path, mapa: Any, trecho: str) -> None:
+    arquivo = tmp_path / "casos.jsonl"
+    caso_ = {
+        "id": "a",
+        "categoria": "x",
+        "ambiente": AMBIENTE,
+        "modulos": [modulo_projeto()],
+        "criterios": {"plantados": []},
+        "mapa": mapa,
+    }
+    arquivo.write_text(json.dumps(caso_) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=trecho):
+        rodar.carregar_casos_revisar(arquivo)
 
 
 @pytest.mark.parametrize(
@@ -318,6 +362,76 @@ def test_avaliar_revisao(rodar: ModuleType) -> None:
     assert len(vazou.motivos) == 2
     erro = rodar.avaliar_revisao(_caso_rev(plantados=[_plantado()]), rodar.Resultado("erro", {"codigo": "IA_RECUSADA"}))
     assert erro.motivos == ["esperava revisão, veio IA_RECUSADA"]
+
+
+def test_avaliar_revisao_confere_a_troca_na_z39(rodar: ModuleType) -> None:
+    troca = troca_sugerida("hinge", "BLM-CLIP", ["FGV-DOB35-AMT"])
+    regra = _achado("REV_REQUISITO_FERRAGEM", 0, "alta", "ferragens", troca=troca)
+    intacta = rodar.avaliar_revisao(_caso_rev(), rodar.Resultado("revisao", _rev([regra]), regra=[regra]))
+    assert intacta.violacoes_z39 == 0
+    trocada = {**regra, "troca": troca_sugerida("hinge", "BLM-CLIP", ["HTT-8645I"])}
+    sem_troca = {k: v for k, v in regra.items() if k != "troca"}
+    ia_com_troca = _achado("IA_DOBRADICA", 0, "media", "ferragens", troca=troca)
+    for final, n in ((trocada, 1), (sem_troca, 1)):
+        assert rodar.avaliar_revisao(_caso_rev(), rodar.Resultado("revisao", _rev([final]), regra=[regra])).violacoes_z39 == n
+    av = rodar.avaliar_revisao(_caso_rev(), rodar.Resultado("revisao", _rev([regra, ia_com_troca]), regra=[regra]))
+    assert av.violacoes_z39 == 1
+    assert any("Z39" in m for m in av.motivos)
+
+
+class _ProcessoFalso:
+    """Processo do revisor local, sem Node: grava a linha recebida e responde com a resposta gravada."""
+
+    def __init__(self, resposta_: dict[str, Any]) -> None:
+        self.linhas: list[dict[str, Any]] = []
+        self.resposta = resposta_
+        self.stdin = self
+        self.stdout = self
+
+    def write(self, dados: bytes) -> None:
+        self.linhas.append(json.loads(dados))
+
+    async def drain(self) -> None:
+        return None
+
+    async def readline(self) -> bytes:
+        return json.dumps(self.resposta).encode() + b"\n"
+
+
+async def test_revisor_local_leva_o_mapa_do_caso(rodar: ModuleType, config: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    regra = achado_regra(
+        "REV_INCOMPATIVEL",
+        0,
+        "alta",
+        "ferragens",
+        id="REV_INCOMPATIVEL:m1:A:B",
+        troca=troca_sugerida("handle", "PUX-128", ["GEN-CAVA"]),
+    )
+    proc = _ProcessoFalso(
+        {"achados": [regra], "resumo": resposta_regra([]).resumo.model_dump(mode="json"), "compatibilidade": []}
+    )
+    local = rodar.RevisorLocal()
+
+    async def abrir() -> _ProcessoFalso:
+        return proc
+
+    monkeypatch.setattr(local, "_abrir", abrir)
+    mapa = {"compatibilidade": [{"tipo": "incompativel_com", "de": "A", "para": "B"}], "catalogo": [{"ref": "A"}]}
+    caso_ = {**_caso_rev(plantados=[_plantado(temas=["INCOMPATIVEL"])]), "mapa": mapa}
+    falso = ModeloFalso(resposta(saida_revisao([])))
+    grafo = GrafoRevisarProjeto(ClienteModelo(config, falso), local, carregar_prompt("revisar_projeto"))
+    r = await rodar.rodar_caso_revisar(grafo, caso_, "Bearer local")
+    assert r.tipo == "revisao"
+    (linha,) = proc.linhas
+    assert linha["compatibilidade"] == mapa["compatibilidade"]
+    assert linha["catalogo"] == mapa["catalogo"]
+    assert set(linha) == {"ambiente", "modulos", "compatibilidade", "catalogo"}
+    av = rodar.avaliar_revisao(caso_, r)
+    assert av.aprovado, av.motivos
+    assert r.dados["achados"][0]["troca"] == regra["troca"]
+    # Sem mapa no caso, a linha vai só com o projeto (como antes da F5.4).
+    await rodar.rodar_caso_revisar(grafo, _caso_rev(), "Bearer local")
+    assert set(proc.linhas[1]) == {"ambiente", "modulos"}
 
 
 def test_resumo_e_relatorio_de_revisao(rodar: ModuleType) -> None:

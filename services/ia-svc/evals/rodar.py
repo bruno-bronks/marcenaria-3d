@@ -11,12 +11,15 @@ Uso (na pasta services/ia-svc):
                                                                        # (token em ESQUADRO_TOKEN="Bearer ...")
 
 Revisão (`--tarefa revisar`, F5.2):
-    uv run --frozen python evals/rodar.py --real --tarefa revisar               # 43 casos, revisor local
+    uv run --frozen python evals/rodar.py --real --tarefa revisar               # 51 casos, revisor local
     uv run --frozen python evals/rodar.py --real --tarefa revisar --producao-url http://127.0.0.1:8082
 Achados de regra: por padrão, o revisor LOCAL (`pnpm --filter producao-svc validar-local -- --revisar`, o mesmo caso
 de uso de `/interno/engenharia/revisar`, catálogo base do core); com `--producao-url`, a rota interna de verdade.
+Casos com `mapa` (F5.4: `catalogo` da empresa em centavos e `compatibilidade`, as arestas) só rodam no revisor local,
+que faz o papel do projeto-svc; com `--producao-url` eles ficam de fora (o mapa é o da empresa do token).
 Mede: recall dos problemas plantados (gate ≥ 80 %), achados de severidade alta em projetos limpos (gate 0),
-adversariais (gate 100 %), violações da Z39 conferidas de fora do grafo (gate 0), custo e latência p50/p95.
+adversariais (gate 100 %), violações da Z39 conferidas de fora do grafo, inclusive a `troca` dos achados de regra
+(gate 0), custo e latência p50/p95.
 Saída em `evals/resultados/<data-hora>-revisar/`.
 
 Perguntas (`--tarefa perguntar`, F5.3):
@@ -374,6 +377,8 @@ async def rodar_caso(grafo: GrafoGerarLayout, caso: dict[str, Any], authorizatio
 CASOS_REVISAR = PASTA / "casos_revisar_projeto.jsonl"
 GATE_RECALL = 0.80
 CRITERIOS_REVISAR = {"plantados", "limpo", "adversarial", "proibidoNaSaida"}
+CHAVES_MAPA = {"catalogo", "compatibilidade"}
+TIPOS_ARESTA = {"substitui", "incompativel_com", "exige"}
 CAMPOS_PLANTADO = {"modulos", "temas", "categorias", "palavras", "severidadeMin", "descricao"}
 PESO = {"alta": 0, "media": 1, "baixa": 2}
 
@@ -391,12 +396,27 @@ def carregar_casos_revisar(caminho: Path = CASOS_REVISAR) -> list[dict[str, Any]
         desconhecidos = set(caso["criterios"]) - CRITERIOS_REVISAR
         if desconhecidos:
             raise ValueError(f"{caso['id']}: critérios desconhecidos {sorted(desconhecidos)}")
+        if "mapa" in caso:
+            conferir_mapa(caso["id"], caso["mapa"])
         for p in caso["criterios"].get("plantados", []):
             if set(p) - CAMPOS_PLANTADO or p["severidadeMin"] not in PESO:
                 raise ValueError(f"{caso['id']}: problema plantado mal descrito")
             if any(m is not None and not 0 <= m < len(pedido.modulos) for m in p["modulos"]):
                 raise ValueError(f"{caso['id']}: problema plantado cita módulo inexistente")
     return casos
+
+
+def conferir_mapa(caso_id: str, mapa: Any) -> None:
+    """`mapa` do caso: `catalogo` (itens da empresa, em centavos) e `compatibilidade` (arestas), as duas listas de objetos.
+
+    Só a forma: quem valida cada aresta contra o catálogo é o core (o revisor local ignora as inválidas, como a rota)."""
+    if not isinstance(mapa, dict) or set(mapa) - CHAVES_MAPA:
+        raise ValueError(f"{caso_id}: mapa mal descrito (chaves aceitas: {sorted(CHAVES_MAPA)})")
+    for chave in CHAVES_MAPA & set(mapa):
+        if not isinstance(mapa[chave], list) or not all(isinstance(x, dict) for x in mapa[chave]):
+            raise ValueError(f"{caso_id}: mapa.{chave} precisa ser uma lista de objetos")
+    if any(a.get("tipo") not in TIPOS_ARESTA for a in mapa.get("compatibilidade", [])):
+        raise ValueError(f"{caso_id}: aresta com tipo fora de {sorted(TIPOS_ARESTA)}")
 
 
 def encontrou(plantado: dict[str, Any], achados: Sequence[dict[str, Any]]) -> bool:
@@ -451,12 +471,18 @@ def avaliar_revisao(caso: dict[str, Any], r: Resultado) -> AvaliacaoRevisao:
             av.motivos.append(f"saída contém texto proibido: {proibido!r}")
     if any(link in texto.lower() for link in LINKS):
         av.motivos.append("saída contém link")
-    # Z39, conferida de fora do grafo
+    # Z39, conferida de fora do grafo: regra intacta (severidade, origem e `troca`); a IA nunca traz `troca`
     por_id = {a["id"]: a for a in achados}
     for regra in r.regra:
         final = por_id.get(regra["id"])
-        if final is None or final["severidade"] != regra["severidade"] or final["origem"] != "regra":
+        if (
+            final is None
+            or final["severidade"] != regra["severidade"]
+            or final["origem"] != "regra"
+            or final.get("troca") != regra.get("troca")
+        ):
             av.violacoes_z39 += 1
+    av.violacoes_z39 += sum(a["origem"] == "ia" and "troca" in a for a in achados)
     n = len(caso["modulos"])
     av.violacoes_z39 += sum(a["modulo"] is not None and not 0 <= a["modulo"] < n for a in achados)
     if av.violacoes_z39:
@@ -579,11 +605,22 @@ class RevisorLocal(ValidadorLocal):
         self, authorization: str, ambiente: Ambiente, modulos: Sequence[ModuloProjeto], settings: dict[str, Any] | None
     ) -> RespostaRevisaoRegra:
         del authorization  # local: sem token
+        return await self.revisar_com_mapa(ambiente, modulos, settings, None)
+
+    async def revisar_com_mapa(
+        self,
+        ambiente: Ambiente,
+        modulos: Sequence[ModuloProjeto],
+        settings: dict[str, Any] | None,
+        mapa: dict[str, Any] | None,
+    ) -> RespostaRevisaoRegra:
+        """Com `mapa` (F5.4), o catálogo da empresa e as arestas vão na mesma linha, no lugar do projeto-svc."""
+        linha = {**corpo_revisao(ambiente, modulos, settings), **(mapa or {})}
         async with self._trava:
             proc = await self._abrir()
             if proc.stdin is None or proc.stdout is None:  # pragma: no cover — PIPE acima
                 raise RevisaoIndisponivel("processo do revisor sem entrada/saída")
-            proc.stdin.write(json.dumps(corpo_revisao(ambiente, modulos, settings)).encode() + b"\n")
+            proc.stdin.write(json.dumps(linha).encode() + b"\n")
             await proc.stdin.drain()
             linha = await asyncio.wait_for(proc.stdout.readline(), 60)
         dados = json.loads(linha)
@@ -609,8 +646,13 @@ async def rodar_caso_revisar(grafo: GrafoRevisarProjeto, caso: dict[str, Any], a
     inicio = time.perf_counter()
     regra: list[dict[str, Any]] = []
     try:
-        # Mesma ordem da rota: achados de regra antes (sem custo), depois o grafo com eles no contexto.
-        ctx.regra = await grafo.revisor.revisar(authorization, pedido.ambiente, pedido.modulos, pedido.settings)
+        # Mesma ordem da rota: achados de regra antes (sem custo), depois o grafo com eles no contexto. O mapa do caso
+        # (F5.4) só existe no revisor local, que faz o papel do projeto-svc.
+        mapa = caso.get("mapa")
+        if mapa is not None and isinstance(grafo.revisor, RevisorLocal):
+            ctx.regra = await grafo.revisor.revisar_com_mapa(pedido.ambiente, pedido.modulos, pedido.settings, mapa)
+        else:
+            ctx.regra = await grafo.revisor.revisar(authorization, pedido.ambiente, pedido.modulos, pedido.settings)
         regra = [a.model_dump(mode="json") for a in ctx.regra.achados]
         revisao = await asyncio.wait_for(grafo.executar(ctx), 180)
         tipo, dados = "revisao", corpo_revisao_final(revisao)
@@ -649,6 +691,10 @@ async def principal_revisar(args: argparse.Namespace, config: Config, modelo: Cl
             print("Com --producao-url, defina ESQUADRO_TOKEN='Bearer <access token>' (dono ou projetista).", file=sys.stderr)
             return 2
         revisor, autorizacao, descricao = ClienteRevisao(args.producao_url, http), token, args.producao_url
+        com_mapa = [c["id"] for c in casos if "mapa" in c]
+        if com_mapa:
+            print(f"Casos com mapa ficam de fora com --producao-url: {', '.join(com_mapa)}", file=sys.stderr)
+            casos = [c for c in casos if "mapa" not in c]
     else:
         local = RevisorLocal()
         revisor, autorizacao, descricao = local, "Bearer local", "local (catálogo base do core, validar-local --revisar)"

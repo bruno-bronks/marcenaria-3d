@@ -45,10 +45,10 @@ ROTA = "/v1/ia/revisar"
 
 
 def corpo_revisao(revisao: RevisaoProjeto) -> dict[str, Any]:
-    """`modulo: null` é obrigatório no contrato; `moduloId` e `sugestao` ausentes saem do JSON (não viram null)."""
+    """`modulo: null` é obrigatório no contrato; `moduloId`, `sugestao` e `troca` ausentes saem do JSON (não viram null)."""
     dados = revisao.model_dump(mode="json")
     for achado in dados["achados"]:
-        for campo in ("moduloId", "sugestao"):
+        for campo in ("moduloId", "sugestao", "troca"):
             if achado.get(campo) is None:
                 achado.pop(campo, None)
     return dados

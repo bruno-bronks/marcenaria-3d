@@ -1,5 +1,5 @@
 // Store do editor (Svelte 5 runes): histórico de comandos + seleção + resultado calculado + persistência.
-import { TIPOS_MODULO, catalogoEfetivo, criarModulo, gerarPecas, proximoX, type Ambiente, type Cliente, type ConfigProjeto, type ItemCatalogo, type Projeto, type TipoModulo } from "@esquadro/core";
+import { TIPOS_MODULO, catalogoEfetivo, criarModulo, gerarPecas, proximoX, type Ambiente, type Aresta, type CampoTroca, type Cliente, type ConfigProjeto, type ItemCatalogo, type NovaAresta, type Projeto, type TipoModulo } from "@esquadro/core";
 import {
   criarHistorico, desfazer as desfazerH, executar as executarH, exportarArquivo, importarArquivo as importarArquivoP,
   importarDoPrototipo as importarDoPrototipoP, refazer as refazerH, type CamposModulo, type Comando, type Historico, type ProjetoEditor,
@@ -12,7 +12,7 @@ import type { Armazem, ResumoProjeto } from "./persistencia";
 
 export interface DependenciasEditor {
   armazem: Armazem;
-  calcular: (p: Projeto, catalogo?: readonly ItemCatalogo[]) => Promise<Resumo>;
+  calcular: (p: Projeto, catalogo?: readonly ItemCatalogo[], compatibilidade?: readonly NovaAresta[]) => Promise<Resumo>;
   gerarId: () => string;
   agora: () => number;
   atrasoCalculo?: number;
@@ -35,6 +35,8 @@ export function criarEditor(deps: DependenciasEditor) {
   let ultimoErro = $state<string | null>(null);
   let catalogoProprio = $state.raw<ItemCatalogo[]>([]);   // itens antigos, só deste navegador (protótipo/JSON)
   let catalogoEmpresa = $state.raw<ItemCatalogo[]>([]);   // catálogo da empresa na nuvem (F2.4)
+  let compatibilidade = $state.raw<Aresta[]>([]);          // arestas do mapa de compatibilidade da empresa (F5.4)
+  let limiteCompatibilidade = $state(2000);
   // Catálogo efetivo ÚNICO (cálculo, 3D, inspetor, painéis): empresa → itens deste navegador → base.
   const catalogo = $derived.by(() => {
     const daEmpresa = new Set(catalogoEmpresa.map((i) => i.ref));
@@ -70,8 +72,10 @@ export function criarEditor(deps: DependenciasEditor) {
   }
 
   // ---------- cálculo ----------
-  const agendador = criarAgendador((e: { p: Projeto; c: ItemCatalogo[] }) => deps.calcular(e.p, e.c), (r: Resumo) => { resultado = r; }, deps.atrasoCalculo ?? 120);
-  const recalcular = () => agendador.pedir({ p: $state.snapshot(historico.projeto) as Projeto, c: $state.snapshot(catalogo) as ItemCatalogo[] });
+  const agendador = criarAgendador((e: { p: Projeto; c: ItemCatalogo[]; a: NovaAresta[] }) => deps.calcular(e.p, e.c, e.a), (r: Resumo) => { resultado = r; }, deps.atrasoCalculo ?? 120);
+  // Só o que a revisão usa vai ao Worker das arestas (sem id, autor e data).
+  const arestasParaCalculo = (): NovaAresta[] => compatibilidade.map(({ tipo, de, para, requisito, nota }) => ({ tipo, de, para, requisito, nota }));
+  const recalcular = () => agendador.pedir({ p: $state.snapshot(historico.projeto) as Projeto, c: $state.snapshot(catalogo) as ItemCatalogo[], a: arestasParaCalculo() });
 
   function trocarHistorico(h: Historico, persistir = true) {
     historico = h;
@@ -112,8 +116,18 @@ export function criarEditor(deps: DependenciasEditor) {
     get catalogoProprio() { return catalogoProprio; },
     get catalogoEmpresa() { return catalogoEmpresa; },
     get catalogo() { return catalogo; },
+    /** Arestas do mapa de compatibilidade da empresa (F5.4); vazio sem login. */
+    get compatibilidade() { return compatibilidade; },
+    get limiteCompatibilidade() { return limiteCompatibilidade; },
     /** Catálogo da empresa chegou/mudou (nuvem): recalcula o orçamento com os preços da empresa. */
     definirCatalogoEmpresa(itens: readonly ItemCatalogo[]) { catalogoEmpresa = [...itens]; recalcular(); },
+    /** O mapa de compatibilidade chegou/mudou (nuvem): a revisão técnica passa a usá-lo. Vazio → vazio não recalcula. */
+    definirCompatibilidade(arestas: readonly Aresta[], limite?: number) {
+      if (limite !== undefined) limiteCompatibilidade = limite;
+      if (!arestas.length && !compatibilidade.length) return;
+      compatibilidade = [...arestas];
+      recalcular();
+    },
     /** Depois de enviar os itens deste navegador para a nuvem, eles deixam de ser locais. */
     async limparCatalogoProprio() { catalogoProprio = []; await armazem.gravarPreferencia(PREF_CATALOGO, []); recalcular(); },
     get podeDesfazer() { return historico.podeDesfazer; },
@@ -175,6 +189,18 @@ export function criarEditor(deps: DependenciasEditor) {
     /** Desfaz os últimos `n` passos (ex.: a aplicação de uma proposta da IA inteira). */
     desfazerUltimos(n: number) { for (let i = 0; i < n && historico.podeDesfazer; i++) trocarHistorico(desfazerH(historico)); },
     alterarModulo: (id: string, campos: CamposModulo) => executar({ t: "modulo.alterar", id, campos }),
+    /**
+     * Troca sugerida pela revisão (F5.4, SPEC-006 R23): muda o campo do módulo para `ref` pela via normal de edição (desfazível).
+     * Só vale se o módulo ainda usa `atual` nesse campo; senão a sugestão ficou velha e nada é alterado.
+     */
+    trocarReferencia(id: string, campo: CampoTroca, atual: string, ref: string) {
+      const m = modulo(id);
+      if (!m) return { ok: false as const, erro: "O módulo não existe mais." };
+      if (m[campo] === ref) return { ok: true as const };   // clique repetido antes de a revisão atualizar
+      if (m[campo] !== atual) return { ok: false as const, erro: "O módulo mudou desde a revisão. Confira os alertas atualizados." };
+      const r = executar({ t: "modulo.alterar", id, campos: { [campo]: ref } });
+      return r.ok ? { ok: true as const } : { ok: false as const, erro: ultimoErro ?? "Alteração inválida." };
+    },
     removerModulo(id: string) {
       const r = executar({ t: "modulo.remover", id });
       if (r.ok && selecao.moduloId === id) selecao = { moduloId: null, pecaKey: null };

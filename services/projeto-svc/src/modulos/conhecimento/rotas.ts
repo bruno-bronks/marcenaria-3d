@@ -1,12 +1,13 @@
-// Base de conhecimento (contrato 1.23.0; SPEC-006 R7, R17, R20, R21; Z40; ADR-0024). A empresa vem SEMPRE do token.
+// Base de conhecimento (contrato 1.23.0; SPEC-006 R7, R17, R20, R21, R24; Z40; ADR-0024). A empresa vem SEMPRE do token.
 // - GET /v1/conhecimento/documentos: todos os papéis.
 // - POST e DELETE /v1/conhecimento/documentos: dono e projetista.
 // - POST /interno/conhecimento/buscar: só o ia-svc chama (o BFF só repassa /v1/*; NetworkPolicy), com o token do
 //   usuário; dono, projetista e produção (os papéis que perguntam). Busca sob RLS.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { catalogoEfetivo, itemDeCentavos } from "@esquadro/core";
+import { arestasValidas, catalogoEfetivo, itemDeCentavos } from "@esquadro/core";
 import { TokenInvalido, podeEscreverProjetos, podeExportarProducao, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
 import type { RepositorioCatalogo } from "../catalogo/repositorio";
+import type { RepositorioCompatibilidade } from "../catalogo/compatibilidade";
 import type { RepositorioConhecimento } from "./repositorio";
 import { LIMITES_CONHECIMENTO, consultaTsquery, prepararDocumento, termosDaPergunta, type DocumentoRecebido } from "./texto";
 import { descreverItem, melhoresItens } from "./catalogo-busca";
@@ -30,8 +31,13 @@ export type Fonte =
   | { id: string; tipo: "boas-praticas"; titulo: string; texto: string }
   | { id: string; tipo: "catalogo"; titulo: string; ref: string; texto: string };
 
-export function registrarRotasConhecimento(raiz: FastifyInstance, deps: { repo: RepositorioConhecimento; catalogo: RepositorioCatalogo; autenticar: Autenticador; problema: Problema }) {
-  const { repo, catalogo, autenticar, problema } = deps;
+export function registrarRotasConhecimento(raiz: FastifyInstance, deps: {
+  repo: RepositorioConhecimento; catalogo: RepositorioCatalogo;
+  /** Mapa de compatibilidade da empresa: as arestas de cada item entram no texto da fonte `catalogo` (SPEC-006 R24). */
+  compatibilidade?: RepositorioCompatibilidade;
+  autenticar: Autenticador; problema: Problema;
+}) {
+  const { repo, catalogo, compatibilidade, autenticar, problema } = deps;
   const quem = (req: FastifyRequest) => (req as ComIdentidade)[IDENTIDADE]!;
 
   raiz.register(async (app) => {
@@ -87,15 +93,19 @@ export function registrarRotasConhecimento(raiz: FastifyInstance, deps: { repo: 
       const termos = termosDaPergunta(req.body.pergunta);
       if (!termos.length) return { fontes: [] };
       const tenant = quem(req).tenant;
-      const [trechos, daEmpresa] = await Promise.all([
+      const [trechos, daEmpresa, arestas] = await Promise.all([
         repo.buscar(tenant, consultaTsquery(termos)),
         catalogo.listar(tenant).then((c) => c.itens.map(itemDeCentavos)),
+        compatibilidade ? compatibilidade.listar(tenant) : Promise.resolve([]),
       ]);
       const fontes: Fonte[] = trechos.map((t): Fonte => t.tipo === "ficha-tecnica"
         ? { id: `t:${t.documentoId}:${t.ordem}`, tipo: t.tipo, titulo: t.titulo, documentoId: t.documentoId, pagina: t.pagina, texto: t.texto }
         : { id: `g:${t.arquivo}:${t.ordem}`, tipo: t.tipo, titulo: t.titulo, texto: t.texto });
-      for (const item of melhoresItens(catalogoEfetivo(daEmpresa), termos)) {
-        fontes.push({ id: `c:${item.ref}`, tipo: "catalogo", titulo: item.nome.slice(0, 200), ref: item.ref, texto: descreverItem(item) });
+      const efetivo = catalogoEfetivo(daEmpresa);
+      // Só as arestas que o catálogo de agora ainda valida (R8): item que saiu do catálogo não aparece no texto.
+      const mapa = { arestas: arestasValidas(arestas, efetivo), catalogo: efetivo };
+      for (const item of melhoresItens(efetivo, termos)) {
+        fontes.push({ id: `c:${item.ref}`, tipo: "catalogo", titulo: item.nome.slice(0, 200), ref: item.ref, texto: descreverItem(item, mapa) });
       }
       req.log.info({ termos: termos.length, trechos: trechos.length, catalogo: fontes.length - trechos.length }, "ia.rag.recuperar");
       return { fontes };

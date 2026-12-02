@@ -3,14 +3,18 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import type { webcrypto } from "node:crypto";
-import { CATALOGO_BASE, buscarItem, criarModulo, itemParaCentavos, type ItemCatalogoCentavos, type Modulo, type TipoModulo } from "@esquadro/core";
+import {
+  CATALOGO_BASE, buscarItem, comprimentoCorredica, criarModulo, itemParaCentavos,
+  type Aresta, type ItemCatalogo, type ItemCatalogoCentavos, type Modulo, type TipoModulo,
+} from "@esquadro/core";
 import { autenticadorOidc } from "@esquadro/identidade";
 import type { FastifyInstance } from "fastify";
 import { criarApp } from "../src/app";
 import { lerConfig } from "../src/config";
 import { criarServicoExportacao, type FonteProjetos } from "../src/application/exportacao";
 import { criarServicoValidacao } from "../src/application/validacao";
-import { criarServicoRevisao } from "../src/application/revisao";
+import { LIMITES_MAPA_REVISAO, criarServicoRevisao, mapaDasRefs } from "../src/application/revisao";
+import { FonteIndisponivel, criarFonteProjetoSvc } from "../src/adapters/out/projeto-svc";
 
 const ISSUER = "https://auth.exemplo.com", PROJETO_ZITADEL = "398864433880760367", ORG = "398856000000000001";
 const APP_URL = "https://marcenaria.exemplo.com";
@@ -20,9 +24,17 @@ const AMBIENTE = { w: 3400, d: 2600, h: 2650 };
 let catalogoDaEmpresa: ItemCatalogoCentavos[] = [];
 let catalogoFalha = false;
 let leituras = 0;
+let arestasDaEmpresa: unknown[] = [];
+let mapaFalha = false;
+const tokensDoMapa: string[] = [];
 const fonte: FonteProjetos = {
   obter: async () => null,
   catalogo: async () => { leituras++; if (catalogoFalha) throw new Error("projeto-svc fora do ar"); return catalogoDaEmpresa; },
+  compatibilidade: async (authorization) => {
+    tokensDoMapa.push(authorization);
+    if (mapaFalha) throw new Error("mapa fora do ar");
+    return arestasDaEmpresa as Aresta[];
+  },
   orcamento: async () => null,
   baseProducao: async () => null,
   empresa: async () => null,
@@ -242,5 +254,182 @@ describe("POST /interno/engenharia/revisar — papéis, autenticação e limites
     }
     const g = await app.inject({ method: "GET", url: ROTA, headers: { authorization: await assinar(["dono"]) } });
     expect(g.statusCode).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// F5.4 — o mapa de compatibilidade na revisão (SPEC-006 R22, R24; T-SPEC-006-18…21; ADR-0025)
+// ---------------------------------------------------------------------------------------------------------------------
+let k = 0;
+const aresta = (a: Partial<Aresta>): Aresta => ({ id: `00000000-0000-4000-8000-${String(++k).padStart(12, "0")}`, criadoEm: "2026-12-02T12:00:00.000Z", criadoPor: "u1", ...a }) as Aresta;
+/** Roda `fn` com o mapa (e, opcionalmente, o catálogo) da empresa e volta ao vazio no fim. */
+async function comMapa<T>(arestas: unknown[], fn: () => Promise<T>, catalogo: ItemCatalogoCentavos[] = []): Promise<T> {
+  arestasDaEmpresa = arestas;
+  catalogoDaEmpresa = catalogo;
+  try { return await fn(); } finally { arestasDaEmpresa = []; catalogoDaEmpresa = []; }
+}
+const nomeBase = (ref: string) => buscarItem(CATALOGO_BASE, ref)!.nome;
+interface Achado { id: string; codigo: string; severidade: string; categoria: string; modulo: number | null; moduloId?: string; mensagem: string; troca?: { campo: string; atual: string; substitutos: { ref: string; nome: string; motivo: string }[] } }
+const doCodigo = (j: { achados: Achado[] }, codigo: string) => j.achados.filter((a) => a.codigo === codigo);
+const BALCAO = { mat: "DTX-BRD", matF: "DTX-HAN", matB: "GEN-MDF6-BR", hinge: "BLM-71B3550", slide: "FGV-TEL-45", handle: "HAF-PERF-160" };
+
+describe("POST /interno/engenharia/revisar — mapa de compatibilidade (F5.4)", () => {
+  it("sem arestas: compatibilidade vazia; o mapa é pedido com o token do usuário", async () => {
+    tokensDoMapa.length = 0;
+    const auth = await assinar(["projetista"]);
+    const r = await app.inject({ method: "POST", url: ROTA, headers: { authorization: auth, "content-type": "application/json" },
+      payload: JSON.stringify({ ambiente: AMBIENTE, modulos: [modulo("balcao", BALCAO)] }) });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().compatibilidade).toEqual([]);
+    expect(codigos(r.json())).not.toContain("REV_INCOMPATIVEL");
+    expect(tokensDoMapa).toEqual([auth]);
+  });
+
+  it("T-SPEC-006-18: dobradiça que exige porta de 16 a 19 mm em portas de 25 mm → REV_REQUISITO_FERRAGEM com troca só por quem aceita 25 mm", async () => {
+    const arestas = [
+      aresta({ tipo: "exige", de: "BLM-71B3550", requisito: { tipo: "espessura_porta", min: 16, max: 19 } }),
+      aresta({ tipo: "substitui", de: "BLM-71B3550", para: "HTT-8645I", nota: "mesma furação" }),
+      aresta({ tipo: "exige", de: "HTT-8645I", requisito: { tipo: "espessura_porta", min: 15, max: 18 } }),   // não aceita 25 mm
+    ];
+    const j = await comMapa(arestas, async () => (await revisar({ ambiente: AMBIENTE, modulos: [modulo("balcao", { ...BALCAO, id: "b1", t: 25, doors: 2, drawers: 0 })] })).json());
+    const [a, ...outros] = doCodigo(j, "REV_REQUISITO_FERRAGEM");
+    expect(outros).toEqual([]);
+    expect(a).toMatchObject({
+      id: "REV_REQUISITO_FERRAGEM:b1:BLM-71B3550", origem: "regra", severidade: "alta", categoria: "ferragens", modulo: 0, moduloId: "b1",
+      troca: { campo: "hinge", atual: "BLM-71B3550", substitutos: [{ ref: "FGV-DOB35-AMT", nome: nomeBase("FGV-DOB35-AMT"), motivo: "mesmo-tipo" }] },
+    });
+    expect(a!.mensagem).toContain("16 a 19 mm");
+    // O mapa da referência usada vai para a IA; a HTT-8645I não é usada no projeto (fica de fora).
+    expect(j.compatibilidade).toEqual([{
+      ref: "BLM-71B3550", nome: nomeBase("BLM-71B3550"),
+      substitutos: [{ ref: "HTT-8645I", nome: nomeBase("HTT-8645I"), motivo: "cadastrado", nota: "mesma furação" }],
+      incompativelCom: [], exige: [{ tipo: "espessura_porta", min: 16, max: 19 }],
+    }]);
+  });
+
+  it("T-SPEC-006-19: corrediça de 300/400/500 mm em balcão de 600 mm de profundidade (gerador usa 550) → REV_REQUISITO_FERRAGEM", async () => {
+    const m = modulo("balcao", { ...BALCAO, id: "b1", d: 600, drawers: 1 });
+    expect(comprimentoCorredica(m)).toBe(550);
+    const arestas = [aresta({ tipo: "exige", de: "FGV-TEL-45", requisito: { tipo: "comprimentos_corredica", valores: [300, 400, 500] } })];
+    const j = await comMapa(arestas, async () => (await revisar({ ambiente: AMBIENTE, modulos: [m] })).json());
+    const [a] = doCodigo(j, "REV_REQUISITO_FERRAGEM");
+    expect(a).toMatchObject({ id: "REV_REQUISITO_FERRAGEM:b1:FGV-TEL-45", severidade: "alta", troca: { campo: "slide", atual: "FGV-TEL-45" } });
+    expect(a!.mensagem).toContain("550 mm");
+    // Substitutos do mesmo tipo, do mais barato ao mais caro.
+    expect(a!.troca!.substitutos.map((s) => s.ref)).toEqual(["BLM-MOV-40", "HTT-ATIRA", "BLM-TBX-ANT"]);
+    expect(j.compatibilidade).toEqual([expect.objectContaining({ ref: "FGV-TEL-45", exige: [{ tipo: "comprimentos_corredica", valores: [300, 400, 500] }] })]);
+  });
+
+  it("T-SPEC-006-20: puxador incompatível com a chapa da frente → REV_INCOMPATIVEL (um por par), troca no puxador sem o incompatível com a caixa", async () => {
+    const arestas = [
+      aresta({ tipo: "incompativel_com", de: "DTX-HAN", para: "HAF-PERF-160", nota: "o perfil risca o padrão amadeirado" }),
+      aresta({ tipo: "incompativel_com", de: "DTX-BRD", para: "HAF-BOT-ESC" }),   // HAF-BOT-ESC não é usado, mas não pode ser substituto
+      aresta({ tipo: "incompativel_com", de: "ARC-NOG", para: "HAF-PERF-160" }),   // par fora do módulo: sem achado
+    ];
+    const modulos = [modulo("balcao", { ...BALCAO, id: "b1", doors: 2 }), modulo("balcao", { ...BALCAO, id: "b2", x: 800, doors: 2, matF: "ARC-BSP" })];
+    const j = await comMapa(arestas, async () => (await revisar({ ambiente: AMBIENTE, modulos })).json());
+    const inc = doCodigo(j, "REV_INCOMPATIVEL");
+    expect(inc).toHaveLength(1);
+    expect(inc[0]).toMatchObject({
+      id: "REV_INCOMPATIVEL:b1:DTX-HAN:HAF-PERF-160", severidade: "alta", categoria: "ferragens", modulo: 0,
+      troca: { campo: "handle", atual: "HAF-PERF-160", substitutos: [{ ref: "GEN-CAVA", motivo: "mesmo-tipo" }] },
+    });
+    expect(inc[0]!.mensagem).toContain("o perfil risca o padrão amadeirado");
+    // Só as referências usadas (as duas chapas de frente, a caixa e o puxador), na ordem em que aparecem.
+    expect(j.compatibilidade).toEqual([
+      { ref: "DTX-BRD", nome: nomeBase("DTX-BRD"), substitutos: [], incompativelCom: [{ ref: "HAF-BOT-ESC", nome: nomeBase("HAF-BOT-ESC") }], exige: [] },
+      { ref: "DTX-HAN", nome: nomeBase("DTX-HAN"), substitutos: [], exige: [],
+        incompativelCom: [{ ref: "HAF-PERF-160", nome: nomeBase("HAF-PERF-160"), nota: "o perfil risca o padrão amadeirado" }] },
+      { ref: "HAF-PERF-160", nome: nomeBase("HAF-PERF-160"), substitutos: [], exige: [],
+        incompativelCom: [{ ref: "DTX-HAN", nome: nomeBase("DTX-HAN"), nota: "o perfil risca o padrão amadeirado" }, { ref: "ARC-NOG", nome: nomeBase("ARC-NOG") }] },
+    ]);
+  });
+
+  it("T-SPEC-006-21: chapa da empresa sem fita usada em peças com fita → REV_SEM_FITA (média, custo)", async () => {
+    const semFita: ItemCatalogo = { ref: "EMP-SEMFITA", fab: "Marcenaria", nome: "MDF da casa sem fita", tipo: "chapa", cor: "#EEEEEE", tex: "liso", precos: { 15: 200, 18: 230, 25: 300 } };
+    const j = await comMapa([], async () => (await revisar({ ambiente: AMBIENTE, modulos: [modulo("balcao", { ...BALCAO, id: "b1", mat: "EMP-SEMFITA" })] })).json(),
+      [itemParaCentavos(semFita)]);
+    const [a] = doCodigo(j, "REV_SEM_FITA");
+    expect(a).toMatchObject({ id: "REV_SEM_FITA:b1:EMP-SEMFITA", severidade: "media", categoria: "custo", modulo: 0 });
+    expect(a!.mensagem).toContain("MDF da casa sem fita");
+    expect(a).not.toHaveProperty("troca");
+  });
+
+  it("arestas inválidas para o catálogo de agora (item que saiu, tipo trocado, lixo) são ignoradas em silêncio", async () => {
+    const arestas = [
+      aresta({ tipo: "incompativel_com", de: "DTX-HAN", para: "SAIU-DO-CATALOGO" }),
+      aresta({ tipo: "substitui", de: "HAF-PERF-160", para: "DTX-BRD" }),   // tipos diferentes
+      { tipo: "exige", de: "BLM-71B3550" }, null, "lixo", 42,
+    ];
+    const r = await comMapa(arestas, () => revisar({ ambiente: AMBIENTE, modulos: [modulo("balcao", BALCAO)] }));
+    expect(r.statusCode).toBe(200);
+    expect(r.json().compatibilidade).toEqual([]);
+    expect(codigos(r.json())).not.toContain("REV_INCOMPATIVEL");
+  });
+
+  it("mapa indisponível: 503 SERVICO_INDISPONIVEL, como o catálogo (sem revisar sem as regras do mapa)", async () => {
+    mapaFalha = true;
+    try {
+      const r = await revisar({ ambiente: AMBIENTE, modulos: [modulo("balcao", BALCAO)] });
+      expect(r.statusCode).toBe(503);
+      expect(r.json()).toMatchObject({ codigo: "SERVICO_INDISPONIVEL", status: 503 });
+    } finally {
+      mapaFalha = false;
+    }
+  });
+});
+
+describe("mapaDasRefs (R24)", () => {
+  it("referência que só é destino de um substitui não entra; listas param nos limites", () => {
+    const m = modulo("balcao", { ...BALCAO, hinge: "HTT-8645I" });
+    const cat: ItemCatalogo[] = [
+      ...Array.from({ length: 60 }, (_, i): ItemCatalogo => ({ ref: `EMP-DOB-${i}`, fab: "X", nome: `Dobradiça ${i}`, tipo: "dobradica", cor: "#999", preco: 10 + i })),
+      ...CATALOGO_BASE,
+    ];
+    const subs = Array.from({ length: 25 }, (_, i) => ({ tipo: "substitui" as const, de: "HAF-PERF-160", para: i % 2 ? "HAF-BOT-ESC" : "GEN-CAVA" }));
+    const validas = [
+      { tipo: "substitui" as const, de: "BLM-71B3550", para: "HTT-8645I" },   // HTT-8645I (usada) só é destino
+      ...Array.from({ length: 60 }, (_, i) => ({ tipo: "incompativel_com" as const, de: `EMP-DOB-${i}`, para: "HAF-PERF-160" })),
+      ...subs.slice(0, 2),
+    ];
+    const mapa = mapaDasRefs([m], validas, cat);
+    expect(mapa.map((x) => x.ref)).toEqual(["HAF-PERF-160"]);
+    expect(mapa[0]!.incompativelCom).toHaveLength(LIMITES_MAPA_REVISAO.incompativelCom);
+    expect(mapa[0]!.incompativelCom[0]).toEqual({ ref: "EMP-DOB-0", nome: "Dobradiça 0" });   // ordem de cadastro
+    expect(mapa[0]!.substitutos.map((s) => s.ref)).toEqual(["GEN-CAVA", "HAF-BOT-ESC"]);
+    const muitos = Array.from({ length: 30 }, (_, i) => ({ tipo: "substitui" as const, de: "HAF-PERF-160", para: `EMP-DOB-${i}` }));
+    expect(mapaDasRefs([m], muitos, cat)[0]!.substitutos).toHaveLength(LIMITES_MAPA_REVISAO.substitutos);
+  });
+});
+
+describe("adaptador do projeto-svc: mapa de compatibilidade (F5.4)", () => {
+  const TOKEN = "Bearer abc";
+  const servidor = (resposta: () => Response) => {
+    const pedidos: { url: string; authorization: string | null }[] = [];
+    const f = (async (url: string | URL, init?: RequestInit) => {
+      pedidos.push({ url: String(url), authorization: new Headers(init?.headers).get("authorization") });
+      return resposta();
+    }) as typeof fetch;
+    return { fonte: criarFonteProjetoSvc("http://projeto-svc", f), pedidos };
+  };
+  const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { "content-type": "application/json" } });
+
+  it("GET /v1/catalogo/compatibilidade com o Authorization do usuário; devolve as arestas como vieram", async () => {
+    const a = aresta({ tipo: "substitui", de: "DTX-BRD", para: "DTX-HAN" });
+    const { fonte: fo, pedidos } = servidor(() => json({ arestas: [a], limite: 2000 }));
+    expect(await fo.compatibilidade(TOKEN)).toEqual([a]);
+    expect(pedidos).toEqual([{ url: "http://projeto-svc/v1/catalogo/compatibilidade", authorization: TOKEN }]);
+  });
+
+  it("status de erro, corpo fora do formato ou rede caída → FonteIndisponivel", async () => {
+    for (const status of [401, 403, 404, 500]) {
+      await expect(servidor(() => json({ codigo: "x" }, status)).fonte.compatibilidade(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    }
+    for (const ruim of [{}, { arestas: "x" }, { arestas: [1] }, { arestas: [null] }, { arestas: [[]] }, null]) {
+      await expect(servidor(() => json(ruim)).fonte.compatibilidade(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    }
+    await expect(servidor(() => new Response("não é json", { status: 200 })).fonte.compatibilidade(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
+    const caido = criarFonteProjetoSvc("http://projeto-svc", (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch);
+    await expect(caido.compatibilidade(TOKEN)).rejects.toBeInstanceOf(FonteIndisponivel);
   });
 });

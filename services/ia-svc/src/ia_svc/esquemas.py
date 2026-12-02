@@ -173,7 +173,8 @@ class PropostaLayout(BaseModel):
 
 
 # =====================================================================================================================
-# Revisão do projeto (contrato 1.22.0: `/v1/ia/revisar`, `AchadoRevisao`, `RevisaoProjeto`; SPEC-006 R18–R19, Z39)
+# Revisão do projeto (contrato 1.24.0: `/v1/ia/revisar`, `AchadoRevisao`, `TrocaSugerida`, `RevisaoProjeto`; SPEC-006
+# R18–R19, R22–R24, Z39)
 # =====================================================================================================================
 Ref = Annotated[str, Field(pattern=r"^[A-Z0-9][A-Z0-9._-]{1,63}$")]
 Severidade = Literal["alta", "media", "baixa"]
@@ -246,11 +247,34 @@ class PedidoRevisar(BaseModel):
         return self
 
 
+# Referência de item do catálogo efetivo, como o core a devolve na troca e no mapa (F5.4). Mais folgada que `Ref`: a
+# importação de planilha aceita espaço e barra na referência, e um substituto da empresa não pode derrubar a revisão.
+RefItem = Annotated[str, Field(min_length=1, max_length=64)]
+CampoTroca = Literal["mat", "matF", "matB", "hinge", "slide", "handle"]
+SUBSTITUTOS_MAX = 5
+
+
+class SubstitutoTroca(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    ref: RefItem
+    nome: str = Field(max_length=200)
+    motivo: Literal["cadastrado", "mesmo-tipo"]
+
+
+class TrocaSugerida(BaseModel):
+    """Schema `TrocaSugerida` (contrato 1.24.0; SPEC-006 R22, R23). Só nos achados de regra: a IA nunca cria nem altera."""
+
+    model_config = ConfigDict(extra="ignore")
+    campo: CampoTroca
+    atual: RefItem
+    substitutos: list[SubstitutoTroca] = Field(min_length=1, max_length=SUBSTITUTOS_MAX)
+
+
 class AchadoRevisao(BaseModel):
     """Schema `AchadoRevisao`. `modulo` = índice em `modulos`; null = projeto inteiro.
 
     Lido da rota interna com `extra="ignore"` (campo novo do core não derruba a revisão); serializado só com os campos
-    do contrato (additionalProperties: false)."""
+    do contrato (additionalProperties: false). `troca` só existe em achado de regra (Z39)."""
 
     model_config = ConfigDict(extra="ignore")
     id: str = Field(min_length=1, max_length=120)
@@ -262,6 +286,7 @@ class AchadoRevisao(BaseModel):
     codigo: str = Field(min_length=1, max_length=60)
     mensagem: str = Field(max_length=500)
     sugestao: str | None = Field(default=None, max_length=500)
+    troca: TrocaSugerida | None = None
 
 
 class AproveitamentoGrupo(BaseModel):
@@ -284,12 +309,66 @@ class ResumoRevisao(BaseModel):
     aproveitamento: list[AproveitamentoGrupo] = Field(default_factory=list, max_length=100)
 
 
+# Mapa de compatibilidade das referências usadas no projeto (SPEC-006 R24; limites do producao-svc, LIMITES_MAPA_REVISAO).
+MAPA_REFS_MAX = 100
+MAPA_SUBSTITUTOS_MAX = 20
+MAPA_INCOMPATIVEIS_MAX = 50
+NOTA_MAX = 300
+
+
+class SubstitutoMapa(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    ref: RefItem
+    nome: str = Field(max_length=200)
+    motivo: Literal["cadastrado"] = "cadastrado"
+    nota: str | None = Field(default=None, max_length=NOTA_MAX)
+
+
+class IncompativelMapa(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    ref: RefItem
+    nome: str = Field(max_length=200)
+    nota: str | None = Field(default=None, max_length=NOTA_MAX)
+
+
+class RequisitoMapa(BaseModel):
+    """`RequisitoFerragem` do contrato (mm) + a nota da aresta. Os valores vêm do core já validados (Z41a)."""
+
+    model_config = ConfigDict(extra="ignore")
+    tipo: Literal["espessura_porta", "comprimentos_corredica"]
+    min: int | None = Field(default=None, ge=3, le=60)
+    max: int | None = Field(default=None, ge=3, le=60)
+    valores: list[Annotated[int, Field(ge=100, le=1200)]] | None = Field(default=None, min_length=1, max_length=20)
+    nota: str | None = Field(default=None, max_length=NOTA_MAX)
+
+    @model_validator(mode="after")
+    def _coerente(self) -> Self:
+        if self.tipo == "espessura_porta" and (self.min is None or self.max is None or self.min > self.max):
+            raise ValueError("espessura_porta precisa de min ≤ max")
+        if self.tipo == "comprimentos_corredica" and not self.valores:
+            raise ValueError("comprimentos_corredica precisa de valores")
+        return self
+
+
+class MapaDaRef(BaseModel):
+    """Uma referência usada no projeto e as arestas válidas dela (vizinhança de 1 salto). `nota` é texto da empresa."""
+
+    model_config = ConfigDict(extra="ignore")
+    ref: RefItem
+    nome: str = Field(max_length=200)
+    substitutos: list[SubstitutoMapa] = Field(default_factory=list, max_length=MAPA_SUBSTITUTOS_MAX)
+    incompativelCom: list[IncompativelMapa] = Field(default_factory=list, max_length=MAPA_INCOMPATIVEIS_MAX)  # noqa: N815
+    exige: list[RequisitoMapa] = Field(default_factory=list, max_length=2)
+
+
 class RespostaRevisaoRegra(BaseModel):
-    """Resposta 200 de `POST {UPSTREAM_PRODUCAO}/interno/engenharia/revisar`: achados de regra (R18) + resumo do corte."""
+    """Resposta 200 de `POST {UPSTREAM_PRODUCAO}/interno/engenharia/revisar`: achados de regra (R18, R22) + resumo do
+    corte + o mapa de compatibilidade das referências usadas (R24; ausente num producao-svc anterior à F5.4 = vazio)."""
 
     model_config = ConfigDict(extra="ignore")
     achados: list[AchadoRevisao]
     resumo: ResumoRevisao
+    compatibilidade: list[MapaDaRef] = Field(default_factory=list, max_length=MAPA_REFS_MAX)
 
 
 # ---------- saída do modelo (saída estruturada) ----------

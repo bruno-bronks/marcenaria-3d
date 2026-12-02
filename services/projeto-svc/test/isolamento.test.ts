@@ -13,6 +13,7 @@ import { migrar } from "../src/adapters/out/db/migrador";
 import { criarPool } from "../src/adapters/out/db/pool";
 import { criarRepositorioProjetos } from "../src/adapters/out/db/repositorio-projetos";
 import { criarRepositorioCatalogo } from "../src/modulos/catalogo/repositorio";
+import { criarRepositorioCompatibilidade } from "../src/modulos/catalogo/compatibilidade";
 import { criarRepositorioComercial } from "../src/modulos/comercial/repositorio";
 import { criarRepositorioLinkPublico } from "../src/modulos/comercial/link-publico";
 import { criarRepositorioProducao } from "../src/modulos/producao/repositorio";
@@ -35,7 +36,7 @@ let app: FastifyInstance;
 let token: (org: string) => Promise<string>;
 const rotas = new Set<string>();
 /** Recursos da empresa A que a B tenta alcançar. */
-const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "", cobranca: "", execucaoIa: "5f0c4a8e-2b7d-4c1e-9a3f-6d8e1b2c3a4f", documento: "" };
+const A = { projeto: "", rev: 0, orcamento: "", tokenPublico: "", ordem: "", logoHash: "", cobranca: "", execucaoIa: "5f0c4a8e-2b7d-4c1e-9a3f-6d8e1b2c3a4f", documento: "", aresta: "" };
 /** InfinitePay simulada: cria links e NUNCA confirma pagamento (nenhum caso aqui pode creditar nada). */
 const checks: unknown[] = [];
 const fetchIp = (async (url: string, init?: RequestInit) => {
@@ -63,7 +64,7 @@ beforeAll(async () => {
   const producao = criarRepositorioProducao(pool);
   app = criarApp({
     config, verificacoes: [],
-    projetos: criarRepositorioProjetos(pool), catalogo: criarRepositorioCatalogo(pool),
+    projetos: criarRepositorioProjetos(pool), catalogo: criarRepositorioCatalogo(pool), compatibilidade: criarRepositorioCompatibilidade(pool),
     comercial: criarRepositorioComercial(pool), linkPublico: criarRepositorioLinkPublico(pool), producao, empresa: criarRepositorioEmpresa(pool),
     assinatura: criarServicoAssinatura({ repo: criarRepositorioAssinatura(pool), config: config.assinatura, infinitepay: criarInfinitePay({ handle: "esquadro", fetch: fetchIp }) }),
     creditosIa: criarServicoCreditosIa({ pool, config: config.assinatura }), conhecimento: criarRepositorioConhecimento(pool),
@@ -106,6 +107,11 @@ beforeAll(async () => {
     payload: { titulo: "Ficha da A", nomeArquivo: "a.pdf", paginas: [{ numero: 1, texto: "Isocorrediça exclusiva da empresa A." }] } });
   expect(doc.statusCode).toBe(201);
   A.documento = doc.json().id;
+  // Uma aresta do mapa de compatibilidade da A, com o item próprio dela (SPEC-006 R8; Z41).
+  const ar = await app.inject({ method: "POST", url: "/v1/catalogo/compatibilidade", headers: { authorization: auth },
+    payload: { tipo: "substitui", de: "ISO-MDF", para: "DTX-BRD", nota: "Nota exclusiva da empresa A" } });
+  expect(ar.statusCode, ar.body).toBe(201);
+  A.aresta = ar.json().id;
 });
 afterAll(async () => { await app.close(); await pool.end(); });
 
@@ -133,6 +139,7 @@ const semDadosDaEmpresaA = (corpo: string) => {
 };
 const creditosUsadosDaA = async () => (await pedir(await token(ORG_A), "GET", "/v1/creditos-ia")).json().usados;
 const documentosDaA = async () => ((await pedir(await token(ORG_A), "GET", "/v1/conhecimento/documentos")).json().documentos as { id: string }[]).map((d) => d.id);
+const arestasDaA = async () => ((await pedir(await token(ORG_A), "GET", "/v1/catalogo/compatibilidade")).json().arestas as { id: string }[]).map((a) => a.id);
 const precoDaA = async () =>
   ((await pedir(await token(ORG_A), "GET", "/v1/catalogo/itens")).json().itens as { ref: string; precos?: Record<string, number> }[])
     .find((i) => i.ref === "ISO-MDF")?.precos;
@@ -224,10 +231,27 @@ const CASOS: [rota: string, caso: Caso][] = [
     naoEncontrado(await pedir(b, "DELETE", "/v1/catalogo/itens/ISO-MDF"));
     expect(await precoDaA()).toEqual({ 18: 128990 });
   }],
+  // Mapa de compatibilidade (Z41 RLS): a B não lê nem apaga a aresta da A, e não usa o item da A antes de ter o seu.
+  ["GET /v1/catalogo/compatibilidade", async (b) => {
+    const r = await pedir(b, "GET", "/v1/catalogo/compatibilidade");
+    expect(r.statusCode).toBe(200);
+    expect(r.body).not.toContain(A.aresta);
+    expect(r.body).not.toContain("Nota exclusiva da empresa A");
+  }],
+  ["DELETE /v1/catalogo/compatibilidade/:arestaId", async (b) => {
+    naoEncontrado(await pedir(b, "DELETE", `/v1/catalogo/compatibilidade/${A.aresta}`));
+    expect(await arestasDaA()).toEqual([A.aresta]);
+  }],
   ["POST /v1/catalogo/importacoes", async (b) => {   // a B importa a MESMA referência: vira item dela, o da A não muda
     const r = await pedir(b, "POST", "/v1/catalogo/importacoes", { conteudo: PLANILHA.replace("1.289,90", "9,99"), confirmar: true });
     expect(r.statusCode).toBe(200);
     expect(await precoDaA()).toEqual({ 18: 128990 });
+  }],
+  ["POST /v1/catalogo/compatibilidade", async (b) => {   // depois da importação da B: a aresta nasce SEMPRE na empresa do token
+    const r = await pedir(b, "POST", "/v1/catalogo/compatibilidade", { tipo: "substitui", de: "ISO-MDF", para: "DTX-BRD" });
+    expect(r.statusCode, r.body).toBe(201);   // não é duplicata: a chave é por empresa
+    expect(r.json().id).not.toBe(A.aresta);
+    expect(await arestasDaA()).toEqual([A.aresta]);
   }],
 
   ["POST /v1/orcamentos", async (b) => naoEncontrado(await pedir(b, "POST", "/v1/orcamentos", { projetoId: A.projeto, rev: A.rev }))],

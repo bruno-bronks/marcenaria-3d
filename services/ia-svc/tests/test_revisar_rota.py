@@ -34,10 +34,12 @@ from .falsos_revisao import (
     RevisorFalso,
     achado_ia,
     achado_regra,
+    mapa_ref,
     modulo_projeto,
     projeto_cozinha,
     resposta_regra,
     saida_revisao,
+    troca_sugerida,
 )
 from .test_gerar_rota import Conexao, estornos, eventos, projeto, token
 
@@ -130,6 +132,28 @@ async def test_sucesso_eventos_e_revisao_completa(projeto: respx.MockRouter, con
     auth, _, modulos, settings = revisor.chamadas[0]
     assert auth == debito.request.headers["authorization"]
     assert (len(modulos), settings) == (3, {"kerf": 4})
+
+
+async def test_troca_da_regra_chega_intacta_e_o_mapa_nao_vaza(
+    projeto: respx.MockRouter, config: Config, emissor: Emissor
+) -> None:
+    """F5.4 (R22, R24, Z39): a `troca` do achado de regra sai igual na revisão; o mapa é contexto do modelo, não resposta."""
+    troca = troca_sugerida("slide", "FGV-TEL-45", ["BLM-MOV-40", "HTT-ATIRA"])
+    regra = [
+        achado_regra(
+            "REV_REQUISITO_FERRAGEM", 1, "alta", "ferragens", "m2", id="REV_REQUISITO_FERRAGEM:m2:FGV-TEL-45", troca=troca
+        )
+    ]
+    revisor = RevisorFalso(resposta_regra(regra, compatibilidade=[mapa_ref("FGV-TEL-45", nome="Corrediça 45 kg")]))
+    falso = ModeloFalso(resposta(saida_revisao([achado_ia("IA_GAVETA_PESADA", 1, "media", "ferragens")])))
+    r = await revisar(montar(config, falso, revisor), emissor)
+    revisao = eventos(r.text)[-1][1]
+    por_id = {a["id"]: a for a in revisao["achados"]}
+    assert por_id["REV_REQUISITO_FERRAGEM:m2:FGV-TEL-45"]["troca"] == troca
+    assert "troca" not in por_id["ia:1"]
+    assert set(revisao) == {"execucaoId", "achados", "resumo", "modelo"}
+    assert "Corrediça 45 kg" not in r.text
+    assert "mapa_de_compatibilidade" in falso.chamadas[0]["messages"][0]["content"]
 
 
 async def test_reparo_aparece_como_revisando_tentativa_2(projeto: respx.MockRouter, config: Config, emissor: Emissor) -> None:

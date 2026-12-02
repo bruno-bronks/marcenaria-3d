@@ -4,8 +4,15 @@
   import type { Conta } from "../lib/conta.svelte";
   import { MENSAGEM_ERRO, type CatalogoNuvem, type Previa } from "../lib/catalogo-nuvem";
   import { brl } from "../lib/formato";
+  import { papeisDaConta, podeGerirFichas } from "../lib/ia";
+  import type { CompatibilidadeApi } from "../lib/compatibilidade";
+  import CompatibilidadeItem from "./CompatibilidadeItem.svelte";
 
-  let { editor, conta, nuvem, avisar = () => {} }: { editor: Editor; conta?: Conta; nuvem?: CatalogoNuvem; avisar?: (m: string) => void } = $props();
+  let { editor, conta, nuvem, compatibilidade, avisar = () => {} }: {
+    editor: Editor; conta?: Conta; nuvem?: CatalogoNuvem; avisar?: (m: string) => void;
+    /** Cliente do mapa de compatibilidade (F5.4); sem ele (sem login) o painel só mostra o que é derivado do catálogo. */
+    compatibilidade?: CompatibilidadeApi;
+  } = $props();
 
   let busca = $state("");
   let tipo = $state<string>("todos");
@@ -15,6 +22,7 @@
   let origemImportacao = $state<"planilha" | "navegador">("planilha");
   let ocupado = $state(false);
   let erro = $state<string | null>(null);
+  let compatAberta = $state<string | null>(null);   // referência do item com a seção Compatibilidade aberta (uma por vez)
 
   const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const refsEmpresa = $derived(new Set(editor.catalogoEmpresa.map((i) => i.ref)));
@@ -28,6 +36,13 @@
 
   const papeis = $derived(conta?.estado && conta.estado !== "carregando" && conta.estado.autenticado ? conta.estado.papeis ?? [] : []);
   const podeEditar = $derived(!!nuvem && papeis.some((p) => p === "dono" || p === "projetista"));
+  const gestorCompat = $derived(!!compatibilidade && podeGerirFichas(papeisDaConta(conta?.estado ?? null)));
+  const regrasPorItem = $derived.by(() => {
+    const n = new Map<string, number>();
+    for (const a of editor.compatibilidade) for (const r of new Set([a.de, a.para])) if (r) n.set(r, (n.get(r) ?? 0) + 1);
+    return n;
+  });
+  const temOrfas = $derived(editor.compatibilidade.some((a) => !editor.catalogo.some((i) => i.ref === a.de) && !(a.para && editor.catalogo.some((i) => i.ref === a.para))));
   const locaisPendentes = $derived(editor.catalogoProprio.filter((i) => !refsEmpresa.has(i.ref)));
 
   async function recarregar() {
@@ -93,10 +108,14 @@
       {@const o = origem(i)}
       <li class="cat-item">
         <span class="sw" style:background={i.cor}></span>
-        <div><b>{i.nome}</b><small>{i.fab} · {i.ref} · <span class="origem {o}">{ROTULO[o]}</span></small></div>
+        <div><b>{i.nome}</b><small>{i.fab} · {i.ref} · <span class="origem {o}">{ROTULO[o]}</span></small>
+          <button type="button" class="link" aria-expanded={compatAberta === i.ref} aria-label="Compatibilidade de {i.nome}" data-testid="compat-abrir" onclick={() => (compatAberta = compatAberta === i.ref ? null : i.ref)}>Compatibilidade{regrasPorItem.get(i.ref) ? ` (${regrasPorItem.get(i.ref)})` : ""}</button></div>
         <span class="preco">{preco(i)}</span>
         {#if o === "empresa" && podeEditar}
           <button class="btn ghost sm" type="button" aria-label={`Remover ${i.nome} do catálogo da empresa`} onclick={() => remover(i)}>✕</button>
+        {/if}
+        {#if compatAberta === i.ref}
+          <div class="compat-linha"><CompatibilidadeItem {editor} item={i} api={compatibilidade} gestor={gestorCompat} {avisar} /></div>
         {/if}
       </li>
     {:else}
@@ -105,6 +124,10 @@
   </ul>
   <p class="hint">Itens "referência" vêm do catálogo de exemplo: preços ilustrativos. Importe a tabela da sua empresa para usar os seus preços.</p>
 </div>
+
+{#if temOrfas}
+  <div class="sec"><CompatibilidadeItem {editor} api={compatibilidade} gestor={gestorCompat} {avisar} /></div>
+{/if}
 
 <div class="sec">
   <h3>Catálogo da empresa</h3>
@@ -159,6 +182,9 @@
   .cat-item { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .cat-item small { display: block; color: var(--muted); font-size: 12px; }
   .preco { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .compat-linha { grid-column: 1 / -1; }
+  .link { background: none; border: 0; padding: 0; margin-top: 2px; font: inherit; font-size: 12px; color: var(--ink); text-decoration: underline; cursor: pointer; }
+  .link:focus-visible { outline: 2px solid var(--pencil); outline-offset: 2px; }
   .chip[aria-pressed="true"] { border-color: var(--pencil); background: var(--surface2); }
   .origem.empresa { color: var(--ok); font-weight: 600; }
   .origem.navegador { color: var(--ink); }

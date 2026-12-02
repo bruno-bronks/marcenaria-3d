@@ -11,6 +11,7 @@
   import type { Conta } from "./lib/conta.svelte";
   import type { Sincronizador } from "./lib/sincronizador.svelte";
   import type { CatalogoNuvem } from "./lib/catalogo-nuvem";
+  import type { CompatibilidadeApi } from "./lib/compatibilidade";
   import type { EstadoSessao } from "./lib/sessao";
   import Documentos from "./ui/Documentos.svelte";
   import Inspetor from "./ui/Inspetor.svelte";
@@ -19,8 +20,8 @@
   import PainelCatalogo from "./ui/PainelCatalogo.svelte";
   import PainelModulos from "./ui/PainelModulos.svelte";
 
-  let { editor, conta, sync, catalogoNuvem, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao(), assinaturaApi = criarAssinaturaApi() }: {
-    editor: Editor; conta: Conta; sync: Sincronizador; catalogoNuvem?: CatalogoNuvem; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
+  let { editor, conta, sync, catalogoNuvem, compatibilidadeApi, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao(), assinaturaApi = criarAssinaturaApi() }: {
+    editor: Editor; conta: Conta; sync: Sincronizador; catalogoNuvem?: CatalogoNuvem; compatibilidadeApi?: CompatibilidadeApi; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
     /** Empresa da sessão (perfil e padrão comercial); injetável para os testes. */
     empresa?: EmpresaSessao;
     /** Plano da empresa (F3.5a): faixa de aviso para o dono e painel Plano; injetável para os testes. */
@@ -75,15 +76,19 @@
   function trocarTema() { tema = tema === "dark" ? "light" : "dark"; aoTrocarTema(tema); }
   $effect(() => { document.documentElement.dataset.theme = tema; });
   $effect(() => { if (editor.ultimoErro) avisar(editor.ultimoErro); });
-  // Catálogo da empresa (F2.4): cópia local primeiro (preços certos na hora), depois a nuvem.
+  // Catálogo da empresa (F2.4): cópia local primeiro (preços certos na hora), depois a nuvem. O mapa de compatibilidade
+  // (F5.4) é pedido junto, em paralelo; sem login ou sem rede não há arestas (a revisão segue só com as regras de sempre).
   async function carregarCatalogo(e: EstadoSessao | null) {
     if (!catalogoNuvem) return;
-    if (e === null) { const c = await catalogoNuvem.ultimaCopia(); if (c) editor.definirCatalogoEmpresa(c); return; }   // offline
-    if (!e.autenticado || !e.organizacao) { editor.definirCatalogoEmpresa([]); return; }                             // demonstração
+    if (e === null) { editor.definirCompatibilidade([]); const c = await catalogoNuvem.ultimaCopia(); if (c) editor.definirCatalogoEmpresa(c); return; }   // offline
+    if (!e.autenticado || !e.organizacao) { editor.definirCompatibilidade([]); editor.definirCatalogoEmpresa([]); return; }                             // demonstração
+    const arestas = compatibilidadeApi?.listar();
     const cache = await catalogoNuvem.emCache(e.organizacao);
     if (cache) editor.definirCatalogoEmpresa(cache);
     const r = await catalogoNuvem.carregar(e.organizacao);
     if (Array.isArray(r)) editor.definirCatalogoEmpresa(r);
+    const lista = await arestas;
+    if (lista?.ok) editor.definirCompatibilidade(lista.arestas, lista.limite);
   }
   $effect(() => { const e = conta.estado; if (e !== "carregando") untrack(() => void carregarCatalogo(e)); });
   // Sincroniza ao entrar/sair e ao trocar de projeto
@@ -116,7 +121,7 @@
       {/each}
     </div>
     <div role="tabpanel" id="ppane-{aba}" aria-labelledby="ptab-{aba}">
-      {#if aba === "mod"}<PainelModulos {editor} />{:else if aba === "cat"}<PainelCatalogo {editor} {conta} nuvem={catalogoNuvem} {avisar} />{:else}<PainelAmbiente {editor} />{/if}
+      {#if aba === "mod"}<PainelModulos {editor} />{:else if aba === "cat"}<PainelCatalogo {editor} {conta} nuvem={catalogoNuvem} compatibilidade={compatibilidadeApi} {avisar} />{:else}<PainelAmbiente {editor} />{/if}
     </div>
   </aside>
   <Palco {editor} {tema} />
