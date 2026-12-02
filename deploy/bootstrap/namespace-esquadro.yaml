@@ -21,14 +21,17 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
 spec:
   hard:
+    # Pedidos: bff 48 + producao 48 + projeto 64 + web 16 + cadastro 48 + ia-svc 192 = 416 Mi (CPU 170m), mais a folga
+    # do RollingUpdate (o maior pedido, ia-svc, 192 Mi).
     requests.cpu: "500m"
-    requests.memory: 384Mi
-    # Soma dos limites (bff 128 + producao 160 + projeto 192 + web 64 + cadastro 128 = 672 Mi; CPU 1,7) mais a folga do
-    # RollingUpdate (maxSurge 1: o maior pod, projeto-svc, 192 Mi / 500m). Abaixo disso o pod novo é recusado no deploy.
-    limits.cpu: "2500m"
-    limits.memory: 896Mi
+    requests.memory: 640Mi
+    # Soma dos limites (bff 128 + producao 160 + projeto 192 + web 64 + cadastro 128 + ia-svc 384 = 1056 Mi; CPU 2,2) mais
+    # a folga do RollingUpdate (maxSurge 1: o maior pod, ia-svc, 384 Mi / 500m). Abaixo disso o pod novo é recusado.
+    limits.cpu: "3000m"
+    limits.memory: 1536Mi
     pods: "10"
-    services.nodeports: "2"
+    # web (30080), bff (30083) e ia-svc (30084, /mcp — F5.5, ADR-0026), todos só em 127.0.0.1.
+    services.nodeports: "3"
     persistentvolumeclaims: "0"
 ---
 apiVersion: v1
