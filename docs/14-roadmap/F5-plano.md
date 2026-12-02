@@ -41,7 +41,7 @@
 | F5.4 — GraphRAG | Grafo curado em tabelas de arestas (`Item —compatível_com→ Item`, `Ferragem —exige→ Furação`, `Material —tem_fita→ Fita`), usado na revisão e para sugerir substitutos | 061, 042 | Não |
 | F5.5 — Servidor MCP | `/mcp` (Streamable HTTP) com OAuth 2.1 pelo Zitadel e escopos; ferramentas só de leitura e simulação: `listar_projetos`, `obter_projeto`, `buscar_catalogo`, `calcular_corte`, `gerar_orcamento` (simula, não emite) | 063 | Testar a conexão de um cliente MCP (ex.: Claude) à conta dele |
 | F5.7 — Rascunho por fotos e vídeo (incluído em 2026-11-30) | Entrada de imagens (fotos ou quadros extraídos de um vídeo curto) no `gerar_layout`: a IA estima paredes, aberturas e pontos, e propõe módulos; todas as medidas vêm marcadas como **estimadas** e o editor exige confirmação antes de orçar. Evals com ambientes reais medidos na trena (erro medido e publicado) | 065 | Fotos/vídeos de ambientes reais com as medidas conferidas |
-| F5.6 — Sugerir item de catálogo | Referência desconhecida → item sugerido com `source = "ia-nao-verificado"`, revisado pelo usuário | 042 | Não |
+| F5.6 — Sugerir item de catálogo | Referência desconhecida → item sugerido com `source = "ia-nao-verificado"`, revisado pelo usuário. **(2026-12-02, ADR-0027):** pedido explícito no painel Catálogo (0,2 crédito, dono e projetista), preço só com fonte e com o valor presente no trecho (Z43), gravação pelo usuário em `PUT /v1/catalogo/itens/{ref}` | 042 | Não |
 
 ## 4. Créditos de IA por plano (proposta, ajustável)
 

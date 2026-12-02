@@ -52,7 +52,7 @@ export function dataRenovacao(iso: string | null | undefined): string | null {
   return Number.isNaN(d.getTime()) ? null : fmtData.format(d);
 }
 
-export type AcaoIa = "gerar" | "revisar" | "perguntar";
+export type AcaoIa = "gerar" | "revisar" | "perguntar" | "sugerir";
 
 const MENSAGEM_PADRAO = "Não foi possível gerar a proposta agora. Tente de novo em instantes.";
 const MENSAGEM_PADRAO_REVISAO = "Não foi possível revisar o projeto agora. Tente de novo em instantes.";
@@ -68,38 +68,55 @@ const MENSAGEM_POR_CODIGO_PERGUNTA: Record<string, string> = {
   IA_RECUSADA: "O assistente recusou esta pergunta. O crédito foi devolvido. Reformule falando de materiais, ferragens e do catálogo.",
   IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
 };
+// F5.6 (R26): sugerir item de catálogo.
+const MENSAGEM_PADRAO_SUGESTAO = "Não foi possível sugerir o item agora. Tente de novo em instantes.";
+const MENSAGEM_POR_CODIGO_SUGESTAO: Record<string, string> = {
+  CATALOGO_REF_EXISTENTE: "Essa referência já está no catálogo (da empresa ou de referência). Nenhum crédito foi usado.",
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma sugestão válida desta vez. O crédito foi devolvido. Tente de novo ou descreva melhor o item.",
+  IA_RECUSADA: "O assistente recusou este pedido. O crédito foi devolvido. Descreva o item falando só do material ou da ferragem.",
+  IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
+};
 const MENSAGEM_POR_CODIGO_REVISAO: Record<string, string> = {
   IA_SAIDA_INVALIDA: "O assistente não conseguiu concluir a revisão desta vez. O crédito foi devolvido. Tente de novo em instantes; a revisão técnica gratuita continua valendo.",
   IA_RECUSADA: "O assistente recusou revisar este projeto. O crédito foi devolvido. A revisão técnica gratuita continua valendo.",
   IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
 };
 
+const mensagemPadrao = (acao: AcaoIa) =>
+  acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : acao === "perguntar" ? MENSAGEM_PADRAO_PERGUNTA : acao === "sugerir" ? MENSAGEM_PADRAO_SUGESTAO : MENSAGEM_PADRAO;
+
 export interface ProblemaIa { codigo?: string; detail?: string; renovaEm?: string }
 
 /** Mensagem em pt-BR para uma falha HTTP anterior ao fluxo (401/403/422/429/503…) ou para o evento `erro` do SSE. */
 export function mensagemDeErro(status: number | null, problema: ProblemaIa | null | undefined, renovaEm?: string | null, acao: AcaoIa = "gerar"): { mensagem: string; codigo?: string } {
   const codigo = problema?.codigo;
-  const porCodigo = acao === "revisar" ? MENSAGEM_POR_CODIGO_REVISAO : acao === "perguntar" ? MENSAGEM_POR_CODIGO_PERGUNTA : MENSAGEM_POR_CODIGO;
+  const porCodigo = acao === "revisar" ? MENSAGEM_POR_CODIGO_REVISAO : acao === "perguntar" ? MENSAGEM_POR_CODIGO_PERGUNTA
+    : acao === "sugerir" ? MENSAGEM_POR_CODIGO_SUGESTAO : MENSAGEM_POR_CODIGO;
   if (codigo && porCodigo[codigo]) return { mensagem: porCodigo[codigo]!, codigo };
   if (status === 401) return { mensagem: "Sua sessão expirou. Entre de novo para usar o assistente de IA.", codigo };
   if (status === 403) {
     return { mensagem: acao === "perguntar"
       ? "Seu papel não permite perguntar ao assistente. Isso é do dono, dos projetistas e da produção."
-      : `Seu papel não permite ${acao === "revisar" ? "revisar projetos" : "gerar projetos"} com IA. Isso é do dono e dos projetistas.`, codigo };
+      : acao === "sugerir"
+        ? "Seu papel não permite sugerir itens de catálogo com IA. Isso é do dono e dos projetistas."
+        : `Seu papel não permite ${acao === "revisar" ? "revisar projetos" : "gerar projetos"} com IA. Isso é do dono e dos projetistas.`, codigo };
   }
   if (status === 429) {
     const quando = dataRenovacao(problema?.renovaEm ?? renovaEm);
     return { mensagem: `Os créditos de IA deste mês acabaram.${quando ? ` Eles renovam em ${quando}.` : " Eles renovam no início do próximo mês."}`, codigo: codigo ?? "IA_LIMITE_PLANO" };
   }
+  if (status === 409 && acao === "sugerir") return { mensagem: MENSAGEM_POR_CODIGO_SUGESTAO.CATALOGO_REF_EXISTENTE!, codigo: codigo ?? "CATALOGO_REF_EXISTENTE" };
   if (status === 503) return { mensagem: "O assistente de IA está indisponível no momento. O editor continua funcionando; tente de novo em alguns minutos.", codigo };
   if (status === 422) {
     return { mensagem: acao === "revisar"
       ? `O projeto não foi aceito para revisão. Ele precisa ter de 1 a ${MAX_MODULOS} módulos.`
       : acao === "perguntar"
         ? "A pergunta não foi aceita. Escreva entre 3 e 1.000 caracteres."
-        : `A descrição não foi aceita. Escreva entre ${DESCRICAO_MIN} e ${DESCRICAO_MAX} caracteres, falando do ambiente e dos móveis.`, codigo };
+        : acao === "sugerir"
+          ? "A referência não foi aceita. Use de 2 a 64 letras sem acento, números, ponto, hífen ou sublinhado; a descrição vai até 300 caracteres."
+          : `A descrição não foi aceita. Escreva entre ${DESCRICAO_MIN} e ${DESCRICAO_MAX} caracteres, falando do ambiente e dos móveis.`, codigo };
   }
-  return { mensagem: acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : acao === "perguntar" ? MENSAGEM_PADRAO_PERGUNTA : MENSAGEM_PADRAO, codigo };
+  return { mensagem: mensagemPadrao(acao), codigo };
 }
 
 /** Texto curto de por que o assistente não está disponível (SPEC-006 R12; UC-02). */
@@ -196,7 +213,7 @@ export interface DefinicaoFluxo<T> {
  */
 export async function postarSse<T>(d: DefinicaoFluxo<T>, corpo: unknown, op: OpcoesFluxo): Promise<{ ok: true; valor: T } | FalhaIa> {
   const f = op.f ?? ((...a) => fetch(...a));
-  const padrao = d.acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : d.acao === "perguntar" ? MENSAGEM_PADRAO_PERGUNTA : MENSAGEM_PADRAO;
+  const padrao = mensagemPadrao(d.acao);
   let r: Response;
   try {
     r = await f(d.url, {

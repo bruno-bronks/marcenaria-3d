@@ -166,8 +166,9 @@ export function validarPlanos(bruto: unknown): Plano[] {
 
 // Créditos de IA (SPEC-006 R6, Z38, ADR-0023 §6). Valores em DÉCIMOS de crédito, sempre inteiros.
 
-/** Custo de cada uso em décimos de crédito: geração e revisão valem 1 crédito; pergunta, 0,2. */
-export const CUSTO_IA_DECIMOS = { geracao: 10, revisao: 10, pergunta: 2 } as const;
+/** Custo de cada uso em décimos de crédito: geração e revisão valem 1 crédito; pergunta e sugestão de item
+ *  de catálogo (SPEC-006 R26, ADR-0027), 0,2. */
+export const CUSTO_IA_DECIMOS = { geracao: 10, revisao: 10, pergunta: 2, sugestao: 2 } as const;
 export type TipoUsoIa = keyof typeof CUSTO_IA_DECIMOS;
 export const TIPOS_USO_IA = Object.keys(CUSTO_IA_DECIMOS) as readonly TipoUsoIa[];
 

@@ -349,6 +349,22 @@ visivel t = { f : FONTE | f.tenant = t ∨ f.tenant = global }
     (E = ∅ ⇒ r.texto = NAO_ENCONTREI ∧ ¬ chamouModelo q ∧ ¬ debitou q)
 ```
 
+### Sugestão de item de catálogo (SPEC-006 R26)
+
+```
+valorEm : Centavos × TEXTO → 𝔹     -- o valor aparece no texto (123,45 | 123.45 | 1.234,56 | 123 se inteiro)
+precosDe : ItemSugerido → ℙ (Centavos × ℕ₁)   -- cada preço com o número da fonte citada
+
+-- (Z43) a sugestão nunca muda a referência, nunca se diz verificada, só traz preço que está numa fonte entregue,
+--       e a IA não grava nada; referência já conhecida não custa nada
+∀ q : PedidoSugestao • let E == recuperar (q.tenant, q.ref ⁀ q.descricao); s == sugerir q •
+    (q.ref ∈ dom (efetivo q.tenant) ⇒ s = refExistente ∧ ¬ chamouModelo q ∧ ¬ debitou q) ∧
+    (s.item ≠ ∅ ⇒ s.item.ref = maiusculas q.ref ∧ s.item.source = ia-nao-verificado) ∧
+    (∀ (v, n) : precosDe s.item • n ∈ dom E ∧ valorEm (v, (E n).trecho)) ∧
+    ran s.citacoes ⊆ ran E ∧
+    catalogo' q.tenant = catalogo q.tenant
+```
+
 ### Servidor MCP (SPEC-006 R13, R25)
 
 ```
@@ -568,6 +584,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z39 | projetos aleatórios × respostas aleatórias do modelo (falso): achados de regra preservados; IA nunca repete id de regra; módulo citado existe | `services/ia-svc/tests/test_revisar.py` |
 | Z40 | conjuntos de fontes aleatórios × respostas aleatórias do modelo (falso, com citações e marcadores inventados): citações ⊆ fontes entregues; marcadores ⊆ citações; sem citação ⇔ frase fixa; sem fonte ⇒ modelo e débito não chamados | `services/ia-svc/tests/test_perguntar.py` |
 | Z40 (RLS) | duas empresas com fichas distintas: a busca de uma nunca devolve trecho da outra; trechos globais aparecem para ambas | `services/projeto-svc/test/conhecimento.test.ts` |
+| Z43 | fontes aleatórias × respostas aleatórias do modelo (falso, com preços, citações e refs inventados): ref = a pedida; `source = ia-nao-verificado`; todo preço que sobra está no trecho da fonte citada; citações ⊆ fontes; ref conhecida ⇒ modelo e débito não chamados; o cliente HTTP falso nunca recebe escrita | `services/ia-svc/tests/test_sugerir_item.py` |
 | Z42 | toda ferramenta MCP × entradas aleatórias: o cliente HTTP falso só recebe chamadas da lista permitida (método + caminho), sempre com o token do usuário; token de outro cliente → 401 | `services/ia-svc/tests/test_mcp.py` |
 | Z41a | arestas aleatórias (tipos, refs do catálogo, requisitos): `validarAresta` aceita só as bem formadas; normaliza `incompativel_com` para `de < para` | `packages/core/test/compatibilidade.prop.test.ts` |
 | Z41b, Z41c | módulos e mapas aleatórios: cada substituto cumpre a Z41b; aplicar a troca não recria o achado no mesmo campo | `packages/core/test/compatibilidade.prop.test.ts` |

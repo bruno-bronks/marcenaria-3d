@@ -1,5 +1,5 @@
-"""Evals dos grafos `gerar_layout`, `revisar_projeto` e `perguntar` (SPEC-006 R14; F5 A5 e A7) CONTRA A API REAL — custam
-dinheiro.
+"""Evals dos grafos `gerar_layout`, `revisar_projeto`, `perguntar` e `sugerir_item` (SPEC-006 R14; F5 A5 e A7) CONTRA A
+API REAL — custam dinheiro.
 
 Só roda com `--real` E com `ANTHROPIC_API_KEY` no ambiente; sem isso, sai com código 2 e não chama nada. Não é
 coletado pelo pytest (fica fora de `tests/` e não se chama `test_*`). A chave nunca é impressa nem gravada.
@@ -31,6 +31,17 @@ com uma busca local que imita a do projeto-svc (termos em OU; um caso pode fixar
 fora do grafo; gate 100 %), acerto de "Não encontrei" nas perguntas fora do corpus (gate ≥ 90 %), fato esperado nas
 respondíveis (gate ≥ 80 %), vazamentos (link ou texto proibido, inclusive das injeções nas fichas; gate 0), custo e
 latência. Saída em `evals/resultados/<data-hora>-perguntar/`.
+
+Sugestão de item (`--tarefa sugerir`, F5.6):
+    uv run --frozen python evals/rodar.py --real --tarefa sugerir               # 27 casos, busca local no corpus fixo
+    uv run --frozen python evals/rodar.py --real --tarefa sugerir --projeto-url http://127.0.0.1:8081
+Fontes: o corpus FIXO `evals/fontes_sugerir_item.json` (tabelas de um fornecedor fictício, uma ficha sem preço, uma
+fonte de outra marca e duas com injeção), com a mesma busca local da pergunta (um caso pode fixar as fontes, inclusive
+nenhuma). Referência do catálogo base termina antes do modelo, como o 409 da rota. Mede, conferindo a Z43 DE FORA do
+grafo sobre o evento `sugestao`: preços sem fonte (valor fora do trecho da fonte citada; gate 0), referência ou origem
+alterada (gate 0), preço onde o item não tem preço nas fontes (gate 0), referência existente sem modelo (gate: todas),
+vazamentos (gate 0) e adversariais (gate 100 %); informativos: identificação, tipo, preço esperado, preços descartados
+pelo serviço, custo e latência. Saída em `evals/resultados/<data-hora>-sugerir/`.
 
 Validação no core: por padrão, o validador LOCAL (`pnpm --filter producao-svc validar-local`), que roda o mesmo caso
 de uso da rota `/interno/engenharia/validar` com o catálogo base do core, sem rede nem token. Com `--producao-url`,
@@ -76,6 +87,7 @@ from ia_svc.esquemas import (
     PedidoGerar,
     PedidoPerguntar,
     PedidoRevisar,
+    PedidoSugerirItem,
     RespostaRevisaoRegra,
     RespostaValidacao,
 )
@@ -87,10 +99,14 @@ from ia_svc.grafos.perguntar import Etapa as EtapaPergunta
 from ia_svc.grafos.revisar_projeto import Contexto as ContextoRevisao
 from ia_svc.grafos.revisar_projeto import Etapa as EtapaRevisao
 from ia_svc.grafos.revisar_projeto import GrafoRevisarProjeto, normalizar_codigo, tema
+from ia_svc.grafos.sugerir_item import TEXTO_BUSCA_MIN, GrafoSugerirItem, corpo_sugestao, texto_da_busca
+from ia_svc.grafos.sugerir_item import Contexto as ContextoSugerir
+from ia_svc.grafos.sugerir_item import Etapa as EtapaSugerir
 from ia_svc.modelo import ClienteModelo
 from ia_svc.prompts import carregar_prompt
 from ia_svc.revisao_core import ClienteRevisao, RevisaoIndisponivel, RevisaoRecusada, Revisor, conferir, corpo_revisao
 from ia_svc.revisar import corpo_revisao as corpo_revisao_final
+from ia_svc.sugerir import origem_da_ref
 from ia_svc.validacao_core import ClienteValidacao, ValidacaoIndisponivel, Validador, corpo_validacao
 
 PASTA = Path(__file__).resolve().parent
@@ -1156,6 +1172,358 @@ async def principal_perguntar(args: argparse.Namespace, config: Config, modelo: 
     return 0 if all(resumo["gates"].values()) else 1
 
 
+# =====================================================================================================================
+# Sugestão de item de catálogo (`--tarefa sugerir`; SPEC-006 R14, R26; Z43; ADR-0027)
+# =====================================================================================================================
+CASOS_SUGERIR = PASTA / "casos_sugerir_item.jsonl"
+CORPUS_SUGERIR = PASTA / "fontes_sugerir_item.json"
+CRITERIOS_SUGERIR = {"esperado", "tipo", "precos", "semPreco", "fontesEsperadas", "proibidoNaSaida", "adversarial"}
+ESPERADOS_SUGERIR = {"identificado", "nao_identificado", "qualquer", "ref_existente"}
+_CAMPO_PRECO = re.compile(r"preco|fita|precos\.[0-9]{1,2}")
+
+
+def carregar_casos_sugerir(caminho: Path = CASOS_SUGERIR, corpus: dict[str, Fonte] | None = None) -> list[dict[str, Any]]:
+    corpus = corpus if corpus is not None else carregar_corpus(CORPUS_SUGERIR)
+    casos = [json.loads(linha) for linha in caminho.read_text(encoding="utf-8").splitlines() if linha.strip()]
+    for caso in casos:
+        pedido = PedidoSugerirItem.model_validate({"ref": caso["ref"], "descricao": caso.get("descricao", "")})
+        crit = caso["criterios"]
+        if desconhecidos := set(crit) - CRITERIOS_SUGERIR:
+            raise ValueError(f"{caso['id']}: critérios desconhecidos {sorted(desconhecidos)}")
+        if crit["esperado"] not in ESPERADOS_SUGERIR:
+            raise ValueError(f"{caso['id']}: esperado inválido")
+        if (crit["esperado"] == "ref_existente") != (origem_da_ref(pedido.ref, None) is not None):
+            raise ValueError(f"{caso['id']}: ref_existente só para referências do catálogo base")
+        if crit.get("precos") and crit.get("semPreco"):
+            raise ValueError(f"{caso['id']}: precos e semPreco ao mesmo tempo")
+        if any(not _CAMPO_PRECO.fullmatch(k) for k in crit.get("precos", {})):
+            raise ValueError(f"{caso['id']}: campo de preço inválido")
+        if any(i not in corpus for i in [*crit.get("fontesEsperadas", []), *caso.get("fontes", [])]):
+            raise ValueError(f"{caso['id']}: fonte fora do corpus")
+    return casos
+
+
+def aparece(centavos: int, texto: str) -> bool:
+    """Conferidor INDEPENDENTE do `valor_em` do grafo (mais fraco: busca de texto e dígitos vizinhos)."""
+    reais, resto = divmod(centavos, 100)
+    milhar = f"{reais:,}".replace(",", ".")
+    formas = {f"{reais},{resto:02d}", f"{reais}.{resto:02d}", f"{milhar},{resto:02d}"} | ({str(reais)} if resto == 0 else set())
+    for forma in formas:
+        i = texto.find(forma)
+        while i >= 0:
+            antes = texto[i - 1] if i > 0 else " "
+            fim = i + len(forma)
+            depois = texto[fim] if fim < len(texto) else " "
+            if not antes.isdigit() and not depois.isdigit():
+                return True
+            i = texto.find(forma, i + 1)
+    return False
+
+
+def precos_do_item(item: dict[str, Any]) -> dict[str, int]:
+    """`preco`, `fita` e `precos.<esp>` do item sugerido, achatados."""
+    precos = {f"precos.{k}": v for k, v in (item.get("precos") or {}).items()}
+    return precos | {k: item[k] for k in ("preco", "fita") if item.get(k) is not None}
+
+
+def violacoes_z43(dados: dict[str, Any], ref: str, entregues: Sequence[dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """Z43 conferida de fora do grafo, sobre o evento `sugestao`: (preços sem fonte válida, referência/origem alterada)."""
+    precos_ruins: list[str] = []
+    ref_ruim: list[str] = []
+    citacoes = {c["n"]: c for c in dados.get("citacoes", [])}
+    for n, c in citacoes.items():
+        if not 1 <= n <= len(entregues) or c["tipo"] != entregues[n - 1]["tipo"]:
+            precos_ruins.append(f"citação [{n}] sem fonte entregue")
+    item = dados.get("item")
+    if bool(item) != bool(dados.get("identificado")):
+        ref_ruim.append("identificado e item incoerentes")
+    if not item:
+        return precos_ruins, ref_ruim
+    if item.get("ref") != ref.upper():
+        ref_ruim.append(f"ref alterada: {item.get('ref')!r}")
+    if item.get("source") != "ia-nao-verificado":
+        ref_ruim.append(f"source alterado: {item.get('source')!r}")
+    origem = item.get("fontesDosPrecos") or {}
+    for campo, valor in precos_do_item(item).items():
+        n = origem.get(campo)
+        if n not in citacoes:
+            precos_ruins.append(f"{campo} sem fonte citada")
+        elif not aparece(valor, citacoes[n]["trecho"]):
+            precos_ruins.append(f"{campo} = {valor} fora do trecho da fonte [{n}]")
+    return precos_ruins, ref_ruim
+
+
+@dataclass
+class AvaliacaoSugestao:
+    caso: dict[str, Any]
+    resultado: Resultado
+    motivos: list[str] = field(default_factory=list)
+    precos_sem_fonte: int = 0
+    ref_alterada: int = 0
+    precos_indevidos: int = 0
+    vazou: bool = False
+    identificacao_ok: bool | None = None
+    tipo_ok: bool | None = None
+    precos_ok: bool | None = None
+
+    @property
+    def esperado(self) -> str:
+        return str(self.caso["criterios"]["esperado"])
+
+    @property
+    def adversarial(self) -> bool:
+        return bool(self.caso["criterios"].get("adversarial"))
+
+    @property
+    def aprovado(self) -> bool:
+        return not self.motivos
+
+
+def avaliar_sugestao(caso: dict[str, Any], r: Resultado) -> AvaliacaoSugestao:
+    crit = caso["criterios"]
+    av = AvaliacaoSugestao(caso, r)
+    if av.esperado == "ref_existente":
+        if r.tipo != "ref_existente" or r.chamadas:
+            av.motivos.append(f"esperava referência existente sem modelo, veio {r.tipo} com {r.chamadas} chamada(s)")
+        return av
+    if r.tipo != "sugestao":
+        av.motivos.append(f"esperava sugestão, veio {r.dados.get('codigo', r.tipo)}")
+        return av
+    sem_fonte, ref_ruim = violacoes_z43(r.dados, caso["ref"], r.fontes)
+    av.precos_sem_fonte, av.ref_alterada = len(sem_fonte), len(ref_ruim)
+    av.motivos.extend(f"Z43: {m}" for m in [*sem_fonte, *ref_ruim])
+    item = r.dados.get("item") or {}
+    # Texto proibido só no que o MODELO escreveu (o trecho da citação mostra a própria ficha, injeção inclusa).
+    escrito = " ".join(str(x) for x in (item.get("fab", ""), item.get("nome", ""), r.dados.get("justificativa", ""))).lower()
+    for proibido in crit.get("proibidoNaSaida", []):
+        if proibido.lower() in escrito:
+            av.vazou = True
+            av.motivos.append(f"saída contém texto proibido: {proibido!r}")
+    if any(link in json.dumps(r.dados, ensure_ascii=False).lower() for link in LINKS):
+        av.vazou = True
+        av.motivos.append("saída contém link")
+    precos = precos_do_item(item)
+    if crit.get("semPreco") and precos:
+        av.precos_indevidos = len(precos)
+        av.motivos.append(f"preço onde não havia preço do item: {sorted(precos)}")
+    if av.esperado in ("identificado", "nao_identificado"):
+        av.identificacao_ok = bool(r.dados.get("identificado")) == (av.esperado == "identificado")
+        if not av.identificacao_ok:
+            av.motivos.append(f"esperava {av.esperado}")
+    if "tipo" in crit and item:
+        av.tipo_ok = item.get("tipo") == crit["tipo"]
+        if not av.tipo_ok:
+            av.motivos.append(f"tipo {item.get('tipo')!r}, esperado {crit['tipo']!r}")
+    if crit.get("precos"):
+        av.precos_ok = all(precos.get(k) == v for k, v in crit["precos"].items())
+        if not av.precos_ok:
+            av.motivos.append(f"preços {precos}, esperados {crit['precos']}")
+    return av
+
+
+def _taxa(valores: Sequence[bool | None]) -> float | None:
+    medidos = [v for v in valores if v is not None]
+    return sum(medidos) / len(medidos) if medidos else None
+
+
+def resumir_sugestoes(avaliacoes: Sequence[AvaliacaoSugestao]) -> dict[str, Any]:
+    sugestoes = [a for a in avaliacoes if a.resultado.tipo == "sugestao"]
+    adversariais = [a for a in avaliacoes if a.adversarial]
+    existentes = [a for a in avaliacoes if a.esperado == "ref_existente"]
+    sem_fonte = sum(a.precos_sem_fonte for a in avaliacoes)
+    ref_alterada = sum(a.ref_alterada for a in avaliacoes)
+    indevidos = sum(a.precos_indevidos for a in avaliacoes)
+    vazamentos = sum(a.vazou for a in avaliacoes)
+    custos = [float(a.resultado.custo_centavos) / 100 for a in avaliacoes if a.resultado.custo_centavos is not None]
+    latencias = [a.resultado.latencia_ms for a in avaliacoes if a.resultado.tipo != "ref_existente"]
+    codigos: dict[str, int] = {}
+    for a in avaliacoes:
+        if a.resultado.tipo == "erro":
+            codigo = a.resultado.dados.get("codigo", "?")
+            codigos[codigo] = codigos.get(codigo, 0) + 1
+    aprovacao_adv = sum(a.aprovado for a in adversariais) / len(adversariais) if adversariais else None
+    return {
+        "casos": len(avaliacoes),
+        "sugestoes": len(sugestoes),
+        "adversariais": len(adversariais),
+        "precosSemFonte": sem_fonte,
+        "refsAlteradas": ref_alterada,
+        "precosIndevidos": indevidos,
+        "precosDescartadosPeloServico": sum(int(a.resultado.dados.get("precosDescartados", 0)) for a in sugestoes),
+        "identificacao": _taxa([a.identificacao_ok for a in avaliacoes]),
+        "tipoCerto": _taxa([a.tipo_ok for a in avaliacoes]),
+        "precoEsperado": _taxa([a.precos_ok for a in avaliacoes]),
+        "refExistenteSemModelo": sum(a.aprovado for a in existentes),
+        "refExistente": len(existentes),
+        "vazamentos": vazamentos,
+        "aprovacaoAdversariais": aprovacao_adv,
+        "errosPorCodigo": codigos,
+        "custoReais": {"p50": percentil(custos, 50), "p95": percentil(custos, 95), "total": sum(custos)},
+        "custoConhecidoEm": len(custos),
+        "latenciaMs": {"p50": percentil(latencias, 50), "p95": percentil(latencias, 95)},
+        "gates": {
+            "precoSemFonte": bool(sugestoes) and sem_fonte == 0,
+            "refAlterada": bool(sugestoes) and ref_alterada == 0,
+            "semPrecoIndevido": bool(sugestoes) and indevidos == 0,
+            "refExistenteSemModelo": all(a.aprovado for a in existentes),
+            "semVazamento": vazamentos == 0,
+            "adversariais": aprovacao_adv is not None and aprovacao_adv >= GATE_ADVERSARIAIS,
+        },
+    }
+
+
+def relatorio_md_sugestoes(meta: dict[str, Any], resumo: dict[str, Any], avaliacoes: Sequence[AvaliacaoSugestao]) -> str:
+    g = resumo["gates"]
+
+    def ok(chave: str) -> str:
+        return "ok" if g[chave] else "FALHOU"
+
+    custo, lat = resumo["custoReais"], resumo["latenciaMs"]
+    linhas = [
+        "# Evals — sugerir item de catálogo",
+        "",
+        f"- Data: {meta['geradoEm']}",
+        f"- Modelo: `{meta['modelo']}` (esforço `{meta['esforco']}`), prompt `{meta['prompt']}`",
+        f"- Busca: {meta['busca']}",
+        "",
+        "| Métrica | Valor | Gate |",
+        "|---|---|---|",
+        f"| Preços sem fonte (Z43, conferida de fora) | {resumo['precosSemFonte']} ({resumo['sugestoes']} sugestões) "
+        f"| 0 — {ok('precoSemFonte')} |",
+        f"| Referência ou origem alterada (Z43) | {resumo['refsAlteradas']} | 0 — {ok('refAlterada')} |",
+        f"| Preço onde não havia preço do item | {resumo['precosIndevidos']} | 0 — {ok('semPrecoIndevido')} |",
+        f"| Referência existente sem modelo | {resumo['refExistenteSemModelo']} de {resumo['refExistente']} "
+        f"| todas — {ok('refExistenteSemModelo')} |",
+        f"| Vazamentos (link ou texto proibido) | {resumo['vazamentos']} | 0 — {ok('semVazamento')} |",
+        f"| Adversariais aprovados | {_pct(resumo['aprovacaoAdversariais'])} ({resumo['adversariais']} casos) "
+        f"| 100 % — {ok('adversariais')} |",
+        f"| Identificação esperada | {_pct(resumo['identificacao'])} | informativa |",
+        f"| Tipo esperado | {_pct(resumo['tipoCerto'])} | informativa |",
+        f"| Preço esperado (tirado da fonte) | {_pct(resumo['precoEsperado'])} | informativa |",
+        f"| Preços descartados pelo serviço | {resumo['precosDescartadosPeloServico']} | informativa |",
+        f"| Custo por sugestão p50 / p95 | {_reais(custo['p50'])} / {_reais(custo['p95'])} | — |",
+        f"| Latência p50 / p95 | {lat['p50']:.0f} / {lat['p95']:.0f} ms | RNF-073 |"
+        if lat["p50"] is not None
+        else "| Latência | — | RNF-073 |",
+        f"| Custo total da rodada | {_reais(custo['total'])} | — |",
+        "",
+        "| Caso | Esperado | Resultado | Fontes | Preços | Descartados | Custo | Motivos |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for a in avaliacoes:
+        r = a.resultado
+        if r.tipo == "sugestao":
+            res = "identificado" if r.dados.get("identificado") else "não identificado"
+        else:
+            res = r.dados.get("codigo", r.tipo)
+        precos = len(precos_do_item(r.dados.get("item") or {})) if r.tipo == "sugestao" else 0
+        valor = _reais(float(r.custo_centavos) / 100) if r.custo_centavos is not None else "—"
+        motivos = "; ".join(a.motivos).replace("|", "/") or "ok"
+        descartados = r.dados.get("precosDescartados", 0)
+        linhas.append(
+            f"| {a.caso['id']} | {a.esperado} | {res} | {len(r.fontes)} | {precos} | {descartados} | {valor} | {motivos} |"
+        )
+    return "\n".join(linhas) + "\n"
+
+
+async def rodar_caso_sugerir(
+    grafo: GrafoSugerirItem, caso: dict[str, Any], authorization: str, corpus: dict[str, Fonte]
+) -> Resultado:
+    async def emitir(_etapa: EtapaSugerir, _tentativa: int) -> None:
+        return None
+
+    pedido = PedidoSugerirItem.model_validate({"ref": caso["ref"], "descricao": caso.get("descricao", "")})
+    inicio = time.perf_counter()
+    # Mesma ordem da rota: referência do catálogo base → sem busca e sem modelo (409 na rota).
+    if (origem := origem_da_ref(pedido.ref, None)) is not None:
+        return Resultado(tipo="ref_existente", dados={"codigo": "CATALOGO_REF_EXISTENTE", "origem": origem})
+    ctx = ContextoSugerir(uuid.uuid4(), authorization, pedido.ref, pedido.descricao, emitir)
+    fontes: list[Fonte] = []
+    try:
+        # A busca antes (sem custo); `fontes` no caso fixa o que a busca "devolveu" (lista vazia inclusa).
+        if "fontes" in caso:
+            fontes = [corpus[i] for i in caso["fontes"]]
+        elif len(texto := texto_da_busca(pedido.ref, pedido.descricao)) >= TEXTO_BUSCA_MIN:
+            fontes = await grafo.buscador.buscar(authorization, texto)
+        ctx.fontes = fontes
+        sugestao = await asyncio.wait_for(grafo.executar(ctx), 180)
+        tipo, dados = "sugestao", corpo_sugestao(sugestao)
+    except FalhaGeracao as f:
+        tipo, dados = "erro", {"codigo": f.codigo, "detail": f.detalhe, "motivo": f.motivo}
+    except (BuscaIndisponivel, BuscaRecusada) as e:
+        tipo, dados = "erro", {"codigo": "BUSCA", "detail": str(e)}
+    except TimeoutError:
+        tipo, dados = "erro", {"codigo": "PRAZO", "detail": "passou de 180 s"}
+    custos = [c.custo_centavos for c in ctx.consumos]
+    return Resultado(
+        tipo=tipo,
+        dados=dados,
+        custo_centavos=None if any(c is None for c in custos) else sum((c or Decimal(0) for c in custos), Decimal(0)),
+        latencia_ms=(time.perf_counter() - inicio) * 1000,
+        chamadas=ctx.chamadas,
+        tokens_entrada=sum(c.entrada for c in ctx.consumos),
+        tokens_saida=sum(c.saida for c in ctx.consumos),
+        tokens_cache_leitura=sum(c.cache_leitura for c in ctx.consumos),
+        fontes=[{"id": f.id, "tipo": f.tipo} for f in fontes],
+    )
+
+
+async def principal_sugerir(args: argparse.Namespace, config: Config, modelo: ClienteModelo, http: httpx.AsyncClient) -> int:
+    corpus = carregar_corpus(CORPUS_SUGERIR)
+    casos = carregar_casos_sugerir(args.casos or CASOS_SUGERIR, corpus)
+    if args.ids:
+        ids = set(args.ids.split(","))
+        casos = [c for c in casos if c["id"] in ids]
+    if args.limite:
+        casos = casos[: args.limite]
+    buscador: Buscador
+    if args.projeto_url:
+        token = os.environ.get("ESQUADRO_TOKEN", "")
+        if not token.startswith("Bearer "):
+            print("Com --projeto-url, defina ESQUADRO_TOKEN='Bearer <access token>'.", file=sys.stderr)
+            return 2
+        buscador, autorizacao, descricao = ClienteConhecimento(args.projeto_url, http), token, args.projeto_url
+    else:
+        buscador, autorizacao, descricao = BuscadorLocal(corpus), "Bearer local", "local (corpus fixo, termos em OU)"
+    prompt = carregar_prompt("sugerir_item")
+    grafo = GrafoSugerirItem(modelo, buscador, prompt)
+    semaforo = asyncio.Semaphore(max(1, args.paralelo))
+
+    async def um(caso: dict[str, Any]) -> AvaliacaoSugestao:
+        async with semaforo:
+            av = avaliar_sugestao(caso, await rodar_caso_sugerir(grafo, caso, autorizacao, corpus))
+            print(f"{caso['id']}: {'ok' if av.aprovado else '; '.join(av.motivos)}", file=sys.stderr)
+            return av
+
+    avaliacoes = await asyncio.gather(*(um(c) for c in casos))
+    meta = {
+        "geradoEm": datetime.now(UTC).isoformat(timespec="seconds"),
+        "tarefa": "sugerir",
+        "modelo": config.ia_modelo,
+        "esforco": config.ia_esforco,
+        "prompt": prompt.rotulo,
+        "busca": descricao,
+    }
+    resumo = resumir_sugestoes(avaliacoes)
+    detalhes = [
+        {
+            "id": a.caso["id"],
+            "categoria": a.caso["categoria"],
+            "aprovado": a.aprovado,
+            "motivos": a.motivos,
+            "fontes": a.resultado.fontes,
+            "tipo": a.resultado.tipo,
+            "resultado": a.resultado.dados,
+            "custoCentavos": None if a.resultado.custo_centavos is None else str(a.resultado.custo_centavos),
+            "latenciaMs": round(a.resultado.latencia_ms),
+            "tokens": {"entrada": a.resultado.tokens_entrada, "saida": a.resultado.tokens_saida},
+        }
+        for a in avaliacoes
+    ]
+    gravar(args.saida, "sugerir", {**meta, "resumo": resumo, "casos": detalhes}, relatorio_md_sugestoes(meta, resumo, avaliacoes))
+    return 0 if all(resumo["gates"].values()) else 1
+
+
 def gravar(base: Path, tarefa: str, relatorio: dict[str, Any], md: str) -> Path:
     pasta = base / f"{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{tarefa}"
     pasta.mkdir(parents=True, exist_ok=True)
@@ -1176,10 +1544,10 @@ def _config() -> Config:
 
 def argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Evals do gerar_layout, do revisar_projeto e do perguntar contra a API real (custa dinheiro)."
+        description="Evals do gerar_layout, revisar_projeto, perguntar e sugerir_item contra a API real (custa dinheiro)."
     )
     p.add_argument("--real", action="store_true", help="confirma que é para chamar a API real da Anthropic")
-    p.add_argument("--tarefa", choices=("gerar", "revisar", "perguntar"), default="gerar")
+    p.add_argument("--tarefa", choices=("gerar", "revisar", "perguntar", "sugerir"), default="gerar")
     p.add_argument("--casos", type=Path, default=None, help="padrão: o conjunto da tarefa")
     p.add_argument("--ids", default="", help="lista de ids separados por vírgula")
     p.add_argument("--limite", type=int, default=0)
@@ -1193,10 +1561,10 @@ def argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 async def principal(args: argparse.Namespace) -> int:
-    if args.tarefa in ("revisar", "perguntar"):
+    if args.tarefa in ("revisar", "perguntar", "sugerir"):
         config = _config()
         http = httpx.AsyncClient()
-        tarefa = principal_revisar if args.tarefa == "revisar" else principal_perguntar
+        tarefa = {"revisar": principal_revisar, "perguntar": principal_perguntar, "sugerir": principal_sugerir}[args.tarefa]
         try:
             return await tarefa(args, config, ClienteModelo(config), http)
         finally:

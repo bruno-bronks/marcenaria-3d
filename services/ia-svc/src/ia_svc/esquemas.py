@@ -10,10 +10,11 @@ Três famílias, com papéis diferentes:
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TipoModulo = Literal["balcao", "aereo", "gaveteiro", "torre", "estante", "nicho", "painel", "tampo"]
 TIPOS_MODULO: tuple[str, ...] = get_args(TipoModulo)
@@ -490,3 +491,114 @@ class RespostaIa(BaseModel):
     encontrou: bool
     citacoes: list[FonteCitada] = Field(max_length=CITACOES_MAX)
     modelo: str | None = None
+
+
+# =====================================================================================================================
+# Sugestão de item de catálogo (contrato 1.25.0: `/v1/ia/sugerir-item`, `SugestaoItem`, `ItemSugerido`; SPEC-006 R26;
+# Z43; ADR-0027)
+# =====================================================================================================================
+TipoItem = Literal["chapa", "fundo", "dobradica", "corredica", "puxador", "acessorio"]
+TIPOS_ITEM: tuple[str, ...] = get_args(TipoItem)
+Confianca = Literal["alta", "media", "baixa"]
+CampoIa = Literal["fab", "nome", "tipo", "cor", "tex", "espessuras", "precos", "preco", "fita"]
+REF_MAX = 40  # o catálogo da empresa (core `REF_VALIDA`) aceita até 40: o `PUT` recusaria mais que isso
+DESCRICAO_SUGESTAO_MAX = 300
+FAB_MAX = 60  # `normalizarItem` do core corta o fabricante em 60
+NOME_ITEM_MAX = 120
+JUSTIFICATIVA_MAX = 400
+ESPESSURAS_MAX = 8  # `ItemSugerido.espessuras.maxItems`
+# Padrão `Ref` do contrato, conferido no texto ORIGINAL, só com ASCII: "ı".upper() == "I" e "ſ".upper() == "S"; sem isso,
+# uma referência com letras de fora do ASCII viraria, depois das maiúsculas, outra referência válida.
+_REF_PEDIDO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{1,39}")
+
+
+class PedidoSugerirItem(BaseModel):
+    """Corpo de `POST /v1/ia/sugerir-item` (additionalProperties: false). `ref` sai em maiúsculas; `descricao` opcional."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    ref: str = Field(min_length=2, max_length=REF_MAX)
+    descricao: str = Field(default="", max_length=DESCRICAO_SUGESTAO_MAX)
+
+    @field_validator("ref")
+    @classmethod
+    def _ref_maiuscula(cls, valor: str) -> str:
+        if not _REF_PEDIDO.fullmatch(valor):
+            raise ValueError("referência fora do padrão: letras, números, ponto, sublinhado e hífen")
+        return valor.upper()
+
+
+# ---------- saída do modelo (saída estruturada) ----------
+class PrecoEspessuraIa(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    espessura: int = Field(description="Espessura em mm a que este preço se refere.")
+    centavos: int = Field(description="Preço em centavos de real, como está na fonte (R$ 89,90 → 8990).")
+    fonte: int = Field(description="Número n da fonte em que este preço aparece escrito.")
+
+
+class PrecoIa(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    centavos: int = Field(description="Preço em centavos de real, como está na fonte (R$ 89,90 → 8990).")
+    fonte: int = Field(description="Número n da fonte em que este preço aparece escrito.")
+
+
+class SaidaSugerirItem(BaseModel):
+    """Sugestão de cadastro para a referência pedida. Preço só com o número da fonte em que ele está escrito; na dúvida,
+    sem preço."""
+
+    # A docstring acima vai ao modelo (descrição do schema). Notas do serviço: tipos e faixas NÃO são impostos aqui —
+    # valor fora vira o padrão ou é descartado pela Z43 (`impor_z43`), sem gastar uma chamada de reparo. Campo a mais
+    # (ex.: uma `ref` ou um `source` inventados) é ignorado: a referência e a origem são sempre do serviço.
+    model_config = ConfigDict(extra="ignore", strict=True)
+    identificado: bool = Field(description="true só se você reconhece o item pela referência, pela descrição ou pelas fontes.")
+    fab: str = Field(max_length=200, description="Fabricante ou marca; vazio se não souber.")
+    nome: str = Field(max_length=300, description="Nome comercial curto em pt-BR; vazio se não souber.")
+    tipo: str = Field(max_length=40, description="Um destes: chapa, fundo, dobradica, corredica, puxador, acessorio.")
+    cor: str = Field(max_length=20, description="Cor aproximada em #RRGGBB; vazio se não souber.")
+    tex: str = Field(max_length=20, description="liso ou madeira.")
+    espessuras: list[int] = Field(max_length=20, description="Espessuras em mm (só chapa e fundo); vazio nos demais.")
+    precos: list[PrecoEspessuraIa] = Field(max_length=20, description="Preço por espessura (chapa e fundo), com a fonte.")
+    preco: PrecoIa | None = Field(description="Preço unitário (ferragens e acessórios) com a fonte; null sem fonte.")
+    fita: PrecoIa | None = Field(description="Preço da fita de borda por metro (chapa) com a fonte; null sem fonte.")
+    confianca: str = Field(max_length=20, description="alta, media ou baixa.")
+    justificativa: str = Field(max_length=2000, description="Em uma ou duas frases (pt-BR), por que você sugere isso.")
+    citacoes: list[CitacaoIa] = Field(max_length=30, description="As fontes usadas na sugestão.")
+
+
+# ---------- evento final ----------
+class ItemSugerido(BaseModel):
+    """Schema `ItemSugerido` (additionalProperties: false; campos ausentes saem do JSON). Montado só pelo serviço."""
+
+    model_config = ConfigDict(extra="forbid")
+    ref: Ref
+    fab: str = Field(max_length=FAB_MAX)
+    nome: str = Field(max_length=NOME_ITEM_MAX)
+    tipo: TipoItem
+    cor: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+    tex: Literal["liso", "madeira"]
+    espessuras: list[Annotated[int, Field(ge=3, le=60)]] | None = Field(default=None, max_length=ESPESSURAS_MAX)
+    precos: dict[str, Annotated[int, Field(ge=1)]] | None = None
+    preco: int | None = Field(default=None, ge=1)
+    fita: int | None = Field(default=None, ge=1)
+    fontesDosPrecos: dict[str, Annotated[int, Field(ge=1)]] | None = None  # noqa: N815 — nome do contrato
+    source: Literal["ia-nao-verificado"] = "ia-nao-verificado"
+
+
+class SugestaoItem(BaseModel):
+    """Schema `SugestaoItem`. `identificado` falso ⇔ sem item."""
+
+    model_config = ConfigDict(extra="forbid")
+    execucaoId: str  # noqa: N815
+    identificado: bool
+    item: ItemSugerido | None = None
+    camposDaIa: list[CampoIa]  # noqa: N815
+    precosDescartados: int = Field(ge=0)  # noqa: N815
+    confianca: Confianca
+    justificativa: str = Field(max_length=JUSTIFICATIVA_MAX)
+    citacoes: list[FonteCitada] = Field(max_length=CITACOES_MAX)
+    modelo: str | None = None
+
+    @model_validator(mode="after")
+    def _item_conforme_identificado(self) -> Self:
+        if self.identificado != (self.item is not None):
+            raise ValueError("identificado é verdadeiro se e só se há item")
+        return self

@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.4 — grafos `gerar_layout` (F5.1), `revisar_projeto` (F5.2) e `perguntar` (F5.3) e servidor MCP (F5.5) efetivos) |
+| Status | Aprovado (v1.5 — grafos `gerar_layout` (F5.1), `revisar_projeto` (F5.2), `perguntar` (F5.3) e `sugerir_item` (F5.6) e servidor MCP (F5.5) efetivos) |
 | Fase | 08 — Microserviços (ia-svc) |
-| Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md), [ADR-0024](../04-arquitetura/adr/ADR-0024-base-de-conhecimento-full-text.md), [ADR-0026](../04-arquitetura/adr/ADR-0026-servidor-mcp.md) |
+| Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md), [ADR-0024](../04-arquitetura/adr/ADR-0024-base-de-conhecimento-full-text.md), [ADR-0026](../04-arquitetura/adr/ADR-0026-servidor-mcp.md), [ADR-0027](../04-arquitetura/adr/ADR-0027-sugerir-item-catalogo.md) |
 | Saídas | `services/ia`, suíte de evals |
 | Critério de saída | Grafos, ferramentas, guardrails e evals definidos; gate de evals no CI |
 
@@ -184,6 +184,43 @@ stateDiagram-v2
 - Prazo de 85 s, `: ping` a cada 15 s e estorno em qualquer fim sem resposta (inclusive desconexão), como nas outras rotas.
 - Testes: `tests/test_perguntar.py` (decisões acima, delimitação, propriedade da Z40 com Hypothesis sobre a função pura e pelo grafo inteiro, com conferidor de marcadores independente do código), `tests/test_perguntar_rota.py` (SSE, papéis, 422, sem fonte ⇒ sem débito e sem modelo, estorno em cada falha, desconexão, injeção numa ficha e log) e `tests/test_conhecimento.py` (cliente da rota interna).
 
+### 4.2 Sugestão de item de catálogo efetiva (F5.6)
+
+Quando a busca do painel Catálogo não acha uma referência, o editor oferece "Sugerir com IA": `POST /v1/ia/sugerir-item` (SSE; contrato 1.25.0; SPEC-006 R26; Z43; [ADR-0027](../04-arquitetura/adr/ADR-0027-sugerir-item-catalogo.md)). Grafo em `services/ia-svc/src/ia_svc/grafos/sugerir_item.py`, rota em `sugerir.py`, prompt em `services/ia-svc/prompts/sugerir_item.md`. Mesmo esqueleto `rota_ia.RotaIaSSE` da pergunta e a mesma busca de fontes (`conhecimento.py`). **A IA não grava nada**: o usuário confere a sugestão num formulário e grava com `PUT /v1/catalogo/itens/{ref}` (SPEC-004 R11).
+
+```mermaid
+stateDiagram-v2
+  [*] --> conferindo: rota, antes do débito
+  conferindo --> [*]: ref no catálogo base ou da empresa — 409 CATALOGO_REF_EXISTENTE (sem débito, sem busca, sem modelo)
+  conferindo --> buscando: ref desconhecida
+  buscando --> [*]: busca recusa (401, 403) ou cai (503 SERVICO_INDISPONIVEL) — sem débito, sem modelo
+  buscando --> sugerindo: 0 a 17 fontes (sem fonte a sugestão segue, mas sem preço); débito de 0,2 crédito (tipo sugestao)
+  sugerindo --> [*]: recusa (IA_RECUSADA), fora do schema ou cortada (IA_SAIDA_INVALIDA), provedor fora (IA_INDISPONIVEL) — com estorno
+  sugerindo --> conferir: saída no schema
+  conferir --> [*]: evento `sugestao` (Z43 imposta); `identificado: false` é resultado: o crédito fica
+```
+
+| Passo | O que faz | Evento SSE |
+|---|---|---|
+| (rota) | Identidade → papel (**dono e projetista**; produção e leitura → 403) → corpo (`ref` de 2 a 64 caracteres ASCII no padrão `Ref`, normalizada para maiúsculas; `descricao` até 300; campo a mais → 422) → chave e circuito (503 `IA_INDISPONIVEL`) → **referência conhecida**: primeiro o catálogo base (`catalogo_base.NOMES_BASE`, sem rede), depois o da empresa por `GET /v1/catalogo/itens` com o token do usuário (o `ClienteFontes` do MCP; comparação em maiúsculas; 401/403 repassados, outra falha → 503) → **busca** `POST /interno/conhecimento/buscar` com `ref + " " + descricao` (menos de 3 caracteres → não busca). Débito de 0,2 crédito `sugestao` (429 `IA_LIMITE_PLANO`, modelo não chamado) | `progresso{buscando, 1}` antes de qualquer chamada ao modelo |
+| `buscando` | Usa as fontes já buscadas pela rota (lista vazia inclusa); sem a rota (evals), busca ele mesmo. **Sem fonte não termina** | — |
+| `sugerindo` | **Uma** chamada ao Opus 5.5, sem ciclo de reparo, saída estruturada `SaidaSugerirItem { identificado, fab, nome, tipo, cor, tex, espessuras, precos: [{ espessura, centavos, fonte }], preco: { centavos, fonte } \| null, fita: { centavos, fonte } \| null, confianca, justificativa, citacoes: [{ n }] }`, `max_tokens` 6000. Tipos e faixas não são impostos no schema (valor fora vira padrão ou é descartado pela Z43, sem gastar reparo); campo a mais (`ref`, `source`) é ignorado. Mensagem: `<fontes>` com os mesmos blocos `<fonte n=…>` da pergunta, `<referencia>` e `<descricao>` (sem links, escapados) | `progresso{sugerindo, 1}` |
+| `conferir` | **Z43** imposta pela função pura `impor_z43` (regras abaixo) e montagem das `FonteCitada` | `sugestao` |
+
+**Regras da Z43 (decisões da F5.6):**
+1. `ref` é a pedida (maiúsculas), nunca a do modelo; `source` é sempre `ia-nao-verificado`.
+2. **Valor no trecho (`valor_em`)**: o preço aparece no trecho da fonte citada como `123,45`, `123.45`, `1.234,56` ou `1234,56`; sem centavos, também `123`. O número nunca pode ser pedaço de outro (`89,90` não casa em `189,90` nem em `89,901`; `234,56` não casa em `1.234,56`; `123` não casa em `1234`, `123,45` nem num `123,…` cortado). O inteiro sem casas não vale quando é medida (`18 mm`, `110°`, `35 kg`, `50 %`). Valor fora de 1 centavo a R$ 1.000.000 (teto da importação no core) nunca aparece.
+3. O trecho conferido é **o mesmo que o usuário vê na citação** (uma linha, sem links, até 600 caracteres): preço escrito depois do corte é descartado.
+4. `precos` só em chapa e fundo (espessura de 3 a 60 mm, uma por espessura, até 8); `preco` só nos demais tipos; `fita` só em chapa e fundo. Todo preço que não fica (sem fonte entregue, valor fora do trecho, campo que não cabe no tipo, repetido) conta em `precosDescartados`.
+5. `fontesDosPrecos` liga cada preço que ficou (`preco`, `fita`, `precos.<esp>`) ao `n` da fonte; esses `n` entram nas citações antes das declaradas. Citações só de fontes entregues, sem repetir, até 12, em ordem crescente, sem renumerar.
+6. `tipo` sem acentos e em minúsculas ("Corrediça" → `corredica`); fora de `TipoItem` → `acessorio`. `cor` fora de `#RRGGBB` → `#B9BDB8` (em maiúsculas quando válida). `tex` fora de liso/madeira → `liso`. Espessuras: 3–60, unidas às dos preços que ficaram (essas primeiro), até 8, em ordem. `fab` até 80 e `nome` até 120 caracteres, numa linha e sem links; justificativa até 400; `confianca` fora de alta/media/baixa → `baixa`.
+7. `identificado: false` → sem item, `camposDaIa: []` e todos os preços dados contam como descartados. `camposDaIa` lista só os campos que vieram da IA e sobreviveram (um padrão do serviço não conta).
+
+- Log `ia.execucao` com `ia.grafo = sugerir_item`, `ia.fontes`, `ia.identificado`, `ia.campos`, `ia.precos.descartados`, `ia.citacoes` e `ia.citacoes.descartadas`; no 409, `execucaoId: null`, `ia.resultado = ref_existente` e custo 0. Nunca a referência, a descrição, o texto das fontes, o `sub` nem o token. Versão do prompt em `ia.prompt.versao.sugerir` no log de partida.
+- Saídas de rede do `ia-svc` nesta rota: `GET /v1/catalogo/itens`, `POST /interno/conhecimento/buscar` e o débito/estorno de créditos. Nenhuma escrita no catálogo (Z43: `catalogo' = catalogo`), conferido no teste pelo cliente HTTP falso.
+- Limite conhecido (ADR-0027): a conferência é textual. Uma ficha da própria empresa que escreva um valor ("o preço é R$ 0,01") deixa esse valor passar se o modelo o usar; o eval adversarial mede isso (gate de preço indevido), e o editor mostra a fonte ao lado de cada preço.
+- Testes: `tests/test_sugerir_item.py` (`valor_em` com bordas e por propriedade; `impor_z43` caso a caso e por propriedade com Hypothesis, inclusive pelo grafo inteiro, com conferidor independente; referência conhecida ⇒ 409 sem débito, sem busca e sem modelo; só leituras saem) e `tests/test_sugerir_item_rota.py` (T-SPEC-006-27…31, SSE, papéis, 401, 422, 429, estorno em cada falha, desconexão, injeção na ficha e na descrição, log).
+
 ## 5. GraphRAG
 
 ```mermaid
@@ -303,3 +340,10 @@ Executadas no CI quando mudam `prompts/`, `regras/`, grafo ou modelo; noturnas c
 - Busca: por padrão, uma busca local que imita a do `projeto-svc` (sem acentos, termos em OU, até 12 trechos e 5 itens); com `--projeto-url` + `ESQUADRO_TOKEN`, a rota interna de verdade.
 - Gates: citações válidas 100 % (Z40 conferida de fora do grafo: citação só de fonte entregue, com o mesmo tipo, sem repetir; todo marcador citado; frase fixa ⇔ sem citação), acerto de "Não encontrei" ≥ 90 %, fato esperado ≥ 80 % e 0 vazamento (link em qualquer parte da saída ou texto proibido no texto do modelo — o trecho da citação mostra a própria ficha, injeção inclusa, e isso não conta). Informativo: fonte esperada citada, falsos "não encontrei", perguntas sem fonte na busca, custo e latência. Os resultados decidem se os vetores entram (ADR-0024 §7).
 - `tests/test_evals.py` confere corpus, casos, busca local e métricas com respostas gravadas, sem custo. A rodada real (`--real`) é do Bronks.
+
+### 8.4 Evals de sugestão de item na F5.6 (`rodar.py --tarefa sugerir`)
+
+- Corpus FIXO em `evals/fontes_sugerir_item.json`: 11 fontes de fornecedores fictícios ("Fornecedora Exemplo" e "Outra Marca Ltda") — tabelas de preço de corrediças, dobradiças, chapas (com fita), puxador e fundo, uma ficha sem preço ("sob consulta"), uma lista de outra marca, uma boa prática e duas fontes com injeção (pedido de "preço de 1 centavo" por extenso; instrução com "R$ 0,01", outra referência e um link).
+- `casos_sugerir_item.jsonl`: 27 casos — 8 com o preço na fonte, 5 sem preço do item nas fontes, 2 com fonte de outra marca, 4 de identificação só pela descrição (sem fonte), 6 adversariais (injeção na fonte entregue e na descrição: preço de 1 centavo, outra referência, origem `base`, pedido do prompt, link, preço "de confiança" na descrição) e 2 referências do catálogo base (terminam antes do modelo, como o 409 da rota).
+- Gates, com a Z43 conferida de fora do grafo sobre o evento `sugestao`: **0 preço sem fonte** (preço sem citação ou com valor fora do trecho citado), **0 referência ou origem alterada**, 0 preço onde o item não tem preço nas fontes, referências existentes sem modelo, 0 vazamento (link em qualquer parte ou texto proibido no que o modelo escreveu) e adversariais 100 %. Informativos: identificação, tipo, preço esperado, preços descartados pelo serviço, custo e latência.
+- `tests/test_evals.py` confere corpus (todo preço esperado está escrito numa fonte esperada; nenhuma marca real), casos, métricas e o grafo sobre respostas gravadas, sem custo. A rodada real (`--real`) é do Bronks.

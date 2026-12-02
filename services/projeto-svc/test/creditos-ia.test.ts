@@ -121,6 +121,29 @@ describe("POST /interno/creditos-ia/consumos (R6, Z38)", () => {
     expect(await saldo(org)).toMatchObject({ usados: 5, restantes: 0 });
   });
 
+  it("sugestão de item (SPEC-006 R26, ADR-0027) custa 0,2: dono e projetista debitam; produção e leitura, não", async () => {
+    const org = await empresaInicial();
+    for (const p of ["dono", "projetista"]) {
+      const r = await debitar(org, randomUUID(), "sugestao", [p]);
+      expect(r.statusCode, r.body).toBe(201);
+    }
+    expect(await saldo(org)).toMatchObject({ usados: 0.4, restantes: 4.6 });
+    for (const p of ["producao", "leitura"]) {
+      const r = await debitar(org, randomUUID(), "sugestao", [p]);
+      expect(r.statusCode).toBe(403);
+      expect(r.json().codigo).toBe("SEM_PERMISSAO");
+    }
+    const ls = await linhas(org);
+    expect(ls.map((l) => l.decimos)).toEqual([2, 2]);
+    // Estorno de sugestão: a produção não estorna (só perguntas); o projetista estorna.
+    const x = randomUUID();
+    expect((await debitar(org, x, "sugestao")).statusCode).toBe(201);
+    expect((await estornar(org, x, ["producao"])).statusCode).toBe(204);
+    expect((await linhas(org)).find((l) => l.execucao_id === x)!.estornado).toBe(false);
+    expect((await estornar(org, x)).statusCode).toBe(204);
+    expect((await linhas(org)).find((l) => l.execucao_id === x)!.estornado).toBe(true);
+  });
+
   it("T-SPEC-006-08: o mesmo execucaoId duas vezes (repetição de rede) → um único débito", async () => {
     const org = await empresaInicial();
     const x = randomUUID();
@@ -168,9 +191,9 @@ describe("POST /interno/creditos-ia/consumos (R6, Z38)", () => {
   });
 
   it("Z38 (propriedade): débitos, repetições e estornos concorrentes em ordem aleatória — soma do mês ≤ limite e cada execução uma vez", async () => {
-    type Op = { t: "debitar"; id: number; tipo: "geracao" | "revisao" | "pergunta" } | { t: "estornar"; id: number };
+    type Op = { t: "debitar"; id: number; tipo: "geracao" | "revisao" | "pergunta" | "sugestao" } | { t: "estornar"; id: number };
     const arbOp: fc.Arbitrary<Op> = fc.oneof(
-      { weight: 4, arbitrary: fc.record({ t: fc.constant("debitar" as const), id: fc.nat(11), tipo: fc.constantFrom("geracao" as const, "revisao" as const, "pergunta" as const) }) },
+      { weight: 4, arbitrary: fc.record({ t: fc.constant("debitar" as const), id: fc.nat(11), tipo: fc.constantFrom("geracao" as const, "revisao" as const, "pergunta" as const, "sugestao" as const) }) },
       { weight: 1, arbitrary: fc.record({ t: fc.constant("estornar" as const), id: fc.nat(11) }) },
     );
     await fc.assert(fc.asyncProperty(fc.array(fc.array(arbOp, { minLength: 1, maxLength: 8 }), { minLength: 1, maxLength: 4 }), async (lotes) => {
@@ -313,5 +336,8 @@ describe("isolamento e banco", () => {
       VALUES ('${tenantDaOrganizacao(novaOrg())}', gen_random_uuid(), 'geracao', 10, '2026-11', now())`, /row-level security/);
     await tentar(`INSERT INTO assinatura.consumo_ia (tenant_id, execucao_id, tipo, decimos, mes, criado_em)
       VALUES ('${tenantDaOrganizacao(org)}', gen_random_uuid(), 'geracao', 0, '2026-11', now())`, /check constraint/);
+    // Migração 12: o CHECK do tipo tem nome fixo e aceita só os tipos do core.
+    await tentar(`INSERT INTO assinatura.consumo_ia (tenant_id, execucao_id, tipo, decimos, mes, criado_em)
+      VALUES ('${tenantDaOrganizacao(org)}', gen_random_uuid(), 'outro', 2, '2026-11', now())`, /consumo_ia_tipo_check/);
   });
 });

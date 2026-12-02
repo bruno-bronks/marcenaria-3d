@@ -1,10 +1,11 @@
-// Rotas do catálogo da empresa (contrato 1.4.0; SPEC-004 v1.1) e do mapa de compatibilidade (contrato 1.24.0; SPEC-006
+// Rotas do catálogo da empresa (contrato 1.4.0; SPEC-004 v1.1; item avulso: contrato 1.25.0, SPEC-004 R11) e do mapa de compatibilidade (contrato 1.24.0; SPEC-006
 // R8; ADR-0025). Leitura: qualquer papel do projeto. Escrita: dono/projetista.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { LIMITES_COMPATIBILIDADE, itemDeCentavos, itemParaCentavos, prepararImportacao } from "@esquadro/core";
 import { TokenInvalido, podeEditarCatalogo, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
 import type { RepositorioCatalogo } from "./repositorio";
 import type { RepositorioCompatibilidade } from "./compatibilidade";
+import { ESQUEMA_ITEM_AVULSO, prepararItemAvulso, type CorpoItemAvulso } from "./item-avulso";
 
 type Problema = (reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) => FastifyReply;
 const IDENTIDADE = Symbol("identidade-catalogo");
@@ -46,6 +47,23 @@ export function registrarRotasCatalogo(raiz: FastifyInstance, deps: {
     }, async (req, reply) => {
       const ok = await repo.remover(quem(req).tenant, req.params.ref, quem(req).sujeito);
       return ok ? reply.code(204).send() : problema(reply, 404, "CATALOGO_ITEM_NAO_ENCONTRADO", "Item não encontrado no catálogo da empresa");
+    });
+
+    // gravarItem (SPEC-004 R11; ADR-0027): item avulso, sem planilha. Mesma normalização e mesma gravação da importação
+    // (trava consultiva, histórico e versão). Qualquer violação, inclusive de forma, → 422 CATALOGO_ITEM_INVALIDO.
+    app.put<{ Params: { ref: string }; Body: CorpoItemAvulso }>("/v1/catalogo/itens/:ref", {
+      bodyLimit: 16 * 1024,
+      attachValidation: true,
+      schema: { body: ESQUEMA_ITEM_AVULSO },
+    }, async (req, reply) => {
+      const invalido = (detalhe: string) => problema(reply, 422, "CATALOGO_ITEM_INVALIDO", "Não foi possível gravar o item", detalhe);
+      if (req.validationError) return invalido(req.validationError.message);
+      const r = prepararItemAvulso(req.params.ref, req.body);
+      if (!r.ok) return invalido(r.motivo);
+      const gravado = await repo.substituirItens(quem(req).tenant, quem(req).sujeito, () => [r.item]);
+      const criado = gravado!.novos.includes(r.item.ref);
+      req.log.info({ ref: r.item.ref, source: r.item.source, criado, inalterado: gravado!.inalterados > 0 }, "catalogo.item.gravado");
+      return reply.code(criado ? 201 : 200).send(r.item);
     });
 
     // SPEC-004 R3: confirmar=false → só pré-visualiza (nada é gravado); confirmar=true → aplica numa transação.

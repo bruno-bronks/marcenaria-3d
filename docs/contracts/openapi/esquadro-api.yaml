@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.24.0
+  version: 1.25.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -464,6 +464,45 @@ paths:
           $ref: '#/components/responses/Proibido'
 
   /v1/catalogo/itens/{ref}:
+    put:
+      tags: [catalogo]
+      operationId: gravarItem
+      summary: Grava um item avulso no catálogo da empresa (SPEC-004 R11; F5.6)
+      description: >-
+        Dono e projetista. Cria (201) ou atualiza (200). Mesma normalização e validação da importação; preço maior que
+        zero é obrigatório; `ref` do corpo igual à do caminho; `source` só `tabela` (manual) ou `ia-nao-verificado`
+        (sugestão da IA conferida pelo usuário). Fora disso → CATALOGO_ITEM_INVALIDO. Grava no histórico e muda a versão.
+      parameters:
+        - name: ref
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Ref'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemCatalogo'
+      responses:
+        '200':
+          description: Item atualizado (já normalizado).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemCatalogo'
+        '201':
+          description: Item criado (já normalizado).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemCatalogo'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '422':
+          $ref: '#/components/responses/Invalido'
     delete:
       tags: [catalogo]
       operationId: removerItem
@@ -1910,6 +1949,61 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '403':
           $ref: '#/components/responses/Proibido'
+        '422':
+          $ref: '#/components/responses/Invalido'
+        '429':
+          description: Sem créditos de IA no mês (IA_LIMITE_PLANO). O modelo não é chamado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+
+  /v1/ia/sugerir-item:
+    post:
+      tags: [ia]
+      operationId: sugerirItemIa
+      summary: Sugere um item de catálogo para uma referência desconhecida (SSE; SPEC-006 R26; F5.6)
+      description: >-
+        Dono e projetista. 0,2 crédito (tipo sugestao), estornado em qualquer falha. Referência já no catálogo da
+        empresa ou no base → 409 CATALOGO_REF_EXISTENTE, sem débito e sem modelo. Nada é gravado: o usuário confere e
+        grava com PUT /v1/catalogo/itens/{ref}. Preço só com fonte entregue e com o valor presente no trecho (Z43).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ref]
+              properties:
+                ref:
+                  type: string
+                  minLength: 2
+                  maxLength: 40
+                  description: >-
+                    Normalizada para maiúsculas e validada pelo padrão Ref, com até 40 caracteres (o limite do catálogo
+                    da empresa, para que a sugestão possa ser gravada).
+                descricao:
+                  type: string
+                  maxLength: 300
+                  description: O que o usuário já sabe do item (tipo, marca, medida).
+      responses:
+        '200':
+          description: |
+            Fluxo SSE: `progresso` (`{"etapa":"buscando|sugerindo","tentativa":1}`), `sugestao` (`SugestaoItem`, final) ou
+            `erro` (`Problema`: `IA_SAIDA_INVALIDA`, `IA_RECUSADA`, `IA_INDISPONIVEL`), com estorno do crédito.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '409':
+          $ref: '#/components/responses/Conflito'
         '422':
           $ref: '#/components/responses/Invalido'
         '429':
@@ -3782,6 +3876,92 @@ components:
         encontrou:
           type: boolean
           description: false ⇔ texto é a frase fixa e citacoes está vazia (Z40).
+        citacoes:
+          type: array
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/FonteCitada'
+        modelo:
+          type: string
+    ItemSugerido:
+      type: object
+      additionalProperties: false
+      required: [ref, fab, nome, tipo, cor, tex, source]
+      description: Como ItemCatalogo, mas os preços podem faltar (sem fonte, o usuário preenche antes de gravar).
+      properties:
+        ref:
+          $ref: '#/components/schemas/Ref'
+        fab:
+          type: string
+          maxLength: 60
+        nome:
+          type: string
+          maxLength: 120
+        tipo:
+          $ref: '#/components/schemas/TipoItem'
+        cor:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        tex:
+          type: string
+          enum: [liso, madeira]
+        espessuras:
+          type: array
+          maxItems: 8
+          items:
+            type: integer
+            minimum: 3
+            maximum: 60
+          description: Só chapa e fundo.
+        precos:
+          type: object
+          propertyNames:
+            pattern: '^[0-9]{1,2}$'
+          additionalProperties:
+            $ref: '#/components/schemas/Centavos'
+        preco:
+          $ref: '#/components/schemas/Centavos'
+        fita:
+          $ref: '#/components/schemas/Centavos'
+        fontesDosPrecos:
+          type: object
+          description: Campo de preço (`preco`, `fita`, `precos.18`…) → número `n` da citação de onde saiu.
+          additionalProperties:
+            type: integer
+            minimum: 1
+        source:
+          const: ia-nao-verificado
+    SugestaoItem:
+      type: object
+      additionalProperties: false
+      required: [execucaoId, identificado, camposDaIa, precosDescartados, confianca, justificativa, citacoes]
+      properties:
+        execucaoId:
+          type: string
+          format: uuid
+        identificado:
+          type: boolean
+          description: false ⇔ sem item (o modelo não reconheceu a referência; o crédito fica).
+        item:
+          $ref: '#/components/schemas/ItemSugerido'
+        camposDaIa:
+          type: array
+          items:
+            type: string
+            enum: [fab, nome, tipo, cor, tex, espessuras, precos, preco, fita]
+          description: Campos preenchidos pela IA (o editor os marca).
+        precosDescartados:
+          type: integer
+          minimum: 0
+          description: >-
+            Preços que o modelo deu e que não ficaram: sem fonte válida, valor ausente do trecho (Z43), preço que não
+            cabe no tipo, espessura repetida ou além de 8.
+        confianca:
+          type: string
+          enum: [alta, media, baixa]
+        justificativa:
+          type: string
+          maxLength: 400
         citacoes:
           type: array
           maxItems: 12

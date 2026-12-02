@@ -240,6 +240,12 @@ const CASOS: [rota: string, caso: Caso][] = [
     naoEncontrado(await pedir(b, "DELETE", "/v1/catalogo/itens/ISO-MDF"));
     expect(await precoDaA()).toEqual({ 18: 128990 });
   }],
+  ["PUT /v1/catalogo/itens/:ref", async (b) => {   // item avulso (SPEC-004 R11): a MESMA referência na B é item novo, da B
+    const r = await pedir(b, "PUT", "/v1/catalogo/itens/ISO-MDF", { ref: "ISO-MDF", fab: "Arauco", nome: "MDF Isolado", tipo: "chapa",
+      cor: "#B9BDB8", tex: "liso", precos: { 18: 999 }, source: "ia-nao-verificado", tenant_id: tenantDaOrganizacao(ORG_A) });
+    expect(r.statusCode, r.body).toBe(201);
+    expect(await precoDaA()).toEqual({ 18: 128990 });
+  }],
   // Mapa de compatibilidade (Z41 RLS): a B não lê nem apaga a aresta da A, e não usa o item da A antes de ter o seu.
   ["GET /v1/catalogo/compatibilidade", async (b) => {
     const r = await pedir(b, "GET", "/v1/catalogo/compatibilidade");

@@ -1,6 +1,6 @@
 // Catálogo da empresa na nuvem (F2.4, SPEC-004 v1.1): leitura com ETag, cópia local para uso offline,
-// importação em duas etapas (prévia → confirmação) e remoção. A API trafega centavos; o editor usa reais.
-import { itemDeCentavos, itensParaBrutos, type ItemCatalogo, type ItemCatalogoCentavos } from "@esquadro/core";
+// importação em duas etapas (prévia → confirmação), item avulso (F5.6, SPEC-004 R11) e remoção. A API trafega centavos; o editor usa reais.
+import { itemDeCentavos, itemParaCentavos, itensParaBrutos, type ItemCatalogo, type ItemCatalogoCentavos } from "@esquadro/core";
 import type { Armazem } from "./persistencia";
 
 export interface Previa { novos: string[]; atualizados: string[]; rejeitadas: { linha: number; motivo: string }[]; itens: ItemCatalogo[] }
@@ -65,6 +65,16 @@ export function criarCatalogoNuvem(armazem: Armazem, f: typeof fetch = (...a) =>
       return falhou(r) ? r : r.corpo;
     },
 
+    /**
+     * PUT /v1/catalogo/itens/{ref} (SPEC-004 R11): grava um item avulso, em centavos. 201 = criado, 200 = atualizado; o servidor
+     * devolve o item já normalizado. `source` só "tabela" (manual) ou "ia-nao-verificado" (sugestão da IA conferida).
+     */
+    async gravarItem(item: ItemCatalogo): Promise<{ criado: boolean; item: ItemCatalogo } | ErroCatalogo> {
+      const r = await chamar<ItemCatalogoCentavos>("PUT", `/v1/catalogo/itens/${encodeURIComponent(item.ref)}`, itemParaCentavos(item));
+      if (falhou(r)) return r;
+      return { criado: r.status === 201, item: r.corpo && typeof r.corpo === "object" && "ref" in r.corpo ? itemDeCentavos(r.corpo) : item };
+    },
+
     async remover(ref: string): Promise<true | ErroCatalogo> {
       const r = await chamar("DELETE", `/v1/catalogo/itens/${encodeURIComponent(ref)}`);
       return falhou(r) ? r : true;
@@ -84,3 +94,10 @@ export const MENSAGEM_ERRO: Record<ErroCatalogo["erro"], string> = {
   invalido: "Não foi possível ler o arquivo.",
   servidor: "Não foi possível concluir agora. Tente de novo.",
 };
+
+/** Mensagem de uma falha ao gravar um item avulso (o 422 traz o motivo do servidor). */
+export function mensagemErroItem(e: ErroCatalogo): string {
+  if (e.erro === "invalido") return `O item não foi aceito pelo servidor${e.detalhe ? `: ${e.detalhe.replace(/\.$/, "")}` : ""}. Confira os campos e tente de novo.`;
+  if (e.erro === "sem-permissao") return "Seu papel não permite gravar no catálogo. Isso é do dono e dos projetistas.";
+  return MENSAGEM_ERRO[e.erro];
+}

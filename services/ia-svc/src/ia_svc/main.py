@@ -1,6 +1,6 @@
 """ia-svc (SPEC-006, ADR-0023, ADR-0024): FastAPI. Saúde, `GET /v1/ia/estado` (F5.0), `POST /v1/ia/gerar` (F5.1, SSE),
-`POST /v1/ia/revisar` (F5.2, SSE), `POST /v1/ia/perguntar` (F5.3, SSE) e o servidor MCP em `/mcp` com a PRM em
-`/.well-known/oauth-protected-resource/mcp` (F5.5, ADR-0026).
+`POST /v1/ia/revisar` (F5.2, SSE), `POST /v1/ia/perguntar` (F5.3, SSE), o servidor MCP em `/mcp` com a PRM em
+`/.well-known/oauth-protected-resource/mcp` (F5.5, ADR-0026) e `POST /v1/ia/sugerir-item` (F5.6, SSE, ADR-0027).
 
 Uvicorn: `uvicorn ia_svc.main:app` — `app` é criado sob demanda (PEP 562) a partir das variáveis de ambiente,
 para que importar este módulo nos testes não exija configuração.
@@ -39,6 +39,7 @@ from .gerar import RotaGerar
 from .grafos.gerar_layout import GrafoGerarLayout
 from .grafos.perguntar import GrafoPerguntar
 from .grafos.revisar_projeto import GrafoRevisarProjeto
+from .grafos.sugerir_item import GrafoSugerirItem
 from .identidade import Autenticador, Identidade, JwksIndisponivel, TokenInvalido, autenticador_oidc
 from .logs import NOME_SERVICO, agora_ms, configurar_logs
 from .modelo import ClienteModelo
@@ -48,6 +49,7 @@ from .prompts import Prompt, carregar_prompt
 from .revisao_core import ClienteRevisao, Revisor
 from .revisar import RotaRevisar
 from .servidor_mcp import montar_mcp
+from .sugerir import CatalogoDaEmpresa, RotaSugerirItem
 from .validacao_core import ClienteValidacao, Validador
 
 log = logging.getLogger("ia_svc")
@@ -138,6 +140,8 @@ def criar_app(
     buscador: Buscador | None = None,
     prompt_perguntar: Prompt | None = None,
     ferramentas_mcp: Ferramentas | None = None,
+    prompt_sugerir: Prompt | None = None,
+    catalogo_empresa: CatalogoDaEmpresa | None = None,
 ) -> FastAPI:
     grafo = GrafoGerarLayout(
         modelo,
@@ -149,11 +153,11 @@ def criar_app(
         revisor or ClienteRevisao(config.upstream_producao, creditos.http),
         prompt_revisar or carregar_prompt("revisar_projeto"),
     )
-    grafo_perguntar = GrafoPerguntar(
-        modelo,
-        buscador or ClienteConhecimento(config.upstream_projeto, creditos.http),
-        prompt_perguntar or carregar_prompt("perguntar"),
-    )
+    buscador = buscador or ClienteConhecimento(config.upstream_projeto, creditos.http)
+    grafo_perguntar = GrafoPerguntar(modelo, buscador, prompt_perguntar or carregar_prompt("perguntar"))
+    grafo_sugerir = GrafoSugerirItem(modelo, buscador, prompt_sugerir or carregar_prompt("sugerir_item"))
+    # Uma lista fechada de leituras (Z42) para o MCP e para a sugestão (que só lê `GET /v1/catalogo/itens`).
+    fontes = ClienteFontes(config.upstream_projeto, config.upstream_producao, creditos.http)
 
     @asynccontextmanager
     async def ciclo(_: FastAPI) -> AsyncIterator[None]:
@@ -166,6 +170,7 @@ def criar_app(
                 "ia.prompt.versao": grafo.prompt.rotulo,
                 "ia.prompt.versao.revisar": grafo_revisar.prompt.rotulo,
                 "ia.prompt.versao.perguntar": grafo_perguntar.prompt.rotulo,
+                "ia.prompt.versao.sugerir": grafo_sugerir.prompt.rotulo,
             },
         )
         async with AsyncExitStack() as pilha:
@@ -181,12 +186,13 @@ def criar_app(
     app.state.grafo_gerar = grafo
     app.state.grafo_revisar = grafo_revisar
     app.state.grafo_perguntar = grafo_perguntar
+    app.state.grafo_sugerir = grafo_sugerir
     # MCP (R13): reaproveita o autenticador OIDC do serviço (mesmas chaves em cache); sem IA, sem créditos.
     ciclo_mcp = montar_mcp(
         app,
         config,
         autenticar if isinstance(autenticar, Autenticador) else None,
-        ferramentas_mcp or Ferramentas(ClienteFontes(config.upstream_projeto, config.upstream_producao, creditos.http)),
+        ferramentas_mcp or Ferramentas(fontes),
     )
 
     @app.get("/healthz")
@@ -230,6 +236,8 @@ def criar_app(
     app.add_api_route("/v1/ia/revisar", rota_revisar, methods=["POST"], response_model=None)
     rota_perguntar = RotaPerguntar(autenticar, creditos, modelo, grafo_perguntar)
     app.add_api_route("/v1/ia/perguntar", rota_perguntar, methods=["POST"], response_model=None)
+    rota_sugerir = RotaSugerirItem(autenticar, creditos, modelo, grafo_sugerir, catalogo_empresa or fontes)
+    app.add_api_route("/v1/ia/sugerir-item", rota_sugerir, methods=["POST"], response_model=None)
 
     @app.exception_handler(StarletteHTTPException)
     async def erro_http(request: Request, exc: StarletteHTTPException) -> Response:

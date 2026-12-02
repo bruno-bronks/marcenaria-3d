@@ -537,4 +537,27 @@ CREATE POLICY isolamento ON catalogo.compatibilidade TO esquadro_app
 GRANT SELECT, INSERT, DELETE ON catalogo.compatibilidade TO esquadro_app;
 `,
   },
+  {
+    versao: 12,
+    nome: "créditos de IA: tipo sugestao (sugerir item de catálogo; SPEC-006 R6, R26, ADR-0027)",
+    sql: `
+-- A migração 9 criou o CHECK sem nome (o Postgres o chamou de consumo_ia_tipo_check). Para não depender do nome
+-- automático, remove todo CHECK de coluna única sobre "tipo" e cria de novo, agora com nome fixo.
+DO $m$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT con.conname FROM pg_constraint con
+    JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1]
+    WHERE con.conrelid = 'assinatura.consumo_ia'::regclass AND con.contype = 'c'
+      AND array_length(con.conkey, 1) = 1 AND att.attname = 'tipo'
+  LOOP
+    EXECUTE format('ALTER TABLE assinatura.consumo_ia DROP CONSTRAINT %I', r.conname);
+  END LOOP;
+END
+$m$;
+ALTER TABLE assinatura.consumo_ia ADD CONSTRAINT consumo_ia_tipo_check
+  CHECK (tipo IN ('geracao', 'revisao', 'pergunta', 'sugestao'));
+`,
+  },
 ];
