@@ -87,8 +87,11 @@ O `/mcp` fica no `ia-svc` (NodePort `30084`, só em `127.0.0.1`). Siga esta orde
    k3s kubectl -n argocd get application ia-svc                       # Synced / Healthy
    curl -s https://marcenaria.bronks.ia.br/.well-known/oauth-protected-resource/mcp   # JSON com "resource" e "authorization_servers"
    curl -si -X POST https://marcenaria.bronks.ia.br/mcp | grep -i www-authenticate   # 401 com resource_metadata="…"
-   ss -tlnp | grep 30084                                              # só 127.0.0.1
+   curl -s -o /dev/null -w '%{http_code}
+' http://127.0.0.1:30084/healthz   # 200 (o kube-proxy não abre socket: o ss não mostra a porta)
    ```
 6. **Claude**: em *Settings → Connectors → Add custom connector*, informe a URL `https://marcenaria.bronks.ia.br/mcp` e, em *Advanced settings*, o client id do passo 3, sem client secret. Depois chame `listar_projetos`.
+
+Antes de ativar, confira se a quota do namespace comporta o `ia-svc` (3 NodePorts, memória; `deploy/bootstrap/namespace-esquadro.yaml`). Ela não é sincronizada pelo Argo: aplique com `kubectl apply -f` ou `kubectl patch`. Sem isso o sync para em `exceeded quota: orcamento`.
 
 Se o `/mcp` responder `503 MCP_DESLIGADO`, o pod subiu sem o Secret `ia-mcp`. Rode o passo 3 de novo, e ele reinicia o pod.

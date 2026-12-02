@@ -30,4 +30,5 @@
 
 ## Confirmação
 - `services/ia-svc/tests/test_mcp.py`: 401 com `resource_metadata`, token de outro cliente recusado, papéis por ferramenta, `rate_limited` e Z42 (lista de saída).
-- Teste manual do Bronks: conectar o Claude ao `/mcp` com o *client id* e chamar `listar_projetos`.
+- Teste manual do Bronks: conectar o Claude ao `/mcp` com o *client id* e chamar `listar_projetos`. **Feito em 2026-12-02:** login pelo Zitadel com o cliente pré-registrado, as seis ferramentas listadas e `listar_projetos` devolveu os projetos da empresa. O token de acesso do Zitadel traz o `client_id` esperado.
+- Na ativação, a quota do namespace `esquadro` (`deploy/bootstrap/namespace-esquadro.yaml`) precisou de um terceiro NodePort e de mais memória para o `ia-svc`.
