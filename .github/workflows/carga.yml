@@ -1,0 +1,146 @@
+# Ensaio de carga (F6.1; F6-plano A1–A3): 40 usuários virtuais por 10 min sobre 150 empresas, limites iguais aos SLOs.
+# NUNCA contra a produção: tudo roda nesta máquina do GitHub — Postgres em service container, serviços compilados do
+# próprio commit, emissor OIDC de teste (chave gerada no job) — com a CPU limitada à da VPS (2 núcleos no total).
+# O job falha se um threshold do k6 falhar. Detalhes e limitações: testes/carga/README.md.
+name: carga
+on:
+  workflow_dispatch:
+    inputs:
+      vus:
+        description: "Usuários virtuais simultâneos (1 a 150)"
+        required: true
+        default: "40"
+      duracao:
+        description: "Duração do ensaio: minutos (1m a 30m) ou segundos (10s a 1800s)"
+        required: true
+        default: "10m"
+  schedule:
+    - cron: "0 7 * * 0"   # domingo, 04:00 BRT (UTC−3), uma hora depois do nightly
+permissions:
+  contents: read
+concurrency:
+  group: carga
+  cancel-in-progress: false
+
+jobs:
+  carga:
+    name: k6 — 150 empresas, CPU da VPS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      ENTRADA_VUS: ${{ inputs.vus || '40' }}            # via env: evita injeção de shell (Semgrep run-shell-injection)
+      ENTRADA_DURACAO: ${{ inputs.duracao || '10m' }}
+    services:
+      # Mesma versão do Postgres nativo da VPS (ADR-0014: 16.15). Banco descartável, só no loopback do runner, sem
+      # senha (trust): nenhum segredo no repositório. --cpus 0.7 + 1,3 núcleo dos serviços = os 2 núcleos da VPS.
+      postgres:
+        image: postgres:16.15-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --cpus 0.7
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Validar entradas e preparar pastas
+        run: |
+          erro_vus() { echo "::error::vus precisa ser um inteiro de 1 a 150"; exit 1; }
+          erro_duracao() { echo "::error::duracao precisa ser de 1m a 30m ou de 10s a 1800s"; exit 1; }
+          [[ "$ENTRADA_VUS" =~ ^[0-9]{1,3}$ ]] && (( ENTRADA_VUS >= 1 && ENTRADA_VUS <= 150 )) || erro_vus
+          if [[ "$ENTRADA_DURACAO" =~ ^([0-9]{1,2})m$ ]]; then (( BASH_REMATCH[1] >= 1 && BASH_REMATCH[1] <= 30 )) || erro_duracao
+          elif [[ "$ENTRADA_DURACAO" =~ ^([0-9]{1,4})s$ ]]; then (( BASH_REMATCH[1] >= 10 && BASH_REMATCH[1] <= 1800 )) || erro_duracao
+          else erro_duracao; fi
+          # Fora do checkout: tokens, chave de sessão e .env do ensaio nunca entram em artefato.
+          echo "CARGA_DIR=$RUNNER_TEMP/carga" >> "$GITHUB_ENV"
+          echo "RESULTADO_DIR=$RUNNER_TEMP/carga-resultado" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/carga" "$RUNNER_TEMP/carga-resultado"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.34.8
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter projeto-svc... --filter producao-svc... --filter bff...
+      - name: Build dos serviços (o mesmo dist/main.js das imagens)
+        run: pnpm --filter projeto-svc --filter producao-svc --filter bff build
+
+      - name: Banco (papéis e permissões da produção — ADR-0014)
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec -i "$PG_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q < testes/carga/preparar-banco.sql
+
+      - name: Emissor OIDC de teste (chave nasce e morre neste job)
+        run: |
+          # O projeto-svc só aceita issuer https://<domínio> sem porta: o emissor escuta na 443 de localhost.
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+          nohup node testes/carga/emissor.mjs > "$CARGA_DIR/emissor.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -fsS --cacert "$CARGA_DIR/tls.crt" -o /dev/null https://localhost/.well-known/openid-configuration 2>/dev/null && break
+            sleep 1
+          done
+          curl -fsS --cacert "$CARGA_DIR/tls.crt" -o /dev/null https://localhost/oauth/v2/keys || { cat "$CARGA_DIR/emissor.log"; exit 1; }
+          cat "$CARGA_DIR/emissor.log"
+
+      - name: Serviços com a CPU da VPS (systemd-run, CPUQuota)
+        run: bash testes/carga/subir-servicos.sh
+
+      - name: Semear 150 empresas pela API
+        run: node testes/carga/semear.mjs
+
+      - uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+        with:
+          k6-version: "2.4.0"
+
+      - name: Ensaio (k6) — falha se um threshold falhar
+        env:
+          BASE_URL: http://127.0.0.1:8080
+        run: |
+          set +e
+          VUS="$ENTRADA_VUS" DURACAO="$ENTRADA_DURACAO" k6 run --no-color testes/carga/cenarios.js
+          rc=$?
+          set -e
+          [[ -f "$RESULTADO_DIR/resumo.md" ]] && cat "$RESULTADO_DIR/resumo.md" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Uso de CPU e estrangulamento (cgroup)
+        if: always()
+        run: |
+          {
+            echo "### CPU dos serviços (cgroup v2)"
+            echo ""
+            echo "| Unidade | Cota | Uso total | Períodos estrangulados | Tempo estrangulado |"
+            echo "|---|---|---|---|---|"
+            for u in esquadrocarga.slice carga-projeto-svc.scope carga-producao-svc.scope carga-bff.scope; do
+              cg="$(systemctl show "$u" -p ControlGroup --value 2>/dev/null)"
+              [[ -n "$cg" && -f "/sys/fs/cgroup$cg/cpu.stat" ]] || continue
+              st="/sys/fs/cgroup$cg/cpu.stat"
+              v() { awk -v k="$1" '$1==k {print $2}' "$st"; }
+              echo "| $u | $(cat "/sys/fs/cgroup$cg/cpu.max") | $(( $(v usage_usec) / 1000000 )) s | $(v nr_throttled) de $(v nr_periods) | $(( $(v throttled_usec) / 1000000 )) s |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Encerrar serviços e emissor
+        if: always()
+        run: |
+          sudo systemctl stop carga-projeto-svc.scope carga-producao-svc.scope carga-bff.scope 2>/dev/null || true
+          pkill -f testes/carga/emissor.mjs || true
+          rm -f "$CARGA_DIR/tokens.json" "$CARGA_DIR/sessao.chave" "$CARGA_DIR"/*.env
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: carga-resultado
+          path: ${{ runner.temp }}/carga-resultado/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: carga-logs
+          path: ${{ runner.temp }}/carga/*.log   # só logs (Authorization e Cookie são removidos pelos serviços)
+          if-no-files-found: ignore

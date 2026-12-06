@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Ensaio de carga (F6.1): scripts Node e cenários k6. Fora do workspace pnpm; sem dependências.",
+  "type": "module"
+}
