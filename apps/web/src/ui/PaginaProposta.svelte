@@ -6,21 +6,24 @@
   import type { ProjetoEditor } from "@esquadro/editor-estado";
   import type { Cena } from "../viewer/cena";
   import { brl, medidas, n1 } from "../lib/formato";
-  import { corDosMateriais, ROTULO_VER_NO_ESPACO } from "../lib/ver-no-espaco";
-  import { temMedidasEstimadas } from "../lib/medidas-estimadas";
+  import { corDosMateriais, ROTULO_MOVEL_NA_FOTO, ROTULO_VER_NO_ESPACO } from "../lib/ver-no-espaco";
+    import { temMedidasEstimadas } from "../lib/medidas-estimadas";
   import VerNoEspaco from "./VerNoEspaco.svelte";
+  import type MovelNaFoto from "./MovelNaFoto.svelte";
   import {
     corDestaque, criarApiPropostaPublica, documentoNaProposta, ErroProposta, MENSAGENS, urlLogoProposta,
     type ApiPropostaPublica, type Decisao, type VisaoCliente,
   } from "../lib/proposta-publica";
 
-  let { token, api = criarApiPropostaPublica(), carregarCena = () => import("../viewer/cena"), carregarVisualizador }: {
+  let { token, api = criarApiPropostaPublica(), carregarCena = () => import("../viewer/cena"), carregarVisualizador, carregarMovelNaFoto = () => import("./MovelNaFoto.svelte") }: {
     token: string;
     api?: ApiPropostaPublica;
     /** Injetável para os testes de componente (jsdom não tem WebGL). */
     carregarCena?: () => Promise<{ Cena: typeof Cena }>;
     /** Injetável para os testes: carrega o <model-viewer> do "Ver no meu espaço" (veja VerNoEspaco). */
     carregarVisualizador?: () => Promise<unknown>;
+    /** Injetável para os testes: carrega o diálogo "Móvel na foto" (chunk à parte, só no clique — SPEC-008 R24). */
+    carregarMovelNaFoto?: () => Promise<{ default: typeof MovelNaFoto }>;
   } = $props();
 
   let proposta = $state.raw<VisaoCliente | null>(null);
@@ -45,6 +48,16 @@
   let verEspaco = $state(false);
   let botaoEspaco = $state<HTMLButtonElement>();
   const fecharVerNoEspaco = () => { verEspaco = false; botaoEspaco?.focus(); };
+  // Móvel na foto (F7.3b, SPEC-008 R24): o diálogo vem de um chunk à parte, baixado só no clique.
+  let Dialogo = $state.raw<typeof MovelNaFoto | null>(null);
+  let botaoFoto = $state<HTMLButtonElement>();
+  let falhaFoto = $state<string | null>(null);
+  async function abrirMovelNaFoto() {
+    falhaFoto = null;
+    try { Dialogo = (await carregarMovelNaFoto()).default; }
+    catch { falhaFoto = "Não foi possível abrir o “Móvel na foto” agora. Verifique a conexão e tente novamente."; }
+  }
+  const fecharMovelNaFoto = () => { Dialogo = null; botaoFoto?.focus(); };
 
   const reais = (centavos: number) => brl(centavos / 100);
   const data = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -194,8 +207,13 @@
 
       <div class="pp-grade">
         <div class="pp-visual">
-          <button type="button" class="pp-btn pp-espaco" bind:this={botaoEspaco} onclick={() => (verEspaco = true)}
-            disabled={!p.cena.modulos.length}>{ROTULO_VER_NO_ESPACO}</button>
+          <div class="pp-espacos">
+            <button type="button" class="pp-btn pp-espaco" bind:this={botaoEspaco} onclick={() => (verEspaco = true)}
+              disabled={!p.cena.modulos.length}>{ROTULO_VER_NO_ESPACO}</button>
+            <button type="button" class="pp-btn pp-espaco" bind:this={botaoFoto} onclick={abrirMovelNaFoto}
+              disabled={!p.cena.modulos.length}>{ROTULO_MOVEL_NA_FOTO}</button>
+          </div>
+          {#if falhaFoto}<p class="pp-erro" role="alert">{falhaFoto}</p>{/if}
           <section class="pp-3d" aria-label="Visualização 3D do projeto">
             <canvas bind:this={canvas} aria-label="Visualização 3D dos móveis da proposta. Arraste para girar e use dois dedos ou a roda do mouse para aproximar."></canvas>
             {#if erro3d}<p class="pp-aviso3d" role="status">{erro3d}</p>
@@ -260,6 +278,11 @@
     medidasEstimadas={temMedidasEstimadas(proposta.cena.ambiente)} aoFechar={fecharVerNoEspaco} {carregarVisualizador} />
 {/if}
 
+{#if Dialogo && proposta}
+  <Dialogo modulos={proposta.cena.modulos} cor={corDosMateriais(proposta.cena.materiais)} nomeMarcenaria={empresa?.nome ?? null}
+    medidasEstimadas={temMedidasEstimadas(proposta.cena.ambiente)} aoFechar={fecharMovelNaFoto} />
+{/if}
+
 <dialog bind:this={dialogo} class="pp-dialogo" aria-labelledby="pp-dlg-titulo" oncancel={(e) => { if (enviando) e.preventDefault(); }} onclose={() => { pedindo = null; }}>
   {#if pedindo}
     <form onsubmit={confirmar}>
@@ -316,7 +339,8 @@
   .pp-erro { color: var(--danger); font-weight: 600; margin: 10px 0 0; }
   .pp-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; }
   .pp-visual { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-  .pp-espaco { align-self: stretch; }
+  .pp-espacos { display: flex; gap: 10px; }
+  .pp-espaco { flex: 1; }
   .pp-3d { position: relative; height: 52vh; min-height: 280px; background: var(--stage); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .pp-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   .pp-dica, .pp-aviso3d { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0; padding: 4px 8px; font-size: 13px; border-radius: 4px; background: var(--surface); color: var(--ink); opacity: .92; text-align: center; }

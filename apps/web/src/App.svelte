@@ -126,7 +126,7 @@
       {#if aba === "mod"}<PainelModulos {editor} />{:else if aba === "cat"}<PainelCatalogo {editor} {conta} nuvem={catalogoNuvem} compatibilidade={compatibilidadeApi} {avisar} />{:else}<PainelAmbiente {editor} />{/if}
     </div>
   </aside>
-  <Palco {editor} {tema} />
+  <Palco {editor} {tema} nomeEmpresa={empresa.atual?.perfil.nome ?? null} />
   <aside class="panel right" aria-label="Propriedades"><Inspetor {editor} /></aside>
 </main>
 <Documentos {editor} {conta} {sync} {avisar} {empresa} />

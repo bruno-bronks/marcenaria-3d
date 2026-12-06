@@ -28,7 +28,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/lib/**/*.ts", "src/viewer/layout.ts", "build/markdown.ts", "build/legal.ts"],
-      exclude: ["src/lib/calculo.worker.ts"],   // só roda em navegador real: coberto pelo E2E
+      exclude: ["src/lib/calculo.worker.ts", "src/lib/movel-na-foto-render.ts"],   // só rodam em navegador real (worker, WebGL): cobertos pelo E2E
       thresholds: { lines: 85, branches: 80, functions: 85, statements: 85 },
     },
   },

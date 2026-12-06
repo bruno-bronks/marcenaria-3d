@@ -142,6 +142,19 @@ export interface Fonte { largura: number; altura: number; fechar(): void }
 /** Desenha a fonte em largura × altura sobre fundo branco e codifica em JPEG; null se não conseguiu. */
 export interface Codificador<F> { codificar(fonte: F, largura: number, altura: number, qualidade: number): Promise<Blob | null> }
 export interface NavegadorFotos<F extends Fonte = Fonte> extends Codificador<F> { abrir(arquivo: Blob): Promise<F | null> }
+/**
+ * Limites do preparo. Sem opções valem os do rascunho por fotos (1280 px, `BASE64_MAX`); o "móvel na foto" (SPEC-008 R17)
+ * usa 2048 px e fica na memória do aparelho, sem o limite do contrato de envio.
+ */
+export interface OpcoesPreparo {
+  /** Maior lado, em px (padrão `LADO_MAX`). */
+  ladoMax?: number;
+  /** Maior tamanho do JPEG em base64 (padrão `BASE64_MAX`). */
+  base64Max?: number;
+  /** Para onde a foto vai, nas mensagens de erro: "para {finalidade}" (padrão "o envio"). */
+  finalidade?: string;
+}
+
 export interface VideoAberto extends Fonte {
   /** Segundos; pode vir `Infinity`/`NaN` se o navegador não souber. */
   duracao: number;
@@ -154,13 +167,14 @@ export interface NavegadorVideo<V extends VideoAberto = VideoAberto> extends Cod
  * Codifica do maior lado permitido para baixo, e em cada lado da qualidade 0,8 para baixo, até caber em `BASE64_MAX`.
  * O resultado precisa ser JPEG de verdade (SOI) e sem metadados; se o navegador devolver outra coisa, não é enviado.
  */
-export async function codificarAteCaber<F>(fonte: F, largura: number, altura: number, c: Codificador<F>): Promise<{ dados: string; largura: number; altura: number } | null> {
-  let lado = Math.min(LADO_MAX, Math.max(largura, altura));
+export async function codificarAteCaber<F>(fonte: F, largura: number, altura: number, c: Codificador<F>, opcoes: OpcoesPreparo = {}): Promise<{ dados: string; largura: number; altura: number } | null> {
+  const base64Max = opcoes.base64Max ?? BASE64_MAX;
+  let lado = Math.min(opcoes.ladoMax ?? LADO_MAX, Math.max(largura, altura));
   for (;;) {
     const d = encaixar(largura, altura, lado);
     for (const q of QUALIDADES) {
       const blob = await c.codificar(fonte, d.largura, d.altura, q).catch(() => null);
-      if (!blob || blob.size <= 0 || tamanhoBase64(blob.size) > BASE64_MAX) continue;
+      if (!blob || blob.size <= 0 || tamanhoBase64(blob.size) > base64Max) continue;
       const bytes = new Uint8Array(await blob.arrayBuffer());
       if (!ehJpeg(bytes) || temMetadados(bytes)) return null;
       return { dados: bytesParaBase64(bytes), largura: d.largura, altura: d.altura };
@@ -170,7 +184,7 @@ export async function codificarAteCaber<F>(fonte: F, largura: number, altura: nu
   }
 }
 
-export async function prepararFoto<F extends Fonte>(arquivo: Blob & { name?: string }, nav: NavegadorFotos<F>, id: string, rotulo: string): Promise<ResultadoFoto> {
+export async function prepararFoto<F extends Fonte>(arquivo: Blob & { name?: string }, nav: NavegadorFotos<F>, id: string, rotulo: string, opcoes: OpcoesPreparo = {}): Promise<ResultadoFoto> {
   if (!ehArquivoFoto(arquivo)) return { ok: false, mensagem: `O arquivo ${nomeCurto(arquivo)} não é uma foto. Use JPEG, PNG ou WebP.` };
   if (arquivo.size <= 0) return { ok: false, mensagem: `O arquivo ${nomeCurto(arquivo)} está vazio.` };
   if (arquivo.size > FOTO_MAX_BYTES) return { ok: false, mensagem: `A foto ${nomeCurto(arquivo)} tem ${mb(arquivo.size)}; o limite para abrir é ${mb(FOTO_MAX_BYTES)}.` };
@@ -180,8 +194,8 @@ export async function prepararFoto<F extends Fonte>(arquivo: Blob & { name?: str
     const { largura, altura } = img;
     if (!(largura > 0 && altura > 0)) return { ok: false, mensagem: `Não foi possível ler as dimensões da foto ${nomeCurto(arquivo)}.` };
     if (largura * altura > FOTO_MAX_PIXELS) return { ok: false, mensagem: `A foto ${nomeCurto(arquivo)} tem pixels demais. Reduza e tente de novo.` };
-    const r = await codificarAteCaber(img, largura, altura, nav);
-    if (!r) return { ok: false, mensagem: `Não foi possível preparar a foto ${nomeCurto(arquivo)} para o envio. Tente outra foto.` };
+    const r = await codificarAteCaber(img, largura, altura, nav, opcoes);
+    if (!r) return { ok: false, mensagem: `Não foi possível preparar a foto ${nomeCurto(arquivo)} para ${opcoes.finalidade ?? "o envio"}. Tente outra foto.` };
     return { ok: true, imagem: { id, tipo: "image/jpeg", ...r, origem: "foto", rotulo, legenda: "" } };
   } finally { img.fechar(); }
 }
@@ -190,7 +204,7 @@ export async function prepararFoto<F extends Fonte>(arquivo: Blob & { name?: str
  * Extrai até `n` quadros espaçados de um vídeo local de até 60 s. `gerarId` dá o id de cada quadro.
  * Quadros que o navegador não consegue desenhar são pulados; nenhum quadro → mensagem.
  */
-export async function extrairQuadros<V extends VideoAberto>(arquivo: Blob & { name?: string }, nav: NavegadorVideo<V>, n: number, gerarId: () => string): Promise<ResultadoVideo> {
+export async function extrairQuadros<V extends VideoAberto>(arquivo: Blob & { name?: string }, nav: NavegadorVideo<V>, n: number, gerarId: () => string, opcoes: OpcoesPreparo = {}): Promise<ResultadoVideo> {
   if (!ehArquivoVideo(arquivo)) return { ok: false, mensagem: `O arquivo ${nomeCurto(arquivo)} não é um vídeo. Use MP4, MOV ou WebM.` };
   if (n < 1) return { ok: false, mensagem: `Já há ${MAX_IMAGENS} imagens. Remova alguma para extrair quadros do vídeo.` };
   if (arquivo.size <= 0) return { ok: false, mensagem: `O arquivo ${nomeCurto(arquivo)} está vazio.` };
@@ -205,7 +219,7 @@ export async function extrairQuadros<V extends VideoAberto>(arquivo: Blob & { na
     const imagens: ImagemPreparada[] = [];
     for (const t of instantesDosQuadros(v.duracao, Math.min(n, MAX_IMAGENS))) {
       if (!(await v.irPara(t).catch(() => false))) continue;
-      const r = await codificarAteCaber(v, v.largura, v.altura, nav);
+      const r = await codificarAteCaber(v, v.largura, v.altura, nav, opcoes);
       if (r) imagens.push({ id: gerarId(), tipo: "image/jpeg", ...r, origem: "video", rotulo: `Quadro em ${minutosSegundos(t)}`, legenda: "" });
     }
     if (!imagens.length) return { ok: false, mensagem: "Não foi possível extrair quadros deste vídeo. Tente em MP4 ou escolha fotos." };

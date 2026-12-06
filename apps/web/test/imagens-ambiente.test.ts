@@ -228,3 +228,48 @@ describe("extrairQuadros", () => {
     expect(await extrairQuadros(mp4, video(10, { falhaIrPara: [1, 2, 3, 4, 5, 6] }).n, 6, id)).toMatchObject({ ok: false, mensagem: expect.stringMatching(/extrair quadros/) });
   });
 });
+
+// F7.3b (SPEC-008 R17): o "móvel na foto" reaproveita o preparo com outro limite (2048 px) e outro limite de tamanho.
+describe("opções de preparo (móvel na foto)", () => {
+  const opcoes = { ladoMax: 2048, base64Max: 8_000_000, finalidade: "a marcação" };
+
+  it("sem opções, vale o limite do rascunho (1280 px); com ladoMax 2048, a foto de 4000 × 3000 sai com 2048 × 1536", async () => {
+    const padrao = nav(4000, 3000);
+    const a = await prepararFoto(arq(100, "image/jpeg", "a.jpg"), padrao.n, "x", "Foto");
+    expect(a).toMatchObject({ ok: true, imagem: { largura: LADO_MAX, altura: 960 } });
+    const grande = nav(4000, 3000);
+    const b = await prepararFoto(arq(100, "image/jpeg", "a.jpg"), grande.n, "x", "Foto", opcoes);
+    expect(b).toMatchObject({ ok: true, imagem: { largura: 2048, altura: 1536 } });
+    expect(grande.pedidos[0]).toMatchObject({ largura: 2048, altura: 1536 });
+  });
+
+  it("nunca amplia: uma foto de 1600 px continua com 1600 px", async () => {
+    const n = nav(1600, 1200);
+    expect(await prepararFoto(arq(100, "image/jpeg", "a.jpg"), n.n, "x", "Foto", opcoes)).toMatchObject({ ok: true, imagem: { largura: 1600, altura: 1200 } });
+  });
+
+  it("o limite de base64 também vem das opções: o que não cabe em 700 mil caracteres cabe em 8 milhões", async () => {
+    const pesada = () => nav(2048, 1536, { bytesPorPixel: 0.5 });   // ≈ 1,2 MB a 0,8 → base64 > 700 mil
+    const r1 = await prepararFoto(arq(100, "image/jpeg", "a.jpg"), pesada().n, "x", "Foto");
+    expect(r1).toMatchObject({ ok: true });
+    if (r1.ok) expect(r1.imagem.largura).toBeLessThan(2048);   // sem opções, reduz para caber no contrato
+    const r2 = await prepararFoto(arq(100, "image/jpeg", "a.jpg"), pesada().n, "x", "Foto", opcoes);
+    expect(r2).toMatchObject({ ok: true, imagem: { largura: 2048 } });
+  });
+
+  it("a finalidade aparece na mensagem de falha; o padrão continua “o envio”", async () => {
+    const impossivel = () => nav(3000, 3000, { bytesPorPixel: 50 }).n;
+    expect(await prepararFoto(arq(100, "image/png", "a.png"), impossivel(), "x", "Foto")).toMatchObject({ mensagem: expect.stringMatching(/para o envio\./) });
+    expect(await prepararFoto(arq(100, "image/png", "a.png"), impossivel(), "x", "Foto", { finalidade: "a marcação" })).toMatchObject({ mensagem: expect.stringMatching(/para a marcação\./) });
+  });
+
+  it("os quadros do vídeo também respeitam o lado máximo das opções", async () => {
+    const n: NavegadorVideo<VideoAberto> = {
+      abrirVideo: async () => ({ duracao: 12, largura: 3840, altura: 2160, fechar: () => {}, irPara: async () => true }),
+      codificar: async (_v, l, a, q) => jpegPreguicoso({ largura: l, altura: a, preenchimento: Math.ceil(l * a * 0.05 * q) }),
+    };
+    const r = await extrairQuadros(arq(100, "video/mp4", "v.mp4"), n, 6, () => "q", opcoes);
+    expect(r).toMatchObject({ ok: true });
+    if (r.ok) expect(r.imagens.every((i) => i.largura === 2048 && i.altura === 1152)).toBe(true);
+  });
+});

@@ -6,6 +6,8 @@ export const TIPO_GLB = "model/gltf-binary";
 export const TIPO_USDZ = "model/vnd.usdz+zip";
 
 export const ROTULO_VER_NO_ESPACO = "Ver no meu espaço";
+/** Botão ao lado do anterior (F7.3b, SPEC-008 R24). Fica aqui, e não em `movel-na-foto.ts`, para os botões não puxarem o diálogo para o chunk principal. */
+export const ROTULO_MOVEL_NA_FOTO = "Móvel na foto";
 /** R14: aparelho sem realidade aumentada pelo navegador. */
 export const MENSAGEM_SEM_AR = "Este aparelho não abre a realidade aumentada pelo navegador. No celular, use o Chrome no Android ou o Safari no iPhone.";
 /** R15: projeto com `room.medidasEstimadas`. */
