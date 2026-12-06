@@ -149,6 +149,7 @@
   <button class="btn" type="button" onclick={abrirLista}>Projetos</button>
   <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>
   <label class="btn" for="importarArquivo">Importar projeto<input id="importarArquivo" class="sr" type="file" accept=".json,application/json" onchange={importar} /></label>
+  <a class="btn ghost" href="/ajuda" target="_blank" rel="noopener" title="Guias passo a passo do Esquadro (abre em nova aba)">Ajuda<span class="sr"> (abre em nova aba)</span></a>
   <button class="btn ghost" type="button" onclick={aoTrocarTema} aria-label="Alternar tema claro ou escuro" aria-pressed={tema === "dark"}>◐</button>
   <Conta {conta} {avisar} />
   <AvisoDemonstracao {conta} />
@@ -224,6 +225,7 @@
 </dialog>
 
 <style>
+  a.btn { color: inherit; text-decoration: none; }
   .sec { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 4px 0 8px; }
   .sec + .lista { margin-bottom: 14px; }
   .vazio { color: var(--muted); font-size: 14px; margin: 0 0 8px; }

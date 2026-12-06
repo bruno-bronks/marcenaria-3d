@@ -13,6 +13,8 @@ COPY packages/editor-estado/src packages/editor-estado/src
 COPY apps/web apps/web
 # Fonte única das páginas /termos e /privacidade (geradas no build). Exige "!docs/legal" no .dockerignore da raiz.
 COPY docs/legal docs/legal
+# Fonte única das páginas /ajuda e /ajuda/<tema> (F6.2). Exige "!docs/ajuda" no .dockerignore da raiz.
+COPY docs/ajuda docs/ajuda
 RUN pnpm --filter @esquadro/web exec vite build
 
 FROM nginxinc/nginx-unprivileged:1.30.4-alpine AS runtime

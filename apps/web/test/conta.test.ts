@@ -184,6 +184,18 @@ describe("modo demonstração (meio-termo)", () => {
     return { criarUrl };
   }
 
+  it("F6.2: a barra do topo tem o link Ajuda, que abre /ajuda em nova aba sem dar acesso à janela de origem (com e sem login)", async () => {
+    for (const estado of [{ autenticado: true, usuario: { nome: "B" } }, { autenticado: false }] as const) {
+      await barra(estado);
+      const link = screen.getByRole("link", { name: /^Ajuda/ }) as HTMLAnchorElement;
+      expect(link.getAttribute("href")).toBe("/ajuda");
+      expect(link.target).toBe("_blank");
+      expect(link.rel).toContain("noopener");
+      expect(link.textContent).toContain("(abre em nova aba)");
+      cleanup();
+    }
+  });
+
   it("botão Documentos rola até a seção e põe o foco nela", async () => {
     const secao = document.createElement("section");
     secao.id = "documentos"; secao.tabIndex = -1;

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em andamento (plano de 2026-12-06): F6.1, F6.2 e F6.3 começam pelas partes que não dependem do Bronks |
+| Status | F6.1, F6.2 e F6.3 entregues (2026-12-06); pentest, LGPD e assinatura eletrônica dependem do Bronks |
 | Requisitos | RNF-001, RNF-004, RNF-010; documentação de usuário e página de status (roadmap F6) |
 | Referências | [observabilidade.md](../12-observabilidade/observabilidade.md) (SLOs), [requisitos-nao-funcionais.md](../01-requisitos/requisitos-nao-funcionais.md), [roadmap-fases.md](roadmap-fases.md) |
 | Critério de saída (parte técnica) | Carga-alvo (40 usuários simultâneos, 150 empresas) dentro dos SLOs de latência num ambiente com a CPU limitada à da VPS; ajuda publicada em `/ajuda`; página de status pública com sonda de fora da Hostinger |
@@ -23,7 +23,7 @@
 |---|---|---|
 | F6.1 — Testes de carga | Cenários k6: editor (abrir, salvar e sincronizar projeto), catálogo, orçamento (calcular e emitir), exportação, proposta pública; 40 usuários virtuais por 10 min sobre 150 empresas semeadas; *thresholds* dos SLOs de latência (leitura < 300 ms, escrita < 800 ms, corte < 2 s no p95) e erro < 0,5%; *workflow* manual e semanal; relatório no resumo do job | Não |
 | F6.2 — Documentação de usuário | `docs/ajuda/`: primeiros passos, projeto e módulos, catálogo, plano de corte, orçamento e proposta, produção e arquivos para a CNC, equipe e plano, IA, "Ver no meu espaço", "Móvel na foto", perguntas frequentes. Páginas `/ajuda` geradas no build; link no editor | Revisar o texto |
-| F6.3 — Página de status | Sonda externa a cada 5 min (site, `bff` `/readyz`, página pública); histórico de 90 dias em JSON no ramo `status`; página estática com disponibilidade por dia; aviso por *issue* quando cai | Ligar o GitHub Pages; domínio próprio (`status.`) é opcional |
+| F6.3 — Página de status | Sonda externa a cada 5 min (site, API pela rota pública da proposta com token que nunca existe, login e conector do Claude; detalhes em [status/README.md](../../status/README.md)); histórico de 90 dias em JSON no ramo `status`; página estática com disponibilidade por dia; aviso por *issue* quando cai | Ligar o GitHub Pages; domínio próprio (`status.`) é opcional |
 
 ## 3. Fora desta parte (dependem do Bronks)
 - Teste de invasão externo e correções.

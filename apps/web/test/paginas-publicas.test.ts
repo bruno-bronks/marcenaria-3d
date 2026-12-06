@@ -57,7 +57,7 @@ describe("CSP por rota (nginx.conf)", () => {
   it("F7.2: todo location que define CSP libera blob: em connect-src (o <model-viewer> lê o GLB por fetch) e nada mais além de 'self'", () => {
     const todas = [...conf.matchAll(/location\s+([^{]+?)\s*\{/g)].map((m) => m[1]!.trim());
     const comCsp = todas.filter((ref) => csp(bloco(ref)) !== undefined);
-    expect(comCsp).toHaveLength(4);   // cadastro, cadastro.html, termos/privacidade e o fallback; o nível do servidor tem a sua, conferida abaixo
+    expect(comCsp).toHaveLength(6);   // cadastro, cadastro.html, termos/privacidade, ajuda (índice e temas) e o fallback; o nível do servidor tem a sua, conferida abaixo
     for (const ref of comCsp) expect(diretivas(csp(bloco(ref))).get("connect-src"), `location ${ref}`).toBe("'self' blob:");
     expect(diretivas(csp(conf.slice(conf.indexOf("server {"), conf.indexOf("location = /healthz")))).get("connect-src")).toBe("'self' blob:");
     // sem origem externa de dados e sem worker blob: (Draco/KTX2/Meshopt não são usados pelo modelo do Esquadro)
@@ -83,6 +83,54 @@ describe("CSP por rota (nginx.conf)", () => {
     const re = new RegExp(ref!.replace(/^~ /, ""));
     for (const ok of ["/termos", "/privacidade", "/termos.html", "/privacidade.html"]) expect(re.test(ok), ok).toBe(true);
     for (const nao of ["/termos/", "/termos-x", "/x/termos", "/privacidade.htm"]) expect(re.test(nao), nao).toBe(false);
+  });
+
+  describe("/ajuda e /ajuda/<tema> (F6.2)", () => {
+    const refIndice = () => [...conf.matchAll(/location\s+(~\s+\^\/ajuda\([^{]*?)\s*\{/g)][0]?.[1]?.trim();
+    const refTema = () => [...conf.matchAll(/location\s+(~\s+\^\/ajuda\/\([^{]*?)\s*\{/g)][0]?.[1]?.trim();
+    const regex = (ref: string) => new RegExp(ref.replace(/^~ /, ""));
+
+    it("o índice é servido por ajuda.html, com ou sem .html e barra final, e não pelo fallback do editor", () => {
+      const ref = refIndice();
+      expect(ref).toBeDefined();
+      const corpo = bloco(ref!);
+      expect(corpo).toContain("try_files /ajuda.html =404");
+      const re = regex(ref!);
+      for (const ok of ["/ajuda", "/ajuda.html", "/ajuda/"]) expect(re.test(ok), ok).toBe(true);
+      for (const nao of ["/ajuda/catalogo", "/ajudar", "/x/ajuda", "/ajuda.htm", "/ajuda//"]) expect(re.test(nao), nao).toBe(false);
+    });
+
+    it("cada tema é servido por ajuda/<tema>.html, com ou sem .html, e tema inexistente dá 404", () => {
+      const ref = refTema();
+      expect(ref).toBeDefined();
+      const corpo = bloco(ref!);
+      expect(corpo).toContain("try_files /ajuda/$1.html =404");
+      const re = regex(ref!);
+      for (const ok of ["/ajuda/catalogo", "/ajuda/catalogo.html", "/ajuda/plano-de-corte", "/ajuda/ver-no-meu-espaco"]) expect(re.exec(ok)?.[1], ok).toBe(ok.split("/")[2]!.replace(".html", ""));
+      for (const nao of ["/ajuda/", "/ajuda/catalogo/", "/ajuda/Catalogo", "/ajuda/a/b", "/ajuda/..%2f", "/ajuda/c_d"]) expect(re.test(nao), nao).toBe(false);
+      expect(corpo).not.toContain("index.html");
+    });
+
+    it("as duas locations têm a mesma CSP do editor (sem origem externa) e todos os cabeçalhos das páginas legais", () => {
+      const legal = bloco(Array.from(conf.matchAll(/location\s+(~\s+[^{]*termos[^{]*?)\s*\{/g))[0]![1]!.trim());
+      for (const ref of [refIndice()!, refTema()!]) {
+        const corpo = bloco(ref);
+        expect(csp(corpo), ref).toBe(csp(bloco("/")));
+        expect(csp(corpo), ref).not.toMatch(/https?:|cloudflare|unsafe-eval/);
+        expect(diretivas(csp(corpo)).get("script-src"), ref).toBe("'self'");
+        expect(cabecalho(corpo, "Cache-Control"), ref).toBe("no-cache");
+        for (const nome of ["X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy", "Cross-Origin-Opener-Policy"]) {
+          expect(cabecalho(corpo, nome), `${ref} ${nome}`).toBe(cabecalho(legal, nome));
+        }
+        expect(cabecalho(corpo, "X-Content-Type-Options")).toBe("nosniff");
+        expect(cabecalho(corpo, "Referrer-Policy")).toBe("no-referrer");
+      }
+    });
+
+    it("as locations da ajuda vêm antes do fallback do SPA", () => {
+      expect(conf.indexOf(refIndice()!)).toBeLessThan(conf.search(/location \/ \{/));
+      expect(conf.indexOf(refTema()!)).toBeLessThan(conf.search(/location \/ \{/));
+    });
   });
 
   it("o fallback do SPA continua só em location /, depois das rotas públicas", () => {
@@ -117,9 +165,9 @@ describe("service worker (public/sw.js)", () => {
     };
   }
 
-  it("não intercepta /cadastro, /termos e /privacidade (com ou sem .html e barra final)", () => {
+  it("não intercepta /cadastro, /termos, /privacidade e /ajuda (com ou sem .html e barra final)", () => {
     const sw = carregar();
-    for (const p of ["/cadastro", "/cadastro.html", "/cadastro/", "/termos", "/termos.html", "/privacidade", "/privacidade.html"]) {
+    for (const p of ["/cadastro", "/cadastro.html", "/cadastro/", "/termos", "/termos.html", "/privacidade", "/privacidade.html", "/ajuda", "/ajuda.html", "/ajuda/", "/ajuda/catalogo", "/ajuda/catalogo.html", "/ajuda/plano-de-corte"]) {
       expect(sw.interceptou(`https://esquadro.test${p}`), p).toBe(false);
     }
     expect(sw.interceptou("https://esquadro.test/cadastro?origem=x")).toBe(false);
@@ -133,6 +181,8 @@ describe("service worker (public/sw.js)", () => {
     expect(sw.interceptou("https://esquadro.test/")).toBe(true);
     expect(sw.interceptou("https://esquadro.test/assets/index-abc.js", { mode: "no-cors" })).toBe(true);
     expect(sw.interceptou("https://esquadro.test/cadastro-x")).toBe(true);   // só as rotas exatas são públicas
+    expect(sw.interceptou("https://esquadro.test/ajudar")).toBe(true);
+    expect(sw.interceptou("https://esquadro.test/ajuda/a/b")).toBe(true);
   });
 });
 

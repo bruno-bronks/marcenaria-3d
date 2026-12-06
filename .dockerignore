@@ -6,6 +6,7 @@
 **/*.log
 docs/*
 !docs/legal
+!docs/ajuda
 esquadro.html
 infra
 deploy

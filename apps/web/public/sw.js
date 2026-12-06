@@ -1,7 +1,7 @@
 // Service worker do editor (RNF-053: funciona offline após o primeiro acesso).
 // Estratégia "rede primeiro, cache como reserva": online, sempre a versão nova; offline, a última vista.
 // Chamadas de API (/v1/), login (/auth/), links públicos (/p/ — o token está na URL), as páginas públicas fora do editor
-// (/cadastro, /termos, /privacidade: precisam da rede, têm CSP própria e não podem cair no editor em cache) e outras origens nunca passam por aqui.
+// (/cadastro, /termos, /privacidade, /ajuda e /ajuda/<tema>: precisam da rede, têm CSP própria e não podem cair no editor em cache) e outras origens nunca passam por aqui.
 // v2: trocar o nome apaga os caches antigos na ativação (inclui navegações a /p/o/<token> guardadas pela v1).
 const CACHE = "esquadro-editor-v2";
 
@@ -13,7 +13,7 @@ self.addEventListener("activate", (e) => {
   })());
 });
 
-const PAGINAS_PUBLICAS = /^\/(cadastro|termos|privacidade)(\.html)?\/?$/;
+const PAGINAS_PUBLICAS = /^\/(cadastro|termos|privacidade|ajuda)(\.html)?\/?$|^\/ajuda\/[a-z0-9-]+(\.html)?$/;
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;

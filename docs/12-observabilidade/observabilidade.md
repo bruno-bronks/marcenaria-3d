@@ -21,7 +21,7 @@
 | IA — validade | % de propostas que passam no core | 95 % | SPEC-006 R14 |
 | IA — latência | % de gerações concluídas em < 20 s | 95 % | RNF-073 |
 | Front | % de sessões com LCP < 2,5 s (RUM) | 75 % (p75) | RNF-003 |
-| Sonda externa | verificação sintética a cada 1 min de `app.` e `api./readyz` de fora da Hostinger | 99,5 % | RNF-010 |
+| Sonda externa | verificação sintética de fora da Hostinger (GitHub Actions, a cada 5 min; F6.3, [status/README.md](../../status/README.md)) do site, da API, do login e do conector | 99,5 % | RNF-010 |
 
 SLOs definidos como código com **Sloth** (ou Pyrra) → regras Prometheus de *recording* e *burn rate*.
 
