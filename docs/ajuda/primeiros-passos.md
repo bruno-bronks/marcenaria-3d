@@ -50,7 +50,7 @@ Clique em **Projetos** para ver a lista.
 
 - **Abrir** troca para o projeto escolhido.
 - **Duplicar o projeto aberto** cria uma cópia para você testar variações.
-- **Arquivar** libera uma vaga do plano. O projeto continua guardado e pode voltar com **Desarquivar**.
+- **Arquivar** tira o projeto da lista de ativos. Ele continua guardado e pode voltar com **Desarquivar**. Arquivar não devolve a vaga de projetos novos do mês.
 - **Excluir** apaga um projeto que só existe neste navegador. Isso não pode ser desfeito. Se o projeto está na nuvem, o botão se chama **Remover daqui** e só tira a cópia deste navegador.
 - **Baixar e abrir** traz para este navegador um projeto que está na nuvem, mas ainda não está aqui.
 

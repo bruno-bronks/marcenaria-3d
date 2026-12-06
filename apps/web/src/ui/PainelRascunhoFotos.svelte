@@ -6,7 +6,7 @@
   import { onDestroy, tick } from "svelte";
   import { TIPOS_MODULO } from "@esquadro/core";
   import type { Editor } from "../lib/editor.svelte";
-  import { dataRenovacao, sobreposicoes, type CreditosIa } from "../lib/ia";
+  import { consultas, dataRenovacao, sobreposicoes, type CreditosIa } from "../lib/ia";
   import {
     LEGENDA_MAX, MAX_IMAGENS, VIDEO_MAX_SEGUNDOS, ehArquivoVideo, extrairQuadros, navegadorFotosReal, navegadorVideoReal, prepararFoto, vagas,
     type ImagemPreparada, type NavegadorFotos, type NavegadorVideo, type Fonte, type VideoAberto,
@@ -22,7 +22,7 @@
     navFotos = navegadorFotosReal as NavegadorFotos<Fonte>, navVideo = navegadorVideoReal as NavegadorVideo<VideoAberto> }: {
     editor: Editor;
     creditos?: CreditosIa | null;
-    /** A IA está disponível (créditos e provedor); indisponível: o botão fica desabilitado com a dica (R12). */
+    /** A IA está disponível (plano, consultas e provedor); indisponível: o botão fica desabilitado com a dica (R12). */
     disponivel?: boolean;
     /** Outra ação da IA em andamento: não dispara uma segunda ao mesmo tempo. */
     bloqueado?: boolean;
@@ -232,17 +232,17 @@
 
       <p class="msg lgpd" role="note" data-testid="rf-lgpd">{AVISO_LGPD}</p>
       <p class="creditos" data-testid="rf-custo">
-        Cada rascunho usa <b>{num(CUSTO_RASCUNHO)} créditos</b>; se falhar, os créditos voltam.{#if creditos} Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}{/if}
+        Cada rascunho usa <b>{consultas(CUSTO_RASCUNHO)}</b>; se falhar, a consulta volta.{#if creditos} Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}{/if}
       </p>
       <div class="acoes">
         {#if fase === "enviando"}
           <button class="btn" type="button" onclick={cancelar}>Cancelar</button>
         {:else}
-          <button class="btn pri" type="submit" bind:this={botao} disabled={!podeEnviar}>Gerar rascunho ({num(CUSTO_RASCUNHO)} créditos)</button>
+          <button class="btn pri" type="submit" bind:this={botao} disabled={!podeEnviar}>Gerar rascunho ({consultas(CUSTO_RASCUNHO)})</button>
         {/if}
       </div>
       {#if !disponivel}<p class="hint" data-testid="rf-dica">O assistente de IA está indisponível no momento. O restante do editor segue funcionando.</p>
-      {:else if semCreditos}<p class="hint" data-testid="rf-dica">Não há créditos de IA suficientes neste mês para um rascunho ({num(CUSTO_RASCUNHO)} créditos).</p>
+      {:else if semCreditos}<p class="hint" data-testid="rf-dica">{creditos?.plano === null ? "Sem plano ativo: assine um plano para usar a IA." : "Sem consultas de IA neste mês."}</p>
       {:else if !imagens.length}<p class="hint" data-testid="rf-dica">Escolha pelo menos uma foto ou um vídeo.</p>
       {:else if refInvalida}<p class="hint" data-testid="rf-dica">Informe a medida de referência em milímetros, de {mm(REFERENCIA_MM_MIN)} a {mm(REFERENCIA_MM_MAX)}, ou escolha "Sem medida de referência".</p>{/if}
     </form>

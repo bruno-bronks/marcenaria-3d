@@ -8,7 +8,7 @@ import { fonteValida, type FonteCitada } from "./perguntar";
 export const REF_MIN = 2;
 export const REF_MAX = 40;   // padrão Ref do contrato ∩ limite do catálogo da empresa (core: 40)
 export const DESCRICAO_ITEM_MAX = 300;
-/** Crédito de cada sugestão (R6, tipo `sugestao`): a tabela do core está em décimos de crédito. */
+/** Consultas de cada sugestão (R6 v1.8, tipo `sugestao`): a tabela do core está em décimos de consulta. */
 export const CUSTO_SUGESTAO = CUSTO_IA_DECIMOS.sugestao / 10;
 /** Padrão `Ref` do contrato. */
 export const REF_PADRAO = /^[A-Z0-9][A-Z0-9._-]{1,39}$/;
@@ -97,7 +97,7 @@ export function sugestaoValida(s: unknown, ref: string): s is SugestaoItem {
 export interface OpcoesSugerir {
   onProgresso?: (p: ProgressoSugestao) => void;
   signal?: AbortSignal;
-  /** Renovação dos créditos (de `/v1/ia/estado`), para a mensagem do 429. */
+  /** Renovação das consultas (de `/v1/ia/estado`), para a mensagem do 429. */
   renovaEm?: string | null;
   f?: typeof fetch;
 }

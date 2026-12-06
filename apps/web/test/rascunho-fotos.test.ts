@@ -139,8 +139,8 @@ describe("gerarRascunho (SSE)", () => {
       [413, {}, /fotos ficaram grandes demais/],
       [422, { codigo: "REQUISICAO_INVALIDA" }, /de 1 a 6 fotos/],
       [403, {}, /papel não permite gerar rascunho por fotos/],
-      [429, { codigo: "IA_LIMITE_PLANO", renovaEm: "2027-01-01T03:00:00Z" }, /créditos de IA deste mês acabaram\. Eles renovam em 1 de janeiro/],
-      [503, { codigo: "IA_INDISPONIVEL" }, /indisponível.*Os créditos foram devolvidos/],
+      [429, { codigo: "IA_LIMITE_PLANO", renovaEm: "2027-01-01T03:00:00Z" }, /consultas de IA deste mês acabaram\. Elas renovam em 1 de janeiro/],
+      [503, { codigo: "IA_INDISPONIVEL" }, /indisponível.*A consulta foi devolvida/],
       [503, {}, /indisponível no momento/],
       [401, {}, /sessão expirou/],
     ];
@@ -150,11 +150,11 @@ describe("gerarRascunho (SSE)", () => {
     }
   });
 
-  it("evento erro do fluxo (créditos devolvidos), fim sem rascunho e sem rede", async () => {
+  it("evento erro do fluxo (consulta devolvida), fim sem rascunho e sem rede", async () => {
     const erro = await gerarRascunho({ imagens: [img()] }, { f: (async () => fluxo([sse("erro", { codigo: "IA_RECUSADA" })])) as unknown as typeof fetch });
     expect(erro).toMatchObject({ ok: false, codigo: "IA_RECUSADA", mensagem: expect.stringMatching(/sem pessoas nem documentos/) });
     const saida = await gerarRascunho({ imagens: [img()] }, { f: (async () => fluxo([sse("erro", { codigo: "IA_SAIDA_INVALIDA" })])) as unknown as typeof fetch });
-    expect(saida).toMatchObject({ ok: false, mensagem: expect.stringMatching(/créditos foram devolvidos/) });
+    expect(saida).toMatchObject({ ok: false, mensagem: expect.stringMatching(/consulta foi devolvida/) });
     const curto = await gerarRascunho({ imagens: [img()] }, { f: (async () => fluxo([sse("progresso", { etapa: "gerando", tentativa: 1 })])) as unknown as typeof fetch });
     expect(curto).toMatchObject({ ok: false, mensagem: expect.stringMatching(/terminou antes do rascunho/) });
     const semRede = await gerarRascunho({ imagens: [img()] }, { f: (async () => { throw new TypeError("rede"); }) as unknown as typeof fetch });
@@ -176,9 +176,9 @@ describe("gerarRascunho (SSE)", () => {
   });
 
   it("mensagemDeErro: códigos do rascunho", () => {
-    expect(mensagemDeErro(null, { codigo: "IA_INDISPONIVEL" }, null, "rascunho").mensagem).toMatch(/créditos foram devolvidos/);
+    expect(mensagemDeErro(null, { codigo: "IA_INDISPONIVEL" }, null, "rascunho").mensagem).toMatch(/consulta foi devolvida/);
     expect(mensagemDeErro(500, null, null, "rascunho").mensagem).toMatch(/montar o rascunho/);
-    expect(CUSTO_RASCUNHO).toBe(2);
+    expect(CUSTO_RASCUNHO).toBe(1);
   });
 });
 
@@ -248,7 +248,7 @@ const contaCom = async (papeis: string[] | null | "offline") => {
   return c;
 };
 const pronto = () => new Promise((r) => setTimeout(r, 20));
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12, restantes: 48, renovaEm: "2027-01-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12, restantes: 48, renovaEm: "2027-01-01T03:00:00Z" } };
 /** Navegador de fotos simulado: qualquer foto vira um JPEG pequeno sem EXIF. */
 const navFotos: NavegadorFotos<Fonte> = {
   abrir: async () => ({ largura: 4000, altura: 3000, fechar: () => {} }),
@@ -263,13 +263,13 @@ async function escolher(arquivos: File[]) {
 }
 
 describe("PainelRascunhoFotos", () => {
-  it("aviso LGPD, custo de 2 créditos e botão só com imagem; referência fora da faixa desabilita", async () => {
+  it("aviso LGPD, custo de 1 consulta e botão só com imagem; referência fora da faixa desabilita", async () => {
     const ed = await criar();
     render(PainelRascunhoFotos, { editor: ed, creditos: estadoOk.creditos, navFotos });
     expect(screen.getByTestId("rf-lgpd").textContent).toBe(AVISO_LGPD);
-    expect(screen.getByTestId("rf-custo").textContent).toMatch(/2 créditos/);
+    expect(screen.getByTestId("rf-custo").textContent).toMatch(/1 consulta/);
     expect(screen.getByText(/sem uma medida conhecida, o rascunho fica impreciso/)).toBeTruthy();
-    const botao = () => screen.getByRole("button", { name: "Gerar rascunho (2 créditos)" }) as HTMLButtonElement;
+    const botao = () => screen.getByRole("button", { name: "Gerar rascunho (1 consulta)" }) as HTMLButtonElement;
     expect(botao().disabled).toBe(true);
     await escolher([foto(), foto("b.jpg")]);
     expect(screen.getAllByTestId("rf-imagem")).toHaveLength(2);
@@ -295,17 +295,17 @@ describe("PainelRascunhoFotos", () => {
     expect(screen.getByTestId("rf-problemas").textContent).toMatch(/não é uma foto/);
   });
 
-  it("sem IA (R12) ou sem créditos suficientes: botão desabilitado com a explicação", async () => {
+  it("sem IA (R12) ou sem consultas suficientes: botão desabilitado com a explicação", async () => {
     const ed = await criar();
     const a = render(PainelRascunhoFotos, { editor: ed, disponivel: false, navFotos });
     await escolher([foto()]);
     expect((screen.getByRole("button", { name: /Gerar rascunho/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("rf-dica").textContent).toMatch(/indisponível/);
     a.unmount();
-    render(PainelRascunhoFotos, { editor: ed, creditos: { ...estadoOk.creditos, restantes: 1.8 }, navFotos });
+    render(PainelRascunhoFotos, { editor: ed, creditos: { ...estadoOk.creditos, restantes: 0.8 }, navFotos });
     await escolher([foto()]);
     expect((screen.getByRole("button", { name: /Gerar rascunho/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("rf-dica").textContent).toMatch(/créditos de IA suficientes/);
+    expect(screen.getByTestId("rf-dica").textContent).toMatch(/Sem consultas de IA/);
   });
 
   it("conferência: diff do ambiente, módulos, aberturas e pontos marcados como estimados; só aplica no clique", async () => {
@@ -316,7 +316,7 @@ describe("PainelRascunhoFotos", () => {
     render(PainelRascunhoFotos, { editor: ed, creditos: estadoOk.creditos, navFotos, f, aoTerminar });
     await escolher([foto()]);
     await fireEvent.input(screen.getByLabelText("Legenda (opcional)"), { target: { value: "parede da pia" } });
-    await fireEvent.click(screen.getByRole("button", { name: "Gerar rascunho (2 créditos)" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Gerar rascunho (1 consulta)" }));
     const painel = await screen.findByTestId("rf-rascunho");
     await vi.waitFor(() => expect(aoTerminar).toHaveBeenCalled());
     const corpo = JSON.parse(((f as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1] as RequestInit).body as string);

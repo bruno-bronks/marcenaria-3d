@@ -8,8 +8,9 @@ export const DESCRICAO_MIN = 10;
 export const DESCRICAO_MAX = 8000;
 export const MAX_MODULOS = 40;
 
-export interface CreditosIa { plano: string; limite: number; usados: number; restantes: number; renovaEm: string }
-export type MotivoIndisponivel = "sem-chave" | "provedor-indisponivel" | "sem-creditos";
+/** Consultas de IA do mês (contrato `CreditosIa`; toda ação vale 1 consulta). `plano` null = sem plano (situação expirada). */
+export interface CreditosIa { plano: string | null; limite: number; usados: number; restantes: number; renovaEm: string }
+export type MotivoIndisponivel = "sem-chave" | "provedor-indisponivel" | "plano-expirado" | "sem-creditos";
 export interface EstadoIa { disponivel: boolean; motivo: MotivoIndisponivel | null; creditos: CreditosIa | null }
 
 export interface ModuloProposto {
@@ -45,11 +46,17 @@ export type ResultadoGerar = { ok: true; proposta: PropostaLayout } | FalhaIa;
 // ---------- mensagens ----------
 
 const fmtData = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "America/Sao_Paulo" });
-/** "1 de dezembro" a partir do instante de renovação dos créditos (fuso de Brasília). */
+/** "1 de dezembro" a partir do instante de renovação das consultas (fuso de Brasília). */
 export function dataRenovacao(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? null : fmtData.format(d);
+}
+
+/** "1 consulta", "2 consultas", "0,8 consulta" (histórico de antes da v1.8 tem frações). */
+export function consultas(n: number): string {
+  const v = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(n);
+  return `${v} ${n >= 2 || n === 0 ? "consultas" : "consulta"}`;
 }
 
 export type AcaoIa = "gerar" | "revisar" | "perguntar" | "sugerir" | "rascunho";
@@ -57,37 +64,37 @@ export type AcaoIa = "gerar" | "revisar" | "perguntar" | "sugerir" | "rascunho";
 const MENSAGEM_PADRAO = "Não foi possível gerar a proposta agora. Tente de novo em instantes.";
 const MENSAGEM_PADRAO_REVISAO = "Não foi possível revisar o projeto agora. Tente de novo em instantes.";
 const MENSAGEM_POR_CODIGO: Record<string, string> = {
-  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma proposta válida desta vez. O crédito foi devolvido. Tente descrever o ambiente de outro jeito.",
-  IA_RECUSADA: "O assistente recusou este pedido. O crédito foi devolvido. Reescreva a descrição focando no ambiente e nos móveis.",
-  IA_INDISPONIVEL: "O assistente de IA está indisponível no momento. O crédito foi devolvido. O editor continua funcionando; tente de novo em alguns minutos.",
-  IA_PROPOSTA_INVALIDA: "A proposta não passou na validação de engenharia, então não foi mostrada. O crédito foi devolvido. Tente de novo ou detalhe melhor as medidas.",
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma proposta válida desta vez. A consulta foi devolvida. Tente descrever o ambiente de outro jeito.",
+  IA_RECUSADA: "O assistente recusou este pedido. A consulta foi devolvida. Reescreva a descrição focando no ambiente e nos móveis.",
+  IA_INDISPONIVEL: "O assistente de IA está indisponível no momento. A consulta foi devolvida. O editor continua funcionando; tente de novo em alguns minutos.",
+  IA_PROPOSTA_INVALIDA: "A proposta não passou na validação de engenharia, então não foi mostrada. A consulta foi devolvida. Tente de novo ou detalhe melhor as medidas.",
 };
 const MENSAGEM_PADRAO_PERGUNTA = "Não foi possível responder agora. Tente de novo em instantes.";
 const MENSAGEM_POR_CODIGO_PERGUNTA: Record<string, string> = {
-  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma resposta válida desta vez. O crédito foi devolvido. Tente reformular a pergunta.",
-  IA_RECUSADA: "O assistente recusou esta pergunta. O crédito foi devolvido. Reformule falando de materiais, ferragens e do catálogo.",
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma resposta válida desta vez. A consulta foi devolvida. Tente reformular a pergunta.",
+  IA_RECUSADA: "O assistente recusou esta pergunta. A consulta foi devolvida. Reformule falando de materiais, ferragens e do catálogo.",
   IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
 };
 // F5.6 (R26): sugerir item de catálogo.
 const MENSAGEM_PADRAO_SUGESTAO = "Não foi possível sugerir o item agora. Tente de novo em instantes.";
 const MENSAGEM_POR_CODIGO_SUGESTAO: Record<string, string> = {
-  CATALOGO_REF_EXISTENTE: "Essa referência já está no catálogo (da empresa ou de referência). Nenhum crédito foi usado.",
-  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma sugestão válida desta vez. O crédito foi devolvido. Tente de novo ou descreva melhor o item.",
-  IA_RECUSADA: "O assistente recusou este pedido. O crédito foi devolvido. Descreva o item falando só do material ou da ferragem.",
+  CATALOGO_REF_EXISTENTE: "Essa referência já está no catálogo (da empresa ou de referência). Nenhuma consulta foi usada.",
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar uma sugestão válida desta vez. A consulta foi devolvida. Tente de novo ou descreva melhor o item.",
+  IA_RECUSADA: "O assistente recusou este pedido. A consulta foi devolvida. Descreva o item falando só do material ou da ferragem.",
   IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
 };
 // F5.7 (R27): rascunho por fotos e vídeo.
 const MENSAGEM_PADRAO_RASCUNHO = "Não foi possível montar o rascunho agora. Tente de novo em instantes.";
 const MENSAGEM_POR_CODIGO_RASCUNHO: Record<string, string> = {
-  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar um rascunho válido desta vez. Os créditos foram devolvidos. Tente com outras fotos ou informe uma medida de referência.",
-  IA_RECUSADA: "O assistente recusou estas imagens. Os créditos foram devolvidos. Use fotos só do ambiente, sem pessoas nem documentos.",
-  IA_INDISPONIVEL: "O assistente de IA está indisponível no momento. Os créditos foram devolvidos. O editor continua funcionando; tente de novo em alguns minutos.",
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar um rascunho válido desta vez. A consulta foi devolvida. Tente com outras fotos ou informe uma medida de referência.",
+  IA_RECUSADA: "O assistente recusou estas imagens. A consulta foi devolvida. Use fotos só do ambiente, sem pessoas nem documentos.",
+  IA_INDISPONIVEL: "O assistente de IA está indisponível no momento. A consulta foi devolvida. O editor continua funcionando; tente de novo em alguns minutos.",
   CORPO_GRANDE_DEMAIS: "As fotos ficaram grandes demais para o envio (4,5 MB no total). Use menos fotos e tente de novo.",
-  IA_PROPOSTA_INVALIDA: "O rascunho não passou na validação de engenharia, então não foi mostrado. Os créditos foram devolvidos. Tente com outras fotos.",
+  IA_PROPOSTA_INVALIDA: "O rascunho não passou na validação de engenharia, então não foi mostrado. A consulta foi devolvida. Tente com outras fotos.",
 };
 const MENSAGEM_POR_CODIGO_REVISAO: Record<string, string> = {
-  IA_SAIDA_INVALIDA: "O assistente não conseguiu concluir a revisão desta vez. O crédito foi devolvido. Tente de novo em instantes; a revisão técnica gratuita continua valendo.",
-  IA_RECUSADA: "O assistente recusou revisar este projeto. O crédito foi devolvido. A revisão técnica gratuita continua valendo.",
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu concluir a revisão desta vez. A consulta foi devolvida. Tente de novo em instantes; a revisão técnica gratuita continua valendo.",
+  IA_RECUSADA: "O assistente recusou revisar este projeto. A consulta foi devolvida. A revisão técnica gratuita continua valendo.",
   IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
 };
 
@@ -114,7 +121,12 @@ export function mensagemDeErro(status: number | null, problema: ProblemaIa | nul
   }
   if (status === 429) {
     const quando = dataRenovacao(problema?.renovaEm ?? renovaEm);
-    return { mensagem: `Os créditos de IA deste mês acabaram.${quando ? ` Eles renovam em ${quando}.` : " Eles renovam no início do próximo mês."}`, codigo: codigo ?? "IA_LIMITE_PLANO" };
+    return { mensagem: `As consultas de IA deste mês acabaram.${quando ? ` Elas renovam em ${quando}.` : " Elas renovam no início do próximo mês."}`, codigo: codigo ?? "IA_LIMITE_PLANO" };
+  }
+  // SPEC-007 R9c (v1.5): sem plano (teste ou carência vencidos), a IA não roda. O texto do servidor diz qual dos dois.
+  if (status === 402 || codigo === "PLANO_EXPIRADO") {
+    const detalhe = typeof problema?.detail === "string" && problema.detail.trim() ? problema.detail.trim() : null;
+    return { mensagem: detalhe ?? PLANO_EXPIRADO_IA, codigo: codigo ?? "PLANO_EXPIRADO" };
   }
   if (status === 409 && acao === "sugerir") return { mensagem: MENSAGEM_POR_CODIGO_SUGESTAO.CATALOGO_REF_EXISTENTE!, codigo: codigo ?? "CATALOGO_REF_EXISTENTE" };
   if (status === 413 && acao === "rascunho") return { mensagem: MENSAGEM_POR_CODIGO_RASCUNHO.CORPO_GRANDE_DEMAIS!, codigo: codigo ?? "CORPO_GRANDE_DEMAIS" };
@@ -132,16 +144,19 @@ export function mensagemDeErro(status: number | null, problema: ProblemaIa | nul
   return { mensagem: mensagemPadrao(acao), codigo };
 }
 
+const PLANO_EXPIRADO_IA = "Sem plano ativo. Assine um plano para continuar usando a IA.";
+
 /** Texto curto de por que o assistente não está disponível (SPEC-006 R12; UC-02). */
 export function dicaIndisponivel(e: EstadoIa): string {
+  if (e.motivo === "plano-expirado") return PLANO_EXPIRADO_IA;
   if (e.motivo === "sem-creditos") {
     const quando = dataRenovacao(e.creditos?.renovaEm);
-    return `Os créditos de IA deste mês acabaram.${quando ? ` Eles renovam em ${quando}.` : ""}`;
+    return `As consultas de IA deste mês acabaram.${quando ? ` Elas renovam em ${quando}.` : ""}`;
   }
   return "Assistente indisponível no momento. O restante do editor segue funcionando normalmente.";
 }
 
-// ---------- estado e créditos ----------
+// ---------- estado e consultas ----------
 
 export async function estadoIa(f: typeof fetch = (...a) => fetch(...a)): Promise<EstadoIa | null> {
   try {

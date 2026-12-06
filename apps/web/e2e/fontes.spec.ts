@@ -5,7 +5,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { pdfMinimo } from "./pdf-minimo";
 
 const sse = (evento: string, dados: unknown) => `event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`;
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
 const DOC_A = "44444444-4444-4444-8444-444444444444";
 const DOC_NOVO = "55555555-5555-4555-8555-555555555555";
 const doc = (o: Record<string, unknown> = {}) => ({
@@ -67,7 +67,7 @@ async function abrirIa(page: Page) {
   await expect(page.getByRole("list", { name: "Módulos do projeto" }).getByRole("listitem")).toHaveCount(8);
   await page.getByRole("tab", { name: "Assistente IA" }).click();
 }
-const botaoPerguntar = (page: Page) => page.getByRole("button", { name: "Perguntar (0,2 crédito)" });
+const botaoPerguntar = (page: Page) => page.getByRole("button", { name: "Perguntar (1 consulta)" });
 async function perguntar(page: Page, texto = "Qual a carga da corrediça de 450 mm?") {
   await page.getByLabel("Sua pergunta").fill(texto);
   await botaoPerguntar(page).click();
@@ -80,7 +80,7 @@ const semViolacoes = async (page: Page, seletor: string) => {
 test("perguntar: progresso, resposta com chips [1] e [2], fontes com tipo e local; clicar no chip destaca a fonte", async ({ page }) => {
   const s = await simular(page);
   await abrirIa(page);
-  await expect(page.getByTestId("perg-creditos")).toContainText("0,2 crédito");
+  await expect(page.getByTestId("perg-creditos")).toContainText("1 consulta");
   await expect(botaoPerguntar(page)).toBeDisabled();
   await page.getByLabel("Sua pergunta").fill("Qual a carga da corrediça de 450 mm?");
   await expect(page.getByText("36 / 1.000")).toBeVisible();
@@ -109,16 +109,16 @@ test("perguntar: progresso, resposta com chips [1] e [2], fontes com tipo e loca
   await expect(fontes.nth(0)).toHaveAttribute("aria-current", "true");
   await expect(fontes.nth(1)).not.toHaveAttribute("aria-current", "true");
 
-  await expect(page.getByTestId("perg-rodape")).toContainText("Usou 0,2 crédito");
+  await expect(page.getByTestId("perg-rodape")).toContainText("Usou 1 consulta");
   await semViolacoes(page, "[data-testid='perguntar']");
 });
 
-test("perguntar: 'Não encontrei isso nas fontes.' sem execução mostra 'Nenhum crédito usado'", async ({ page }) => {
+test("perguntar: 'Não encontrei isso nas fontes.' sem execução mostra 'Nenhuma consulta usada'", async ({ page }) => {
   await simular(page, { perguntar: (r) => r.fulfill({ headers: { "content-type": "text/event-stream" }, body: fluxo(naoAchou) }) });
   await abrirIa(page);
   await perguntar(page, "Qual o prazo de entrega do fornecedor?");
   await expect(page.getByTestId("perg-nao-encontrei")).toHaveText("Não encontrei isso nas fontes.");
-  await expect(page.getByTestId("perg-rodape")).toContainText("Nenhum crédito usado");
+  await expect(page.getByTestId("perg-rodape")).toContainText("Nenhuma consulta usada");
   await expect(page.getByTestId("perg-chip")).toHaveCount(0);
   await expect(page.getByTestId("perg-fontes")).toHaveCount(0);
 });
@@ -133,11 +133,11 @@ test("o texto do modelo é só texto: HTML na resposta não vira elemento", asyn
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
 });
 
-test("perguntar com erro: o crédito volta e a mensagem é clara", async ({ page }) => {
+test("perguntar com erro: a consulta volta e a mensagem é clara", async ({ page }) => {
   await simular(page, { perguntar: (r) => r.fulfill({ headers: { "content-type": "text/event-stream" }, body: sse("progresso", { etapa: "respondendo", tentativa: 1 }) + sse("erro", { type: "about:blank", title: "x", status: 422, codigo: "IA_SAIDA_INVALIDA" }) }) });
   await abrirIa(page);
   await perguntar(page);
-  await expect(page.getByTestId("perg-erro")).toContainText("crédito foi devolvido");
+  await expect(page.getByTestId("perg-erro")).toContainText("consulta foi devolvida");
   await expect(page.getByTestId("perg-resposta")).toHaveCount(0);
   await expect(botaoPerguntar(page)).toBeEnabled();
 });

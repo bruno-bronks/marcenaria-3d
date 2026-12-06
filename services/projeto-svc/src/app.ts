@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
-import { CORE_VERSION } from "@esquadro/core";
+import { CORE_VERSION, mesDeReferenciaIa } from "@esquadro/core";
 import type { Config } from "./config";
 import type { RepositorioProjetos } from "./application/projetos";
 import { registrarRotasProjetos } from "./adapters/in/http/rotas-projetos";
@@ -78,10 +78,21 @@ export function criarApp({ config, verificacoes, projetos, catalogo, compatibili
 
   app.get("/v1/info", async () => ({ servico: NOME_SERVICO, versao: config.versao, coreVersion: CORE_VERSION }));
 
-  // Limite de projetos ativos do plano efetivo (R9c), quando o módulo de assinatura está ligado.
-  const limiteDeProjetos = assinatura ? async (tenant: string) => { const e = await assinatura.estado(tenant); return { plano: e.efetivo.plano, limite: e.plano.projetosAtivos }; } : undefined;
+  // Limite de projetos novos no mês do plano efetivo (R9c, Z48), quando o módulo de assinatura está ligado.
+  const limiteDeProjetos = assinatura ? async (tenant: string) => {
+    const e = await assinatura.estado(tenant);
+    const mes = mesDeReferenciaIa(e.instante);
+    return {
+      plano: e.plano ? { id: e.plano.id, nome: e.plano.nome } : null,
+      jaPagou: e.fatos.planoPago !== null,
+      limite: { maximo: e.plano ? e.plano.projetosNoMes : 0, desdeMs: mes.inicioMs, ateMs: mes.renovaEmMs, agoraMs: e.instante },
+    };
+  } : undefined;
   if (projetos && autenticar) registrarRotasProjetos(app, { repo: projetos, autenticar, problema, limiteDeProjetos });
-  if (projetos && assinatura && autenticar) registrarRotasAssinatura(app, { servico: assinatura, contarProjetosAtivos: (t) => projetos.contarAtivos(t), autenticar, problema, agora });
+  if (projetos && assinatura && autenticar) registrarRotasAssinatura(app, {
+    servico: assinatura, contarProjetosNoMes: (t, desde, ate) => projetos.contarCriadosNoMes(t, desde, ate), autenticar, problema, agora,
+    consultasIaUsadas: creditosIa ? async (t) => (await creditosIa.saldo(t)).usados / 10 : undefined,
+  });
   if (creditosIa && autenticar) registrarRotasCreditosIa(app, { servico: creditosIa, autenticar, problema });
   if (catalogo && autenticar) registrarRotasCatalogo(app, { repo: catalogo, compatibilidade, autenticar, problema });
   if (comercial && autenticar) registrarRotasComercial(app, { repo: comercial, autenticar, problema, agora });

@@ -610,7 +610,7 @@ async def test_ref_conhecida_409_sem_debito_sem_busca_e_sem_modelo(
     assert r.headers["content-type"].startswith("application/problem+json")
     corpo = r.json()
     assert (corpo["codigo"], corpo["instance"]) == ("CATALOGO_REF_EXISTENTE", ROTA)
-    assert corpo["detail"] == f"A referência {ref.upper()} já está no {origem}. Nenhum crédito foi usado."
+    assert corpo["detail"] == f"A referência {ref.upper()} já está no {origem}. Nenhuma consulta foi usada."
     assert debitos(projeto) == []
     assert falso.chamadas == []
     assert buscador.chamadas == []

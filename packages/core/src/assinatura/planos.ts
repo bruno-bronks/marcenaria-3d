@@ -1,40 +1,60 @@
-// Planos e assinatura (SPEC-007 R9–R11, Z29–Z31, ADR-0021). Funções puras: o plano efetivo é calculado no instante
-// da leitura, sem job que mude status. O mesmo código roda no projeto-svc e no editor.
+// Planos e assinatura (SPEC-007 R9–R11a v1.5, Z29–Z31, Z47, Z48, ADR-0021, ADR-0031). Funções puras: o plano efetivo
+// é calculado no instante da leitura, sem job que mude status. O mesmo código roda no projeto-svc e no editor.
 
-export const IDS_PLANO = ["inicial", "oficina", "industria"] as const;
+export const IDS_PLANO = ["bronze", "prata", "ouro"] as const;
 export type PlanoId = (typeof IDS_PLANO)[number];
 export type Ciclo = "mensal" | "anual";
-export type Situacao = "cortesia" | "ativa" | "carencia" | "teste" | "gratuita";
+/** `expirada`: teste vencido ou carência vencida, sem plano (R9b, passo 5): só leitura. Não há plano gratuito. */
+export type Situacao = "cortesia" | "ativa" | "carencia" | "teste" | "expirada";
 
 export interface Plano {
   id: PlanoId;
   nome: string;
-  /** Centavos por mês (0 = grátis). */
+  /** Centavos por mês. */
   mensal: number;
-  /** Centavos pelo ano; null = sem ciclo anual. */
+  /** Centavos pelo ano (12 meses); null = sem ciclo anual. */
   anual: number | null;
   /** null = sem limite. */
   usuarios: number | null;
-  projetosAtivos: number | null;
-  /** Créditos de IA por mês (SPEC-006 R6); 0 = sem IA. */
+  /** Projetos criados no mês corrente de Brasília (Z48), inclusive duplicados, importados e arquivados; null = sem limite. */
+  projetosNoMes: number | null;
+  /** Consultas de IA por mês (SPEC-006 R6); 0 = sem IA. */
   creditosIa: number;
 }
 
-/** R9: valores PROVISÓRIOS (a cobrança só abre com os definitivos). Anual = 10 mensalidades. */
+/** R9 (v1.5, decisão do Bronks em 2026-12-06): anual = 10 mensalidades. */
 export const PLANOS_PADRAO: readonly Plano[] = [
-  { id: "inicial", nome: "Inicial", mensal: 0, anual: null, usuarios: 1, projetosAtivos: 3, creditosIa: 5 },
-  { id: "oficina", nome: "Oficina", mensal: 14_900, anual: 149_000, usuarios: 5, projetosAtivos: 50, creditosIa: 60 },
-  { id: "industria", nome: "Indústria", mensal: 39_900, anual: 399_000, usuarios: 20, projetosAtivos: null, creditosIa: 250 },
+  { id: "bronze", nome: "Bronze", mensal: 29_700, anual: 297_000, usuarios: 1, projetosNoMes: 3, creditosIa: 1 },
+  { id: "prata", nome: "Prata", mensal: 39_700, anual: 397_000, usuarios: 2, projetosNoMes: 5, creditosIa: 3 },
+  { id: "ouro", nome: "Ouro", mensal: 54_900, anual: 549_000, usuarios: 3, projetosNoMes: 10, creditosIa: 5 },
 ];
 
+/** Plano da cortesia (R9a) e do teste (R9a, 7 dias). */
+export const PLANO_CORTESIA: PlanoId = "ouro";
+export const PLANO_TESTE: PlanoId = "bronze";
+
 export const DIA_MS = 86_400_000;
-export const TESTE_DIAS = 14;
+export const TESTE_DIAS = 7;
 export const CARENCIA_DIAS = 7;
-/** R11: avisos ao dono. */
+/** R11: avisos ao dono (a partir do 5º dia do teste = 3 dias antes do fim). */
 export const AVISO_TESTE_DIAS = 3;
 export const AVISO_VENCIMENTO_DIAS = 7;
+/** R11a / Z47: a conta de teste nunca paga é excluível 24 h depois do fim do teste. */
+export const EXCLUSAO_ESPERA_MS = 24 * 3_600_000;
 /** Valor mínimo de um link da InfinitePay (R$ 1,00). */
 export const VALOR_MINIMO = 100;
+
+/**
+ * Ids antigos (ADR-0021, até a v1.4) lidos de dados gravados antes da migração 14 ou de caches antigos (ADR-0031 §1):
+ * `oficina` → `prata`, `industria` → `ouro`. `inicial` nunca foi plano pago (era o piso gratuito): vira "sem plano pago",
+ * e o plano efetivo sai do teste ou fica `expirada`, conforme `fimTeste`. Qualquer outro valor também vira null.
+ */
+export const IDS_PLANO_ANTIGOS: Readonly<Record<string, PlanoId | null>> = { oficina: "prata", industria: "ouro", inicial: null };
+export function planoDoIdGravado(id: string | null | undefined): PlanoId | null {
+  if (id === null || id === undefined) return null;
+  if ((IDS_PLANO as readonly string[]).includes(id)) return id as PlanoId;
+  return Object.prototype.hasOwnProperty.call(IDS_PLANO_ANTIGOS, id) ? IDS_PLANO_ANTIGOS[id]! : null;
+}
 
 /** Fatos guardados (o resto é calculado). Instantes em ms desde a época. */
 export interface Assinatura {
@@ -42,25 +62,28 @@ export interface Assinatura {
   fimTeste: number;
   planoPago: PlanoId | null;
   fimPago: number | null;
+  /** R9a / R11a: gravado no cadastro, nunca muda. Ausente = false (empresas anteriores aos Termos v2026-12). */
+  excluirAoFimDoTeste?: boolean;
 }
 
-export interface Efetivo { plano: PlanoId; situacao: Situacao; fimCarencia: number | null }
+export interface Efetivo { plano: PlanoId | null; situacao: Situacao; fimCarencia: number | null }
 
 /** Z29 — função total de (assinatura, agora). Ordem de R9b. */
 export function planoEfetivo(a: Assinatura, agora: number): Efetivo {
-  if (a.cortesia) return { plano: "industria", situacao: "cortesia", fimCarencia: null };
+  if (a.cortesia) return { plano: PLANO_CORTESIA, situacao: "cortesia", fimCarencia: null };
+  let fimCarencia: number | null = null;
   if (a.fimPago !== null && a.planoPago !== null) {
-    const fimCarencia = a.fimPago + CARENCIA_DIAS * DIA_MS;
+    fimCarencia = a.fimPago + CARENCIA_DIAS * DIA_MS;
     if (agora <= a.fimPago) return { plano: a.planoPago, situacao: "ativa", fimCarencia };
     if (agora <= fimCarencia) return { plano: a.planoPago, situacao: "carencia", fimCarencia };
   }
-  if (agora < a.fimTeste) return { plano: "oficina", situacao: "teste", fimCarencia: null };
-  return { plano: "inicial", situacao: "gratuita", fimCarencia: null };
+  if (agora < a.fimTeste) return { plano: PLANO_TESTE, situacao: "teste", fimCarencia: null };
+  return { plano: null, situacao: "expirada", fimCarencia };
 }
 
 export type Aviso = { tipo: "teste_acabando" | "vencimento_proximo" | "carencia"; ate: number } | null;
 
-/** R11: o que avisar ao dono agora. */
+/** R11: o que avisar ao dono agora. A situação `expirada` não é aviso: é estado (o app mostra a faixa por ela). */
 export function avisoDaAssinatura(a: Assinatura, agora: number): Aviso {
   const e = planoEfetivo(a, agora);
   if (e.situacao === "carencia") return { tipo: "carencia", ate: e.fimCarencia! };
@@ -69,9 +92,18 @@ export function avisoDaAssinatura(a: Assinatura, agora: number): Aviso {
   return null;
 }
 
-/** Assinatura nova (R9a): 14 dias de teste a partir de agora. */
-export const novaAssinatura = (agora: number, cortesia = false): Assinatura =>
-  ({ cortesia, fimTeste: agora + TESTE_DIAS * DIA_MS, planoPago: null, fimPago: null });
+/** Assinatura nova (R9a): 7 dias de teste do Bronze a partir de agora. */
+export const novaAssinatura = (agora: number, cortesia = false, excluirAoFimDoTeste = false): Assinatura =>
+  ({ cortesia, fimTeste: agora + TESTE_DIAS * DIA_MS, planoPago: null, fimPago: null, excluirAoFimDoTeste });
+
+/**
+ * Z47 — a empresa pode ser excluída pela rotina da F8.2: marcada no cadastro, sem cortesia, nunca pagou (o plano pago só
+ * nasce de um crédito confirmado, Z30) e já se passaram 24 h do fim do teste. Pura: a rotina confere de novo na transação.
+ */
+export function excluivel(a: Assinatura, agora: number): boolean {
+  return a.excluirAoFimDoTeste === true && !a.cortesia && a.planoPago === null && a.fimPago === null
+    && agora >= a.fimTeste + EXCLUSAO_ESPERA_MS;
+}
 
 export function planoPorId(planos: readonly Plano[], id: PlanoId): Plano {
   const p = planos.find((x) => x.id === id);
@@ -81,6 +113,22 @@ export function planoPorId(planos: readonly Plano[], id: PlanoId): Plano {
 
 /** Cabe mais um? (Z, PodeCrescer) — `null` = sem limite. */
 export const podeCrescer = (limite: number | null, emUso: number) => limite === null || emUso < limite;
+
+/** Recursos limitados pelo plano (PodeCrescer, R9c). */
+export type Recurso = "projetosNoMes" | "usuarios" | "consultasIa";
+export function limiteDoRecurso(p: Plano, r: Recurso): number | null {
+  return r === "projetosNoMes" ? p.projetosNoMes : r === "usuarios" ? p.usuarios : p.creditosIa;
+}
+export type Crescimento = { ok: true } | { ok: false; motivo: "expirado" } | { ok: false; motivo: "limite"; limite: number };
+/**
+ * PodeCrescer (Z): sem plano efetivo (`expirada`) → PLANO_EXPIRADO; uso no limite → PLANO_LIMITE_*.
+ * `plano` é o plano efetivo já resolvido na tabela (null = sem plano).
+ */
+export function verificarCrescimento(plano: Plano | null, recurso: Recurso, emUso: number): Crescimento {
+  if (plano === null) return { ok: false, motivo: "expirado" };
+  const limite = limiteDoRecurso(plano, recurso);
+  return podeCrescer(limite, emUso) ? { ok: true } : { ok: false, motivo: "limite", limite: limite! };
+}
 
 // Calendário civil (gregoriano proléptico, UTC) sem relógio: algoritmo "days from civil" de Howard Hinnant.
 function diasDeCivil(ano: number, mes: number, dia: number): number {   // mes 1–12
@@ -118,7 +166,7 @@ export function somarMeses(instante: number, meses: number): number {
 export const mesesDoCiclo = (c: Ciclo) => (c === "anual" ? 12 : 1);
 export const NOME_CICLO: Record<Ciclo, string> = { mensal: "mensal", anual: "anual" };
 
-/** Valor de uma cobrança em centavos; null = combinação inexistente (plano grátis ou sem anual). */
+/** Valor de uma cobrança em centavos; null = combinação inexistente (sem anual ou abaixo do mínimo). */
 export function valorDoCiclo(p: Plano, c: Ciclo): number | null {
   const v = c === "anual" ? p.anual : p.mensal;
   return v !== null && v >= VALOR_MINIMO ? v : null;
@@ -151,24 +199,24 @@ export function validarPlanos(bruto: unknown): Plano[] {
     if (typeof p.nome !== "string" || !p.nome.trim()) throw new Error(`PLANOS: ${p.id} sem nome`);
     if (!Number.isInteger(p.mensal) || (p.mensal as number) < 0) throw new Error(`PLANOS: ${p.id} com mensal inválido`);
     if (!inteiroOuNulo(p.anual, VALOR_MINIMO)) throw new Error(`PLANOS: ${p.id} com anual inválido`);
-    if (!inteiroOuNulo(p.usuarios, 1) || !inteiroOuNulo(p.projetosAtivos, 1)) throw new Error(`PLANOS: ${p.id} com limite inválido`);
+    if (!inteiroOuNulo(p.usuarios, 1) || !inteiroOuNulo(p.projetosNoMes, 1)) throw new Error(`PLANOS: ${p.id} com limite inválido`);
     if (!Number.isInteger(p.creditosIa) || (p.creditosIa as number) < 0) throw new Error(`PLANOS: ${p.id} com creditosIa inválido`);
     return {
       id: p.id as PlanoId, nome: p.nome.trim(), mensal: p.mensal as number, anual: p.anual as number | null,
-      usuarios: p.usuarios as number | null, projetosAtivos: p.projetosAtivos as number | null, creditosIa: p.creditosIa as number,
+      usuarios: p.usuarios as number | null, projetosNoMes: p.projetosNoMes as number | null, creditosIa: p.creditosIa as number,
     };
   });
   for (const id of IDS_PLANO) if (lista.filter((p) => p.id === id).length !== 1) throw new Error(`PLANOS: ${id} precisa aparecer uma vez`);
-  if (planoPorId(lista, "inicial").mensal !== 0) throw new Error("PLANOS: o inicial é grátis");
-  for (const id of ["oficina", "industria"] as const) if (planoPorId(lista, id).mensal < VALOR_MINIMO) throw new Error(`PLANOS: ${id} precisa custar pelo menos R$ 1,00`);
+  // Não há plano gratuito (R9): todos têm cobrança mensal de pelo menos R$ 1,00.
+  for (const id of IDS_PLANO) if (planoPorId(lista, id).mensal < VALOR_MINIMO) throw new Error(`PLANOS: ${id} precisa custar pelo menos R$ 1,00`);
   return IDS_PLANO.map((id) => planoPorId(lista, id));
 }
 
-// Créditos de IA (SPEC-006 R6, Z38, ADR-0023 §6). Valores em DÉCIMOS de crédito, sempre inteiros.
+// Consultas de IA (SPEC-006 R6 v1.8, Z38, ADR-0023 §6, ADR-0031 §2). Valores em DÉCIMOS de consulta, sempre inteiros
+// (a unidade do banco continua em décimos: o histórico guarda débitos de 0,2 de antes da v1.8).
 
-/** Custo de cada uso em décimos de crédito: geração e revisão valem 1 crédito; pergunta e sugestão de item
- *  de catálogo (SPEC-006 R26, ADR-0027), 0,2; rascunho por fotos (SPEC-006 R27, ADR-0028), 2 (provisório). */
-export const CUSTO_IA_DECIMOS = { geracao: 10, revisao: 10, pergunta: 2, sugestao: 2, rascunho: 20 } as const;
+/** Custo de cada uso em décimos: toda ação de IA vale 1 consulta (v1.8). O tipo continua registrado, para relatório. */
+export const CUSTO_IA_DECIMOS = { geracao: 10, revisao: 10, pergunta: 10, sugestao: 10, rascunho: 10 } as const;
 export type TipoUsoIa = keyof typeof CUSTO_IA_DECIMOS;
 export const TIPOS_USO_IA = Object.keys(CUSTO_IA_DECIMOS) as readonly TipoUsoIa[];
 
@@ -180,11 +228,11 @@ export interface MesIa {
   mes: string;
   /** Instante (ms) de 00:00 do dia 1 deste mês em Brasília. */
   inicioMs: number;
-  /** Instante (ms) de 00:00 do dia 1 do mês seguinte em Brasília: quando os créditos zeram. */
+  /** Instante (ms) de 00:00 do dia 1 do mês seguinte em Brasília: quando as consultas e a vaga de projetos zeram. */
   renovaEmMs: number;
 }
 
-/** Mês de referência dos créditos de IA no instante `agoraMs` (aritmética pura, sem relógio). */
+/** Mês de referência (consultas de IA e projetos novos) no instante `agoraMs` (aritmética pura, sem relógio). */
 export function mesDeReferenciaIa(agoraMs: number): MesIa {
   const local = agoraMs + DESLOCAMENTO_BRASILIA_MS;
   const [ano, mes] = civilDeDias(Math.floor(local / DIA_MS));
@@ -194,5 +242,8 @@ export function mesDeReferenciaIa(agoraMs: number): MesIa {
   return { mes: `${String(ano).padStart(4, "0")}-${String(mes).padStart(2, "0")}`, inicioMs, renovaEmMs };
 }
 
-/** Limite do mês em décimos (Z38: limite = plano.creditosIa × 10). */
-export const limiteIaDecimos = (p: Plano) => p.creditosIa * 10;
+/** Limite do mês em décimos (Z38: limite = plano.creditosIa × 10); sem plano (`expirada`), 0. */
+export const limiteIaDecimos = (p: Plano | null) => (p === null ? 0 : p.creditosIa * 10);
+
+/** Z48: instante (ms) de 00:00 do dia 1 do mês corrente em Brasília — início da contagem de projetos novos. */
+export const inicioDoMesEmBrasilia = (agoraMs: number): number => mesDeReferenciaIa(agoraMs).inicioMs;

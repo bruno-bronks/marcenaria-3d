@@ -14,7 +14,8 @@ export type SituacaoSync =
   | "pendente"         // sem rede ou erro temporário: tenta de novo sozinho
   | "sessao-expirada"
   | "somente-leitura"  // papel sem escrita (produção/leitura): recebe, não envia
-  | "limite-do-plano"; // projeto novo além do limite do plano (R9c): fica só neste navegador até haver vaga
+  | "limite-do-plano"  // projeto novo além dos projetos do mês no plano (R9c, Z48): fica só neste navegador até haver vaga
+  | "plano-expirado";  // sem plano (teste ou carência vencidos): projeto novo fica só neste navegador até assinar
 
 export interface EditorSincronizavel {
   readonly projeto: ProjetoEditor;
@@ -45,6 +46,8 @@ export function criarSincronizador(d: DependenciasSync) {
   const maximo = d.tempos?.maximo ?? 60_000;
 
   let situacao = $state<SituacaoSync>("desligado");
+  /** Texto do servidor no último 402 (limite do mês ou sem plano), para o status da nuvem. */
+  let detalhePlano = $state<string | null>(null);
   let ultimoEnvio = $state<number | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let rodando: Promise<void> | null = null;
@@ -77,8 +80,12 @@ export function criarSincronizador(d: DependenciasSync) {
     const motivo = e instanceof ErroNuvem ? e.motivo : "sem-rede";
     if (motivo === "nao-autenticado") { situacao = "sessao-expirada"; return; }
     if (motivo === "sem-permissao") { situacao = "somente-leitura"; return; }
-    // Sem nova tentativa automática: só abrir vaga (arquivar, mudar de plano) resolve; o próximo agendamento tenta de novo.
-    if (motivo === "limite-do-plano") { situacao = "limite-do-plano"; return; }
+    // Sem nova tentativa automática: só a virada do mês ou outro plano resolve; o próximo agendamento tenta de novo.
+    if (motivo === "limite-do-plano" || motivo === "plano-expirado") {
+      situacao = motivo;
+      detalhePlano = e instanceof ErroNuvem ? e.detalhe : null;
+      return;
+    }
     if (!(e instanceof ErroNuvem)) console.error("sincronização", e);
     situacao = "pendente";
     tentativas++;
@@ -159,6 +166,7 @@ export function criarSincronizador(d: DependenciasSync) {
 
   return {
     get situacao() { return situacao; },
+    get detalhePlano() { return detalhePlano; },
     get ultimoEnvio() { return ultimoEnvio; },
 
     /** Chamado quando o editor grava alterações, troca de projeto, a conta muda ou a rede volta. */

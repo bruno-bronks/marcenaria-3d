@@ -570,4 +570,51 @@ ALTER TABLE assinatura.consumo_ia ADD CONSTRAINT consumo_ia_tipo_check
   CHECK (tipo IN ('geracao', 'revisao', 'pergunta', 'sugestao', 'rascunho'));
 `,
   },
+  {
+    versao: 14,
+    nome: "planos Bronze, Prata e Ouro; marca de exclusão do teste; projetos criados no mês (SPEC-007 R9–R11a v1.5, Z48, ADR-0031)",
+    sql: `
+-- 1) Ids de plano: oficina → prata, industria → ouro (ADR-0031 §1). A cobrança nunca abriu, então não deve haver
+--    linhas com ids antigos; a troca é feita mesmo assim, por segurança, antes de trocar os CHECK.
+--    Os CHECK da migração 7 e 8 não têm nome fixo: remove todo CHECK de coluna única sobre "plano"/"plano_pago".
+DO $m$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT con.conrelid::regclass AS tabela, con.conname FROM pg_constraint con
+    JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1]
+    WHERE con.contype = 'c' AND array_length(con.conkey, 1) = 1
+      AND ((con.conrelid = 'assinatura.assinatura'::regclass AND att.attname = 'plano_pago')
+        OR (con.conrelid = 'assinatura.cobranca'::regclass AND att.attname = 'plano'))
+  LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', r.tabela, r.conname);
+  END LOOP;
+END
+$m$;
+-- O dono das tabelas também passa pelo RLS (FORCE) e não tem política de UPDATE: sem isto, os UPDATE abaixo
+-- não veriam linha nenhuma. O FORCE volta na mesma transação.
+ALTER TABLE assinatura.assinatura NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE assinatura.cobranca   NO FORCE ROW LEVEL SECURITY;
+UPDATE assinatura.assinatura SET plano_pago = CASE plano_pago WHEN 'oficina' THEN 'prata' WHEN 'industria' THEN 'ouro' ELSE plano_pago END
+  WHERE plano_pago IN ('oficina', 'industria');
+UPDATE assinatura.cobranca SET plano = CASE plano WHEN 'oficina' THEN 'prata' WHEN 'industria' THEN 'ouro' ELSE plano END
+  WHERE plano IN ('oficina', 'industria');
+ALTER TABLE assinatura.assinatura FORCE ROW LEVEL SECURITY;
+ALTER TABLE assinatura.cobranca   FORCE ROW LEVEL SECURITY;
+ALTER TABLE assinatura.assinatura ADD CONSTRAINT assinatura_plano_pago_check CHECK (plano_pago IN ('bronze', 'prata', 'ouro'));
+ALTER TABLE assinatura.cobranca   ADD CONSTRAINT cobranca_plano_check       CHECK (plano IN ('bronze', 'prata', 'ouro'));
+
+-- 2) R9a / R11a: marca gravada uma vez (F8.2). Empresas existentes ficam false e nunca são excluídas por essa regra.
+--    A aplicação não ganha UPDATE nesta coluna (o GRANT de UPDATE da migração 8 é por coluna).
+ALTER TABLE assinatura.assinatura ADD COLUMN excluir_ao_fim_do_teste boolean NOT NULL DEFAULT false;
+
+-- 3) Z48: projetos criados no mês. Não há exclusão física de projeto pela API (arquivar só marca), então a contagem
+--    sai da própria tabela, pela coluna criado_em, que existe desde a migração 1 (NOT NULL DEFAULT now()) e já está
+--    preenchida para os projetos antigos: nada a recalcular. Índice para contar o mês sem varrer a empresa inteira.
+CREATE INDEX projeto_criados ON projeto (tenant_id, criado_em);
+
+-- 4) consumo_ia_tipo_check continua com os mesmos tipos (geracao, revisao, pergunta, sugestao, rascunho):
+--    só o custo mudou (1 consulta = 10 décimos), e ele vem do core, não do banco.
+`,
+  },
 ];

@@ -97,7 +97,7 @@ beforeAll(async () => {
   expect(lg.statusCode).toBe(200);
   A.logoHash = lg.json().logo.hash;
   // Cobrança (link) da A.
-  const cob = await app.inject({ method: "POST", url: "/v1/assinatura/cobrancas", headers: { authorization: auth }, payload: { plano: "oficina", ciclo: "mensal" } });
+  const cob = await app.inject({ method: "POST", url: "/v1/assinatura/cobrancas", headers: { authorization: auth }, payload: { plano: "prata", ciclo: "mensal" } });
   expect(cob.statusCode).toBe(201);
   A.cobranca = cob.json().id;
   // Um débito de IA da A (SPEC-006 R6).
@@ -165,15 +165,15 @@ const CASOS: [rota: string, caso: Caso][] = [
     expect(JSON.stringify((await pedir(await token(ORG_A), "GET", "/v1/projetos")).json())).toContain(A.projeto);   // continua ativo na A
   }],
   ["POST /v1/projetos/:id/desarquivar", async (b) => naoEncontrado(await pedir(b, "POST", `/v1/projetos/${A.projeto}/desarquivar`))],
-  // Assinatura (R9d): a empresa vem do token; a B vê só a própria assinatura e a própria contagem de projetos.
+  // Assinatura (R9d): a empresa vem do token; a B vê só a própria assinatura e a própria contagem de projetos do mês.
   ["GET /v1/assinatura", async (b) => {
     const daB = (await pedir(b, "GET", "/v1/assinatura")).json();
     const daA = (await pedir(await token(ORG_A), "GET", "/v1/assinatura")).json();
-    expect(daA.uso.projetosAtivos).toBeGreaterThanOrEqual(1);
-    expect(daB.uso.projetosAtivos).toBe(0);
+    expect(daA.uso.projetosNoMes).toBeGreaterThanOrEqual(1);
+    expect(daB.uso.projetosNoMes).toBe(0);
   }],
   ["POST /v1/assinatura/cobrancas", async (b) => {   // a cobrança nasce SEMPRE na empresa do token
-    const r = await pedir(b, "POST", "/v1/assinatura/cobrancas", { plano: "oficina", ciclo: "mensal" });
+    const r = await pedir(b, "POST", "/v1/assinatura/cobrancas", { plano: "prata", ciclo: "mensal" });
     expect(r.statusCode).toBe(201);
     expect(r.json().id).not.toBe(A.cobranca);
     expect((await pedir(await token(ORG_A), "GET", "/v1/assinatura")).json().cobrancaPendente.id).toBe(A.cobranca);

@@ -1,10 +1,10 @@
 // Módulo assinatura (F3.5a, SPEC-007 R9–R11, ADR-0021): fatos da assinatura de cada empresa (RLS).
 // O plano efetivo NÃO é guardado: sai de `planoEfetivo` (@esquadro/core) no instante da leitura (Z29).
 import type pg from "pg";
-import { IDS_PLANO, TESTE_DIAS, DIA_MS, creditar, type Ciclo, type Plano, type PlanoId } from "@esquadro/core";
+import { TESTE_DIAS, DIA_MS, creditar, planoDoIdGravado, type Ciclo, type Plano, type PlanoId } from "@esquadro/core";
 import { comTenant } from "../../adapters/out/db/pool";
 
-export interface FatosAssinatura { fimTeste: number; planoPago: PlanoId | null; fimPago: number | null }
+export interface FatosAssinatura { fimTeste: number; planoPago: PlanoId | null; fimPago: number | null; excluirAoFimDoTeste: boolean }
 
 export interface Cobranca { id: string; plano: PlanoId; ciclo: Ciclo; valor: number; url: string; criadaEm: string; creditada: boolean }
 export interface DadosCredito {
@@ -17,7 +17,7 @@ export type ResultadoCredito = "creditada" | "ja_creditada" | "transacao_reutili
 export const REAPROVEITAR_LINK_MS = 7 * DIA_MS;
 
 export interface RepositorioAssinatura {
-  /** Lê a assinatura; sem linha, cria com o teste de 14 dias a partir de `agora` (R9a). */
+  /** Lê a assinatura; sem linha, cria com o teste de 7 dias a partir de `agora` (R9a). A marca de exclusão nasce false (F8.2). */
   obterOuCriar(tenant: string, agora: number): Promise<FatosAssinatura>;
   /** Link mais recente ainda não creditado e com menos de 7 dias (filtrado por plano e ciclo, se informados). */
   cobrancaPendente(tenant: string, agora: number, filtro?: { plano: PlanoId; ciclo: Ciclo }): Promise<Cobranca | null>;
@@ -30,9 +30,15 @@ export interface RepositorioAssinatura {
   creditar(tenant: string, d: DadosCredito): Promise<ResultadoCredito>;
 }
 
-interface LinhaCobranca { id: string; plano: PlanoId; ciclo: Ciclo; valor: number; url: string; criada_em: Date; creditada: boolean }
+interface LinhaCobranca { id: string; plano: string; ciclo: Ciclo; valor: number; url: string; criada_em: Date; creditada: boolean }
+/** Ids antigos (oficina, industria) mapeados na leitura (ADR-0031 §1); a migração 14 já trocou os gravados. */
+function planoDaCobranca(id: string): PlanoId {
+  const p = planoDoIdGravado(id);
+  if (!p) throw new Error(`cobrança com plano desconhecido: ${id}`);
+  return p;
+}
 const daCobranca = (l: LinhaCobranca): Cobranca =>
-  ({ id: l.id, plano: l.plano, ciclo: l.ciclo, valor: l.valor, url: l.url, criadaEm: l.criada_em.toISOString(), creditada: l.creditada });
+  ({ id: l.id, plano: planoDaCobranca(l.plano), ciclo: l.ciclo, valor: l.valor, url: l.url, criadaEm: l.criada_em.toISOString(), creditada: l.creditada });
 const SELECAO_COBRANCA = `SELECT c.id, c.plano, c.ciclo, c.valor, c.url, c.criada_em, (k.cobranca_id IS NOT NULL) AS creditada
   FROM assinatura.cobranca c LEFT JOIN assinatura.credito k ON k.cobranca_id = c.id`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,12 +46,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Transação já usada por outra cobrança (UNIQUE de assinatura.credito.transacao): desfaz tudo. */
 class TransacaoReutilizada extends Error {}
 
-interface Linha { fim_teste: Date; plano_pago: string | null; fim_pago: Date | null }
-const daLinha = (l: Linha): FatosAssinatura => ({
-  fimTeste: l.fim_teste.getTime(),
-  planoPago: (IDS_PLANO as readonly string[]).includes(l.plano_pago ?? "") ? (l.plano_pago as PlanoId) : null,
-  fimPago: l.fim_pago?.getTime() ?? null,
-});
+interface Linha { fim_teste: Date; plano_pago: string | null; fim_pago: Date | null; excluir_ao_fim_do_teste: boolean }
+/** Plano pago com ids antigos mapeados (oficina → prata, industria → ouro; inicial/desconhecido → sem plano pago). */
+const daLinha = (l: Linha): FatosAssinatura => {
+  const planoPago = planoDoIdGravado(l.plano_pago);
+  return {
+    fimTeste: l.fim_teste.getTime(),
+    planoPago,
+    fimPago: planoPago === null ? null : l.fim_pago?.getTime() ?? null,
+    excluirAoFimDoTeste: l.excluir_ao_fim_do_teste,
+  };
+};
+const COLUNAS_ASSINATURA = "fim_teste, plano_pago, fim_pago, excluir_ao_fim_do_teste";
 
 export function criarRepositorioAssinatura(pool: pg.Pool): RepositorioAssinatura {
   return {
@@ -53,7 +65,7 @@ export function criarRepositorioAssinatura(pool: pg.Pool): RepositorioAssinatura
       // ON CONFLICT: dois primeiros acessos simultâneos criam uma linha só, e os dois leem a mesma.
       await c.query("INSERT INTO assinatura.assinatura (tenant_id, fim_teste) VALUES ($1, $2) ON CONFLICT (tenant_id) DO NOTHING",
         [tenant, new Date(agora + TESTE_DIAS * DIA_MS)]);
-      const { rows } = await c.query<Linha>("SELECT fim_teste, plano_pago, fim_pago FROM assinatura.assinatura");
+      const { rows } = await c.query<Linha>(`SELECT ${COLUNAS_ASSINATURA} FROM assinatura.assinatura`);
       return daLinha(rows[0]!);
     }),
 
@@ -86,13 +98,13 @@ export function criarRepositorioAssinatura(pool: pg.Pool): RepositorioAssinatura
       try {
         return await comTenant(pool, tenant, async (c): Promise<ResultadoCredito> => {
           // Serializa os créditos da empresa (webhook e retorno chegando juntos).
-          const a = (await c.query<Linha>("SELECT fim_teste, plano_pago, fim_pago FROM assinatura.assinatura FOR UPDATE")).rows[0];
+          const a = (await c.query<Linha>(`SELECT ${COLUNAS_ASSINATURA} FROM assinatura.assinatura FOR UPDATE`)).rows[0];
           if (!a) throw new Error("assinatura inexistente para uma cobrança");
           const k = (await c.query<LinhaCobranca>(`${SELECAO_COBRANCA} WHERE c.id = $1`, [d.cobrancaId])).rows[0];
           if (!k) throw new Error("cobrança inexistente");
           if (k.creditada) return "ja_creditada";
           const antes = daLinha(a);
-          const depois = creditar({ cortesia: false, ...antes }, k.plano, k.ciclo, d.agora, d.planos);
+          const depois = creditar({ cortesia: false, ...antes }, planoDaCobranca(k.plano), k.ciclo, d.agora, d.planos);
           try {
             await c.query(`INSERT INTO assinatura.credito (cobranca_id, tenant_id, transacao, slug, valor_pago, metodo, parcelas, origem, fim_pago_antes, fim_pago_depois)
               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,

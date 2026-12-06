@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const sse = (evento: string, dados: unknown) => `event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`;
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
 const modulos = [
   { type: "balcao", nome: "Balcão IA", x: 2800, z: 0, rot: 0, w: 500, h: 720, d: 560, doors: 1, drawers: 1 },
   { type: "aereo", nome: "Aéreo IA", x: 2800, z: 0, rot: 0, w: 500, h: 700, d: 330, doors: 1 },
@@ -130,17 +130,17 @@ test("avisa quando a proposta se sobrepõe a módulos que já existem", async ({
   await expect(page.getByTestId("ia-sobreposicao")).toContainText("Gaveteiro");
 });
 
-test("sem créditos (429): mensagem diz quando renova e o projeto não muda", async ({ page }) => {
+test("sem consultas (429): mensagem diz quando renova e o projeto não muda", async ({ page }) => {
   await simular(page, { gerar: (r) => r.fulfill({ status: 429, headers: { "content-type": "application/problem+json" }, json: { type: "about:blank", title: "Limite", status: 429, codigo: "IA_LIMITE_PLANO" } }) });
   await abrirIa(page);
   await pedir(page);
-  await expect(page.getByTestId("ia-erro")).toContainText("créditos de IA deste mês acabaram");
+  await expect(page.getByTestId("ia-erro")).toContainText("consultas de IA deste mês acabaram");
   await expect(page.getByTestId("ia-erro")).toContainText("renovam em 1 de dezembro");
   await expect(lista(page)).toHaveCount(8);
   await expect(page.getByRole("button", { name: "Gerar proposta" })).toBeEnabled();
 });
 
-test("erro no fluxo: o crédito volta e a mensagem é clara", async ({ page }) => {
+test("erro no fluxo: a consulta volta e a mensagem é clara", async ({ page }) => {
   await simular(page, { gerar: (r) => r.fulfill({ headers: { "content-type": "text/event-stream" }, body: sse("progresso", { etapa: "gerando", tentativa: 1 }) + sse("erro", { type: "about:blank", title: "Recusada", status: 422, codigo: "IA_RECUSADA" }) }) });
   await abrirIa(page);
   await pedir(page);

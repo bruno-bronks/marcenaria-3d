@@ -1,11 +1,12 @@
 // Perguntar com fontes (F5.3, SPEC-006 R20; Z40): cliente do SSE de `POST /v1/ia/perguntar`, validação da resposta e a divisão do
 // texto em pedaços e marcadores `[n]`. O texto do modelo é sempre tratado como TEXTO: o painel o escreve com {texto}, nunca como HTML.
+import { CUSTO_IA_DECIMOS } from "@esquadro/core";
 import { postarSse, type FalhaIa } from "./ia";
 
 export const PERGUNTA_MIN = 3;
 export const PERGUNTA_MAX = 1000;
-/** Crédito de cada pergunta (R6). */
-export const CUSTO_PERGUNTA = 0.2;
+/** Consultas de cada pergunta (SPEC-006 R6 v1.8: toda ação de IA vale 1). */
+export const CUSTO_PERGUNTA = CUSTO_IA_DECIMOS.pergunta / 10;
 export const NAO_ENCONTREI = "Não encontrei isso nas fontes.";
 const MAX_CITACOES = 12;
 
@@ -59,7 +60,7 @@ export function respostaValida(r: unknown): r is RespostaIa {
 export interface OpcoesPerguntar {
   onProgresso?: (p: ProgressoPergunta) => void;
   signal?: AbortSignal;
-  /** Renovação dos créditos (de `/v1/ia/estado`), para a mensagem do 429. */
+  /** Renovação das consultas (de `/v1/ia/estado`), para a mensagem do 429. */
   renovaEm?: string | null;
   f?: typeof fetch;
 }

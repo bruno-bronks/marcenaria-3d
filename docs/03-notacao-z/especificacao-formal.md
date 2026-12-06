@@ -632,7 +632,7 @@ Propriedades derivadas (testadas com fast-check):
 | `AlterarVersao` | `status v? = rascunho` | `ORC_JA_EMITIDO` |
 | `Aprovar` | `status v? = enviado` | `ORC_TRANSICAO_INVALIDA` |
 | `AlterarPapeis`, `Remover` | Z23 preservado após a operação | `EQUIPE_ULTIMO_DONO` |
-| `PodeCrescer` (criar/desarquivar projeto, convidar) | uso < limite do plano efetivo | `PLANO_LIMITE_PROJETOS`, `PLANO_LIMITE_USUARIOS` |
+| `PodeCrescer` (criar, duplicar e importar projeto; convidar; debitar consulta de IA) | plano efetivo ≠ nenhum ∧ uso < limite do plano efetivo (desarquivar não passa por aqui) | `PLANO_EXPIRADO`, `PLANO_LIMITE_PROJETOS`, `PLANO_LIMITE_USUARIOS`, `IA_LIMITE_PLANO` (429) |
 | `Creditar` | confirmado no servidor ∧ cobrança e transação inéditas | sem efeito (idempotente) |
 
 ## 8. Mapeamento Z → testes de propriedade

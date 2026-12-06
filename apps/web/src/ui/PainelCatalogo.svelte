@@ -5,7 +5,7 @@
   import type { Conta } from "../lib/conta.svelte";
   import { MENSAGEM_ERRO, mensagemErroItem, type CatalogoNuvem, type Previa } from "../lib/catalogo-nuvem";
   import { brl } from "../lib/formato";
-  import { dataRenovacao, dicaIndisponivel, estadoIa, papeisDaConta, podeGerirFichas, type EstadoIa } from "../lib/ia";
+  import { consultas, dataRenovacao, dicaIndisponivel, estadoIa, papeisDaConta, podeGerirFichas, type EstadoIa } from "../lib/ia";
   import { ROTULO_TIPO_FONTE, fontesOrdenadas, localDaFonte, type FonteCitada } from "../lib/perguntar";
   import {
     CUSTO_SUGESTAO, DESCRICAO_ITEM_MAX, ROTULO_CONFIANCA, ROTULO_ETAPA_SUGESTAO, campoDaIa, espessuraDaIa, formularioDaSugestao, formularioVazio,
@@ -243,15 +243,15 @@
           {#if sugerindo}
             <button class="btn" type="button" onclick={() => controleSug?.abort()}>Cancelar sugestão</button>
           {:else}
-            <button class="btn pri" type="button" disabled={!podeSugerir} aria-describedby="sugDica" onclick={sugerir}>Sugerir com IA ({num(CUSTO_SUGESTAO)} crédito)</button>
+            <button class="btn pri" type="button" disabled={!podeSugerir} aria-describedby="sugDica" onclick={sugerir}>Sugerir com IA ({consultas(CUSTO_SUGESTAO)})</button>
           {/if}
           <button class="btn" type="button" disabled={sugerindo} onclick={cadastrarManual}>Cadastrar à mão</button>
         </div>
         <p class="hint" id="sugDica" data-testid="sugerir-dica">
           {#if !iaPronta}Verificando o assistente de IA…
           {:else if !iaDisponivel}{estadoIaCat ? dicaIndisponivel(estadoIaCat as EstadoIa) : "Assistente indisponível no momento. O restante do editor segue funcionando normalmente."} Você ainda pode cadastrar o item à mão.
-          {:else if semCreditosIa}Sem créditos de IA neste mês.{#if dataRenovacao(creditosIa?.renovaEm)} Eles renovam em {dataRenovacao(creditosIa?.renovaEm)}.{/if} Você ainda pode cadastrar o item à mão.
-          {:else}A IA procura o item nas suas fichas e tabelas e preenche o que achar; preço só vem com fonte. Nada é gravado sem você conferir.{#if creditosIa} Restam {num(creditosIa.restantes)} créditos neste mês; se falhar, o crédito volta.{/if}
+          {:else if semCreditosIa}{#if creditosIa?.plano === null}Sem plano ativo: assine um plano para usar a IA.{:else}Sem consultas de IA neste mês.{#if dataRenovacao(creditosIa?.renovaEm)} Elas renovam em {dataRenovacao(creditosIa?.renovaEm)}.{/if}{/if} Você ainda pode cadastrar o item à mão.
+          {:else}A IA procura o item nas suas fichas e tabelas e preenche o que achar; preço só vem com fonte. Nada é gravado sem você conferir.{#if creditosIa} Restam {consultas(creditosIa.restantes)} neste mês; se falhar, a consulta volta.{/if}
           {/if}
         </p>
         <p class="progresso" role="status" aria-live="polite" data-testid="sugerir-progresso">
@@ -325,7 +325,7 @@
     <div class="db stack" data-testid="sug-nao-identificado">
       <p class="aviso" role="status"><b>A IA não reconheceu essa referência.</b></p>
       {#if sugestao.justificativa}<p class="hint">{sugestao.justificativa}</p>{/if}
-      <p class="hint">O crédito desta sugestão foi usado. Você pode cadastrar o item à mão, com os dados da nota ou da tabela do fornecedor.</p>
+      <p class="hint">A consulta desta sugestão foi usada. Você pode cadastrar o item à mão, com os dados da nota ou da tabela do fornecedor.</p>
     </div>
     <div class="df">
       <button class="btn" type="button" onclick={() => dlgItem?.close()}>Fechar</button>

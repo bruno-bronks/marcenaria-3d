@@ -1,10 +1,10 @@
 """`POST /v1/ia/revisar` (contrato 1.22.0; SPEC-006 R18, R19; Z39): revisão do projeto pela IA, por SSE.
 
 Mesmo esqueleto de `/v1/ia/gerar` (`rota_ia.RotaIaSSE`): identidade → papel → corpo → chave/circuito →
-achados de regra no producao-svc (sem custo; ANTES do débito, para que um projeto que o core recusa não gaste crédito):
+achados de regra no producao-svc (sem custo; ANTES do débito, para que um projeto que o core recusa não gaste consulta):
   422 MODULO_INVALIDO (com `violacoes`) / PROJETO_NAO_PROCESSAVEL / REQUISICAO_INVALIDA, 401, 403, 413 repassados;
   core fora → 503 SERVICO_INDISPONIVEL; em todos, sem débito e sem chamar o modelo
-→ débito de 1 crédito tipo `revisao` (429 sem chamar o modelo) → fluxo SSE: `progresso{analisando, 1}` antes de
+→ débito de 1 consulta tipo `revisao` (429 ou 402 sem chamar o modelo) → fluxo SSE: `progresso{analisando, 1}` antes de
 qualquer chamada ao modelo, `progresso{revisando, n}` e um evento final `revisao` (RevisaoProjeto) ou `erro`
 (`IA_SAIDA_INVALIDA`, `IA_RECUSADA`, `IA_INDISPONIVEL`), com estorno em qualquer fim sem revisão.
 """

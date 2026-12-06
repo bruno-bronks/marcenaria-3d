@@ -8,19 +8,26 @@ export interface RevisaoProjeto { rev: number; autor: string; criadoEm: string }
 export interface OperacaoRecebida { seq: number; comando: Comando }
 export interface ResultadoOperacoes { rev: number; aplicadas: number; ignoradas: number; rejeitadas: { seq: number; violacoes: Violacao[] }[] }
 
-/** `limite`: o plano não permite mais projetos ativos (R9c); `emUso` = ativos na hora da recusa. */
+/** `limite`: o plano não permite mais projetos novos neste mês (R9c, Z48); `emUso` = criados no mês na hora da recusa. */
 export type ResultadoCriacao = { ok: true; registro: RegistroProjeto } | { ok: false; motivo: "ja-existe" } | { ok: false; motivo: "limite"; emUso: number };
-export type ResultadoArquivo = { ok: true } | { ok: false; motivo: "nao-encontrado" } | { ok: false; motivo: "limite"; emUso: number };
+export type ResultadoArquivo = { ok: true } | { ok: false; motivo: "nao-encontrado" };
+
+/**
+ * Limite de projetos novos no mês (Z48), já resolvido pelo plano efetivo: `maximo` null = sem limite (mas o instante
+ * de criação ainda vem de `agoraMs`); 0 = sem plano (situação expirada). O mês é [desdeMs, ateMs) em Brasília.
+ */
+export interface LimiteCriacao { maximo: number | null; desdeMs: number; ateMs: number; agoraMs: number }
 export type ResultadoSalvar = { ok: true; registro: RegistroProjeto } | { ok: false; motivo: "nao-encontrado" | "conflito"; revAtual?: number };
 
 export interface RepositorioProjetos {
   listar(tenant: string, limite: number, arquivados?: boolean): Promise<ResumoProjeto[]>;
   obter(tenant: string, id: string): Promise<RegistroProjeto | null>;
-  /** `limiteAtivos`: máximo de projetos ativos do plano efetivo (null/ausente = sem limite). Contagem e inserção serializadas por empresa. */
-  criar(tenant: string, projeto: ProjetoEditor, autor: string, limiteAtivos?: number | null): Promise<ResultadoCriacao>;
-  /** Arquivar libera a vaga; desarquivar respeita `limiteAtivos`. Idempotente. */
-  arquivar(tenant: string, id: string, arquivado: boolean, limiteAtivos?: number | null): Promise<ResultadoArquivo>;
-  contarAtivos(tenant: string): Promise<number>;
+  /** `limite` ausente/null = sem controle (desenvolvimento). Contagem e inserção na mesma transação, serializadas por empresa. */
+  criar(tenant: string, projeto: ProjetoEditor, autor: string, limite?: LimiteCriacao | null): Promise<ResultadoCriacao>;
+  /** Arquivar e desarquivar não mexem na vaga do mês (Z48). Idempotente. */
+  arquivar(tenant: string, id: string, arquivado: boolean): Promise<ResultadoArquivo>;
+  /** Projetos criados em [desdeMs, ateMs), inclusive arquivados (Z48). */
+  contarCriadosNoMes(tenant: string, desdeMs: number, ateMs: number): Promise<number>;
   salvar(tenant: string, id: string, projeto: ProjetoEditor, revEsperada: number, autor: string): Promise<ResultadoSalvar>;
   revisoes(tenant: string, id: string, limite: number): Promise<RevisaoProjeto[] | null>;
   aplicarOperacoes(tenant: string, id: string, dispositivoId: string, ops: readonly OperacaoRecebida[], autor: string): Promise<ResultadoOperacoes | null>;

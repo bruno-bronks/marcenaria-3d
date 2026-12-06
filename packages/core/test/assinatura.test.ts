@@ -1,67 +1,104 @@
-// SPEC-007 R9–R11 (T-SPEC-007-18, 20) e Z29–Z31: planos, plano efetivo, avisos e crédito.
+// SPEC-007 R9–R11a (v1.5) e Z29–Z31, Z47: planos, plano efetivo, avisos, exclusão do teste e crédito.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
-  CARENCIA_DIAS, DIA_MS, PLANOS_PADRAO, avisoDaAssinatura, creditar, novaAssinatura, planoEfetivo, planoPorId, podeCrescer, somarMeses,
-  validarPlanos, valorDoCiclo, type Assinatura, type Ciclo, type PlanoId,
-  CUSTO_IA_DECIMOS, TIPOS_USO_IA, mesDeReferenciaIa, limiteIaDecimos,
+  CARENCIA_DIAS, DIA_MS, EXCLUSAO_ESPERA_MS, PLANOS_PADRAO, PLANO_CORTESIA, PLANO_TESTE, TESTE_DIAS, avisoDaAssinatura, creditar, excluivel,
+  novaAssinatura, planoDoIdGravado, planoEfetivo, planoPorId, podeCrescer, somarMeses, validarPlanos, valorDoCiclo, verificarCrescimento,
+  type Assinatura, type Ciclo, type PlanoId,
+  CUSTO_IA_DECIMOS, TIPOS_USO_IA, mesDeReferenciaIa, limiteIaDecimos, inicioDoMesEmBrasilia,
 } from "../src";
 
 const T0 = Date.UTC(2026, 10, 12, 15, 0, 0);   // 12/11/2026 12:00 em Brasília
 const dia = (n: number) => T0 + n * DIA_MS;
 
-describe("planos padrão (R9, provisórios)", () => {
-  it("três planos; anual = 10 mensalidades; inicial grátis sem anual", () => {
-    expect(PLANOS_PADRAO.map((p) => [p.id, p.mensal, p.anual, p.usuarios, p.projetosAtivos])).toEqual([
-      ["inicial", 0, null, 1, 3], ["oficina", 14_900, 149_000, 5, 50], ["industria", 39_900, 399_000, 20, null],
+describe("planos padrão (R9 v1.5)", () => {
+  it("Bronze, Prata e Ouro; anual = 10 mensalidades; sem plano gratuito", () => {
+    expect(PLANOS_PADRAO.map((p) => [p.id, p.nome, p.mensal, p.anual, p.usuarios, p.creditosIa, p.projetosNoMes])).toEqual([
+      ["bronze", "Bronze", 29_700, 297_000, 1, 1, 3], ["prata", "Prata", 39_700, 397_000, 2, 3, 5], ["ouro", "Ouro", 54_900, 549_000, 3, 5, 10],
     ]);
-    for (const p of PLANOS_PADRAO) if (p.anual !== null) expect(p.anual).toBe(p.mensal * 10);
-    expect(valorDoCiclo(planoPorId(PLANOS_PADRAO, "inicial"), "mensal")).toBeNull();
-    expect(valorDoCiclo(planoPorId(PLANOS_PADRAO, "oficina"), "anual")).toBe(149_000);
+    for (const p of PLANOS_PADRAO) {
+      expect(p.anual).toBe(p.mensal * 10);
+      expect(valorDoCiclo(p, "mensal")).toBe(p.mensal);
+    }
+    expect(valorDoCiclo(planoPorId(PLANOS_PADRAO, "prata"), "anual")).toBe(397_000);
+    expect(TESTE_DIAS).toBe(7);
+    expect([PLANO_TESTE, PLANO_CORTESIA]).toEqual(["bronze", "ouro"]);
   });
 
   it("validarPlanos aceita o padrão e recusa tabelas incoerentes", () => {
     expect(validarPlanos(JSON.parse(JSON.stringify(PLANOS_PADRAO)))).toEqual(PLANOS_PADRAO);
     const ruim = (mudar: (l: any[]) => void) => { const l = JSON.parse(JSON.stringify(PLANOS_PADRAO)); mudar(l); return () => validarPlanos(l); };
-    expect(ruim((l) => l.pop())).toThrow(/industria/);
-    expect(ruim((l) => (l[0].mensal = 100))).toThrow(/grátis/);
+    expect(ruim((l) => l.pop())).toThrow(/ouro/);
+    expect(ruim((l) => (l[0].mensal = 0))).toThrow(/R\$ 1,00/);   // não há plano gratuito
     expect(ruim((l) => (l[1].mensal = 50))).toThrow(/R\$ 1,00/);
     expect(ruim((l) => (l[1].mensal = 1.5))).toThrow(/mensal/);
     expect(ruim((l) => (l[2].usuarios = 0))).toThrow(/limite/);
+    expect(ruim((l) => (l[2].projetosNoMes = 0))).toThrow(/limite/);
+    expect(ruim((l) => delete l[2].projetosNoMes)).toThrow(/limite/);
+    expect(ruim((l) => { l[2].projetosAtivos = 10; delete l[2].projetosNoMes; })).toThrow(/limite/);   // campo antigo não vale
     expect(ruim((l) => (l[2].id = "x"))).toThrow(/id inválido/);
+    expect(ruim((l) => (l[2].id = "industria"))).toThrow(/id inválido/);   // ids antigos não entram pela configuração
     expect(ruim((l) => delete l[0].creditosIa)).toThrow(/creditosIa/);
     expect(ruim((l) => (l[1].creditosIa = -1))).toThrow(/creditosIa/);
     expect(ruim((l) => (l[1].creditosIa = 2.5))).toThrow(/creditosIa/);
     expect(ruim((l) => (l[1].creditosIa = null))).toThrow(/creditosIa/);
     expect(ruim((l) => (l[0].creditosIa = 0))).not.toThrow();   // 0 = plano sem IA
+    expect(ruim((l) => (l[2].projetosNoMes = null))).not.toThrow();   // null = sem limite
     expect(() => validarPlanos({})).toThrow(/lista/);
   });
 
   it("podeCrescer: null é sem limite", () => {
     expect([podeCrescer(3, 2), podeCrescer(3, 3), podeCrescer(null, 10_000)]).toEqual([true, false, true]);
   });
+
+  it("verificarCrescimento (PodeCrescer): sem plano → expirado; no limite → limite do recurso", () => {
+    const bronze = planoPorId(PLANOS_PADRAO, "bronze"), ouro = planoPorId(PLANOS_PADRAO, "ouro");
+    expect(verificarCrescimento(null, "projetosNoMes", 0)).toEqual({ ok: false, motivo: "expirado" });
+    expect(verificarCrescimento(bronze, "projetosNoMes", 2)).toEqual({ ok: true });
+    expect(verificarCrescimento(bronze, "projetosNoMes", 3)).toEqual({ ok: false, motivo: "limite", limite: 3 });
+    expect(verificarCrescimento(bronze, "usuarios", 1)).toEqual({ ok: false, motivo: "limite", limite: 1 });
+    expect(verificarCrescimento(ouro, "usuarios", 2)).toEqual({ ok: true });
+    expect(verificarCrescimento(ouro, "consultasIa", 5)).toEqual({ ok: false, motivo: "limite", limite: 5 });
+    expect(verificarCrescimento({ ...ouro, projetosNoMes: null }, "projetosNoMes", 1e6)).toEqual({ ok: true });
+  });
+
+  it("ids antigos na leitura: oficina → prata, indústria → ouro, inicial e desconhecidos → sem plano pago", () => {
+    expect(["bronze", "prata", "ouro", "oficina", "industria", "inicial", "gratis", "", null, undefined, "__proto__", "toString"].map(planoDoIdGravado))
+      .toEqual(["bronze", "prata", "ouro", "prata", "ouro", null, null, null, null, null, null, null]);
+  });
 });
 
 describe("plano efetivo (R9a, R9b, Z29)", () => {
-  it("T-SPEC-007-18: 14 dias de oficina; no 15º, inicial sem carência", () => {
+  it("7 dias de Bronze; no 8º, expirada (sem plano e sem carência)", () => {
     const a = novaAssinatura(T0);
-    expect(planoEfetivo(a, dia(13.9))).toMatchObject({ plano: "oficina", situacao: "teste" });
-    expect(planoEfetivo(a, dia(14))).toMatchObject({ plano: "inicial", situacao: "gratuita" });
+    expect(a.fimTeste).toBe(dia(7));
+    expect(planoEfetivo(a, dia(6.9))).toMatchObject({ plano: "bronze", situacao: "teste" });
+    expect(planoEfetivo(a, dia(7))).toEqual({ plano: null, situacao: "expirada", fimCarencia: null });
   });
 
-  it("pago → carência de 7 dias → inicial; cortesia sempre indústria", () => {
-    const a: Assinatura = { cortesia: false, fimTeste: dia(14), planoPago: "industria", fimPago: dia(40) };
-    expect(planoEfetivo(a, dia(40))).toMatchObject({ plano: "industria", situacao: "ativa" });
-    expect(planoEfetivo(a, dia(40 + CARENCIA_DIAS))).toEqual({ plano: "industria", situacao: "carencia", fimCarencia: dia(47) });
-    expect(planoEfetivo(a, dia(47.01))).toMatchObject({ plano: "inicial", situacao: "gratuita" });
-    expect(planoEfetivo({ ...a, cortesia: true }, dia(9999))).toMatchObject({ plano: "industria", situacao: "cortesia" });
+  it("pago → carência de 7 dias → expirada (com o fim da carência); cortesia sempre Ouro", () => {
+    const a: Assinatura = { cortesia: false, fimTeste: dia(7), planoPago: "prata", fimPago: dia(40) };
+    expect(planoEfetivo(a, dia(40))).toMatchObject({ plano: "prata", situacao: "ativa" });
+    expect(planoEfetivo(a, dia(40 + CARENCIA_DIAS))).toEqual({ plano: "prata", situacao: "carencia", fimCarencia: dia(47) });
+    expect(planoEfetivo(a, dia(47.01))).toEqual({ plano: null, situacao: "expirada", fimCarencia: dia(47) });
+    expect(planoEfetivo({ ...a, cortesia: true }, dia(9999))).toMatchObject({ plano: "ouro", situacao: "cortesia" });
+    expect(planoEfetivo({ ...novaAssinatura(T0), cortesia: true }, dia(9999))).toMatchObject({ plano: "ouro", situacao: "cortesia" });
   });
 
-  it("avisos: 3 últimos dias do teste, 7 antes do vencimento, carência", () => {
+  it("assinatura antiga com id mapeado continua valendo pelo plano novo", () => {
+    const a: Assinatura = { cortesia: false, fimTeste: dia(14), planoPago: planoDoIdGravado("oficina"), fimPago: dia(40) };
+    expect(planoEfetivo(a, dia(20))).toMatchObject({ plano: "prata", situacao: "ativa" });
+    const inicial: Assinatura = { cortesia: false, fimTeste: dia(14), planoPago: planoDoIdGravado("inicial"), fimPago: null };
+    expect(planoEfetivo(inicial, dia(10))).toMatchObject({ plano: "bronze", situacao: "teste" });
+    expect(planoEfetivo(inicial, dia(20))).toMatchObject({ plano: null, situacao: "expirada" });
+  });
+
+  it("avisos: a partir do 5º dia do teste, 7 antes do vencimento, carência; expirada não é aviso", () => {
     const a = novaAssinatura(T0);
-    expect(avisoDaAssinatura(a, dia(10))).toBeNull();
-    expect(avisoDaAssinatura(a, dia(11))).toEqual({ tipo: "teste_acabando", ate: dia(14) });
-    const p: Assinatura = { ...a, planoPago: "oficina", fimPago: dia(60) };
+    expect(avisoDaAssinatura(a, dia(3.9))).toBeNull();
+    expect(avisoDaAssinatura(a, dia(4))).toEqual({ tipo: "teste_acabando", ate: dia(7) });
+    expect(avisoDaAssinatura(a, dia(8))).toBeNull();
+    const p: Assinatura = { ...a, planoPago: "prata", fimPago: dia(60) };
     expect(avisoDaAssinatura(p, dia(52))).toBeNull();
     expect(avisoDaAssinatura(p, dia(53))).toEqual({ tipo: "vencimento_proximo", ate: dia(60) });
     expect(avisoDaAssinatura(p, dia(61))).toEqual({ tipo: "carencia", ate: dia(67) });
@@ -70,26 +107,49 @@ describe("plano efetivo (R9a, R9b, Z29)", () => {
   });
 });
 
+describe("exclusão do teste nunca pago (R11a, Z47)", () => {
+  const marcada = novaAssinatura(T0, false, true);
+  it("só depois de 24 h do fim do teste, com a marca, sem cortesia e sem pagamento", () => {
+    expect(EXCLUSAO_ESPERA_MS).toBe(24 * 3_600_000);
+    expect(excluivel(marcada, dia(7))).toBe(false);
+    expect(excluivel(marcada, dia(8) - 1)).toBe(false);
+    expect(excluivel(marcada, dia(8))).toBe(true);
+    expect(excluivel({ ...marcada, excluirAoFimDoTeste: false }, dia(100))).toBe(false);
+    expect(excluivel({ ...marcada, excluirAoFimDoTeste: undefined }, dia(100))).toBe(false);   // empresas antigas
+    expect(excluivel({ ...marcada, cortesia: true }, dia(100))).toBe(false);
+    expect(excluivel(creditar(marcada, "bronze", "mensal", dia(7.5), PLANOS_PADRAO), dia(100))).toBe(false);   // pagou: nunca por esta regra
+    expect(excluivel(novaAssinatura(T0), dia(100))).toBe(false);   // sem a marca por padrão
+  });
+});
+
 describe("crédito (R10a, Z31)", () => {
-  it("T-SPEC-007-20: oficina mensal pago no 10º dia do teste → fim do teste + 1 mês", () => {
-    const a = creditar(novaAssinatura(T0), "oficina", "mensal", dia(10), PLANOS_PADRAO);
-    expect(a).toMatchObject({ planoPago: "oficina", fimPago: somarMeses(dia(14), 1) });
-    expect(new Date(a.fimPago!).toISOString()).toBe("2026-12-26T15:00:00.000Z");
-    expect(planoEfetivo(a, dia(10))).toMatchObject({ plano: "oficina", situacao: "ativa" });
+  it("Prata mensal pago no 3º dia do teste → fim do teste + 1 mês", () => {
+    const a = creditar(novaAssinatura(T0), "prata", "mensal", dia(3), PLANOS_PADRAO);
+    expect(a).toMatchObject({ planoPago: "prata", fimPago: somarMeses(dia(7), 1) });
+    expect(new Date(a.fimPago!).toISOString()).toBe("2026-12-19T15:00:00.000Z");
+    expect(planoEfetivo(a, dia(3))).toMatchObject({ plano: "prata", situacao: "ativa" });
+  });
+
+  it("pagamento depois de expirada: conta de agora", () => {
+    const a = creditar(novaAssinatura(T0), "bronze", "anual", dia(30), PLANOS_PADRAO);
+    expect(a.fimPago).toBe(somarMeses(dia(30), 12));
   });
 
   it("mesmo plano antes de vencer: soma ao fim; na carência: conta de agora", () => {
-    const a: Assinatura = { cortesia: false, fimTeste: dia(14), planoPago: "oficina", fimPago: dia(40) };
-    expect(creditar(a, "oficina", "anual", dia(35), PLANOS_PADRAO).fimPago).toBe(somarMeses(dia(40), 12));
-    expect(creditar(a, "oficina", "mensal", dia(43), PLANOS_PADRAO).fimPago).toBe(somarMeses(dia(43), 1));
+    const a: Assinatura = { cortesia: false, fimTeste: dia(7), planoPago: "prata", fimPago: dia(40) };
+    expect(creditar(a, "prata", "anual", dia(35), PLANOS_PADRAO).fimPago).toBe(somarMeses(dia(40), 12));
+    expect(creditar(a, "prata", "mensal", dia(43), PLANOS_PADRAO).fimPago).toBe(somarMeses(dia(43), 1));
   });
 
   it("troca de plano: o restante vira dias do novo, na proporção dos preços", () => {
-    const a: Assinatura = { cortesia: false, fimTeste: dia(14), planoPago: "oficina", fimPago: dia(50) };
-    // restam 30 dias de oficina (149) → 30 × 149/399 = 11,2 → 11 dias de indústria
-    const b = creditar(a, "industria", "mensal", dia(20), PLANOS_PADRAO);
-    expect(b).toMatchObject({ planoPago: "industria", fimPago: somarMeses(dia(31), 1) });
-    expect(planoEfetivo(b, dia(20))).toMatchObject({ plano: "industria" });
+    const a: Assinatura = { cortesia: false, fimTeste: dia(7), planoPago: "prata", fimPago: dia(50) };
+    // restam 30 dias de Prata (397) → 30 × 397/549 = 21,69 → 21 dias de Ouro
+    const b = creditar(a, "ouro", "mensal", dia(20), PLANOS_PADRAO);
+    expect(b).toMatchObject({ planoPago: "ouro", fimPago: somarMeses(dia(41), 1) });
+    expect(planoEfetivo(b, dia(20))).toMatchObject({ plano: "ouro" });
+    // de Ouro para Bronze: 30 × 549/297 = 55,45 → 55 dias de Bronze
+    const c = creditar({ ...a, planoPago: "ouro" }, "bronze", "mensal", dia(20), PLANOS_PADRAO);
+    expect(c.fimPago).toBe(somarMeses(dia(75), 1));
   });
 
   it("somarMeses prende o dia ao fim do mês", () => {
@@ -99,44 +159,7 @@ describe("crédito (R10a, Z31)", () => {
   });
 });
 
-describe("propriedades (Z29, Z31)", () => {
-  const arbPlano = fc.constantFrom<PlanoId>("oficina", "industria");
-  const arbCiclo = fc.constantFrom<Ciclo>("mensal", "anual");
-  const arbAssinatura = fc.record({
-    cortesia: fc.boolean(),
-    fimTeste: fc.integer({ min: dia(-400), max: dia(400) }),
-    pago: fc.option(fc.tuple(arbPlano, fc.integer({ min: dia(-400), max: dia(800) })), { nil: null }),
-  }).map(({ cortesia, fimTeste, pago }): Assinatura => ({ cortesia, fimTeste, planoPago: pago?.[0] ?? null, fimPago: pago?.[1] ?? null }));
-  const arbAgora = fc.integer({ min: dia(-500), max: dia(900) });
-
-  it("Z29: o plano efetivo é sempre um plano conhecido com situação coerente", () => {
-    fc.assert(fc.property(arbAssinatura, arbAgora, (a, t) => {
-      const e = planoEfetivo(a, t);
-      expect(["inicial", "oficina", "industria"]).toContain(e.plano);
-      if (e.situacao === "gratuita") expect(e.plano).toBe("inicial");
-      if (e.situacao === "teste") expect(t).toBeLessThan(a.fimTeste);
-      if (e.situacao === "ativa") expect(t).toBeLessThanOrEqual(a.fimPago!);
-      expect(planoEfetivo(a, t)).toEqual(e);   // determinística
-    }));
-  });
-
-  it("Z31: quem paga recebe pelo menos o ciclo inteiro a partir de agora, e o plano pago vale na hora", () => {
-    fc.assert(fc.property(arbAssinatura, arbAgora, arbPlano, arbCiclo, (a, t, p, c) => {
-      const b = creditar({ ...a, cortesia: false }, p, c, t, PLANOS_PADRAO);
-      expect(b.fimPago!).toBeGreaterThanOrEqual(somarMeses(t, c === "anual" ? 12 : 1));
-      expect(b.planoPago).toBe(p);
-      expect(planoEfetivo(b, t)).toMatchObject({ plano: p, situacao: "ativa" });
-    }));
-  });
-
-  it("crédito do mesmo plano nunca encurta o que já estava pago", () => {
-    fc.assert(fc.property(arbAssinatura, arbAgora, arbCiclo, (a, t, c) => {
-      fc.pre(a.planoPago !== null);
-      const b = creditar(a, a.planoPago!, c, t, PLANOS_PADRAO);
-      expect(b.fimPago!).toBeGreaterThan(Math.max(a.fimPago!, t));
-    }));
-  });
-});
+// Propriedades de Z29, Z31, Z47 e PodeCrescer: assinatura.prop.test.ts.
 
 describe("calendário puro", () => {
   it("somarMeses coincide com o Date do JavaScript (com o dia preso ao fim do mês)", () => {
@@ -152,21 +175,21 @@ describe("calendário puro", () => {
 
 describe("casos de borda", () => {
   it("valorDoCiclo: mensal, anual e o mínimo de R$ 1,00 exato", () => {
-    const oficina = planoPorId(PLANOS_PADRAO, "oficina");
-    expect(valorDoCiclo(oficina, "mensal")).toBe(14_900);
-    expect(valorDoCiclo({ ...oficina, mensal: 100, anual: 99 }, "mensal")).toBe(100);
-    expect(valorDoCiclo({ ...oficina, mensal: 99 }, "mensal")).toBeNull();
-    expect(valorDoCiclo({ ...oficina, anual: null }, "anual")).toBeNull();
+    const prata = planoPorId(PLANOS_PADRAO, "prata");
+    expect(valorDoCiclo(prata, "mensal")).toBe(39_700);
+    expect(valorDoCiclo({ ...prata, mensal: 100, anual: 99 }, "mensal")).toBe(100);
+    expect(valorDoCiclo({ ...prata, mensal: 99 }, "mensal")).toBeNull();
+    expect(valorDoCiclo({ ...prata, anual: null }, "anual")).toBeNull();
   });
 
   it("planoPorId recusa id desconhecido", () => {
-    expect(() => planoPorId(PLANOS_PADRAO, "ouro" as PlanoId)).toThrow(/desconhecido/);
+    expect(() => planoPorId(PLANOS_PADRAO, "industria" as PlanoId)).toThrow(/desconhecido/);
   });
 
   it("estado incoerente (fim do pago sem plano pago) não vira plano pago", () => {
     const a: Assinatura = { cortesia: false, fimTeste: dia(-1), planoPago: null, fimPago: dia(30) };
-    expect(planoEfetivo(a, dia(0))).toMatchObject({ plano: "inicial", situacao: "gratuita" });
-    expect(planoEfetivo({ ...a, planoPago: "industria", fimPago: null }, dia(0))).toMatchObject({ plano: "inicial" });
+    expect(planoEfetivo(a, dia(0))).toMatchObject({ plano: null, situacao: "expirada" });
+    expect(planoEfetivo({ ...a, planoPago: "ouro", fimPago: null }, dia(0))).toMatchObject({ plano: null, situacao: "expirada" });
   });
 
   it("calendário: regra dos 400 anos (2000 é bissexto, 1900 e 2100 não) e virada de ano", () => {
@@ -178,16 +201,22 @@ describe("casos de borda", () => {
   });
 });
 
-describe("créditos de IA (SPEC-006 R6, Z38)", () => {
-  it("créditos por plano: inicial 5, oficina 60, indústria 250; limite em décimos", () => {
+describe("consultas de IA (SPEC-006 R6 v1.8, Z38)", () => {
+  it("consultas por plano: Bronze 1, Prata 3, Ouro 5; limite em décimos; sem plano, 0", () => {
     expect(PLANOS_PADRAO.map((p) => [p.id, p.creditosIa, limiteIaDecimos(p)])).toEqual([
-      ["inicial", 5, 50], ["oficina", 60, 600], ["industria", 250, 2500],
+      ["bronze", 1, 10], ["prata", 3, 30], ["ouro", 5, 50],
     ]);
+    expect(limiteIaDecimos(null)).toBe(0);
   });
 
-  it("custos em décimos inteiros: geração e revisão 1 crédito; pergunta e sugestão de item 0,2; rascunho por fotos 2", () => {
-    expect(CUSTO_IA_DECIMOS).toEqual({ geracao: 10, revisao: 10, pergunta: 2, sugestao: 2, rascunho: 20 });
+  it("toda ação de IA vale 1 consulta (10 décimos); os tipos continuam os mesmos", () => {
+    expect(CUSTO_IA_DECIMOS).toEqual({ geracao: 10, revisao: 10, pergunta: 10, sugestao: 10, rascunho: 10 });
     expect([...TIPOS_USO_IA].sort()).toEqual(["geracao", "pergunta", "rascunho", "revisao", "sugestao"]);
+  });
+
+  it("início do mês em Brasília (Z48) é o mesmo da renovação das consultas", () => {
+    expect(inicioDoMesEmBrasilia(Date.UTC(2026, 11, 1, 2, 59, 59, 999))).toBe(Date.UTC(2026, 10, 1, 3));
+    expect(inicioDoMesEmBrasilia(Date.UTC(2026, 11, 1, 3))).toBe(Date.UTC(2026, 11, 1, 3));
   });
 
   it("virada do mês às 03:00Z do dia 1 (00:00 em Brasília)", () => {

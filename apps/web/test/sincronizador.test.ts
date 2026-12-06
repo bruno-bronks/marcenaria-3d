@@ -228,6 +228,17 @@ describe("sincronização com a nuvem", () => {
     expect(servidor.projetos.get(id)!.projeto.modules.some((m) => m.type === "nicho")).toBe(false);
   });
 
+  it("R9c v1.5: sem plano (402 PLANO_EXPIRADO): fica só no navegador com o texto do servidor, sem insistir", async () => {
+    const t = await montar();
+    t.editor.adicionarModulo("nicho");
+    t.servidor.falhas.push(new ErroNuvem("plano-expirado", 402, "Seu teste acabou. Assine um plano para continuar criando projetos."));
+    await t.sincronizar();
+    expect(t.sync.situacao).toBe("plano-expirado");
+    expect(t.sync.detalhePlano).toBe("Seu teste acabou. Assine um plano para continuar criando projetos.");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.servidor.chamadas).toEqual(["criar"]);
+  });
+
   it("R9c: o plano chegou ao limite (402): o projeto fica só no navegador, sem insistir; com vaga, sobe no próximo ciclo", async () => {
     const t = await montar();
     t.editor.adicionarModulo("nicho");
@@ -238,7 +249,7 @@ describe("sincronização com a nuvem", () => {
     await new Promise((r) => setTimeout(r, 20));   // sem novas tentativas sozinho (o backoff é 1–5 ms neste teste)
     expect(t.servidor.chamadas).toEqual(["criar"]);
     expect(t.servidor.projetos.has(t.editor.projeto.id)).toBe(false);
-    await t.sincronizar();                         // vaga liberada (arquivou outro projeto)
+    await t.sincronizar();                         // vaga liberada (virada do mês ou outro plano)
     expect(t.sync.situacao).toBe("sincronizado");
     expect(t.servidor.projetos.has(t.editor.projeto.id)).toBe(true);
   });

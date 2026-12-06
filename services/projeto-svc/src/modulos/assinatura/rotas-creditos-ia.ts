@@ -1,4 +1,5 @@
-// Créditos de IA (contrato 1.20.0; SPEC-006 R6, R17; ADR-0023 §6–7). A empresa vem SEMPRE do token.
+// Consultas de IA (contrato 1.27.0; SPEC-006 R6 v1.8, R17; ADR-0023 §6–7). A empresa vem SEMPRE do token.
+// O caminho e os campos continuam "créditos" no contrato (compatibilidade); na tela, "consultas de IA".
 // - GET /v1/creditos-ia: todos os papéis leem o saldo do mês.
 // - /interno/creditos-ia/*: só o ia-svc chama (o BFF só repassa /v1/*; NetworkPolicy), com o token do usuário.
 //   Débito e estorno: dono e projetista (qualquer uso); produção só perguntas (SPEC-006 R20, v1.3).
@@ -6,15 +7,15 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { TokenInvalido, podeEscreverProjetos, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
 import { TIPOS_USO_IA, type TipoUsoIa } from "@esquadro/core";
 import type { SaldoIa, ServicoCreditosIa } from "./creditos-ia";
+import { dataBrasilia, planoExpirado } from "./erros";
 
 type Problema = (reply: FastifyReply, status: number, codigo: string, title: string, detail?: string) => FastifyReply;
 const IDENTIDADE = Symbol("identidade-creditos-ia");
 type ComIdentidade = FastifyRequest & { [IDENTIDADE]?: Identidade };
 const UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
-/** Décimos → créditos com uma casa (0,2 crédito = 2 décimos). */
+/** Décimos → consultas com uma casa (o histórico de antes da v1.8 tem débitos de 0,2). */
 const creditos = (decimos: number) => decimos / 10;
-const dataBrasilia = (t: number) => new Date(t).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 export const corpoCreditosIa = (s: SaldoIa) => ({
   plano: s.plano, limite: creditos(s.limite), usados: creditos(s.usados), restantes: creditos(s.restantes), renovaEm: new Date(s.renovaEm).toISOString(),
@@ -46,9 +47,10 @@ export function registrarRotasCreditosIa(raiz: FastifyInstance, deps: { servico:
       if (!podeEscreverProjetos(id) && !(soPerguntas(id) && req.body.tipo === "pergunta")) return semPermissao(reply);
       const r = await servico.debitar(id.tenant, req.body.execucaoId.toLowerCase(), req.body.tipo);
       req.log.info({ execucao: req.body.execucaoId, tipo: req.body.tipo, resultado: r.resultado, restantes: r.saldo.restantes }, "ia.creditos.debito");
+      if (r.resultado === "expirado") return planoExpirado(reply, "ia", r.saldo.jaPagou);
       if (r.resultado === "sem_saldo") {
-        return problema(reply, 429, "IA_LIMITE_PLANO", "Os créditos de IA deste mês acabaram",
-          `Os créditos renovam em ${dataBrasilia(r.saldo.renovaEm)}. Para ter mais créditos, mude de plano.`);
+        return problema(reply, 429, "IA_LIMITE_PLANO", "As consultas de IA deste mês acabaram",
+          `As consultas renovam em ${dataBrasilia(r.saldo.renovaEm)}. Para ter mais consultas, mude de plano.`);
       }
       return reply.code(r.resultado === "debitado" ? 201 : 200).send({ restantes: creditos(r.saldo.restantes) });
     });

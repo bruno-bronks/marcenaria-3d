@@ -16,7 +16,7 @@ Se é a sua primeira vez, leia [Primeiros passos](primeiros-passos.md). Em dez m
 - [Plano de corte](plano-de-corte.md): como as peças são arrumadas nas chapas e o que ajustar.
 - [Orçamento e proposta](orcamento-e-proposta.md): emitir, versões, link para o cliente e aprovação.
 - [Produção e arquivos](producao-e-arquivos.md): CSV, DXF por peça para a CNC, etiquetas e ordens de produção.
-- [Equipe e plano](equipe-e-plano.md): papéis, convites, limites do plano e créditos de IA.
+- [Equipe e plano](equipe-e-plano.md): papéis, convites, planos, teste e consultas de IA.
 - [Assistente de IA](assistente-de-ia.md): gerar proposta de layout, revisar, perguntar e montar um rascunho por fotos.
 - [Ver no meu espaço](ver-no-meu-espaco.md): o móvel em tamanho real pela câmera do celular.
 - [Móvel na foto](movel-na-foto.md): o móvel desenhado sobre uma foto do ambiente.

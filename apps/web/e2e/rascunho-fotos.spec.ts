@@ -5,7 +5,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const sse = (evento: string, dados: unknown) => `event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`;
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12, restantes: 48, renovaEm: "2027-01-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12, restantes: 48, renovaEm: "2027-01-01T03:00:00Z" } };
 const rascunho = {
   execucaoId: "66666666-6666-4666-8666-666666666666",
   ambiente: { w: 3000, d: 2800, h: 2600, wallR: false, floor: "madeira", medidasEstimadas: true },
@@ -126,8 +126,8 @@ test("2 fotos com EXIF → JPEG sem EXIF e ≤ 1280 px → conferência → apli
   await abrirIa(page);
   const painel = page.getByTestId("rascunho-fotos");
   await expect(painel.getByTestId("rf-lgpd")).toHaveText("As fotos são enviadas ao provedor de IA só para esta análise e não ficam guardadas. Não fotografe pessoas nem documentos.");
-  await expect(painel.getByTestId("rf-custo")).toContainText("2 créditos");
-  await expect(painel.getByRole("button", { name: "Gerar rascunho (2 créditos)" })).toBeDisabled();
+  await expect(painel.getByTestId("rf-custo")).toContainText("1 consulta");
+  await expect(painel.getByRole("button", { name: "Gerar rascunho (1 consulta)" })).toBeDisabled();
 
   const grande = comExif(await fotoDeTeste(page, 2000, 1500));
   const pequena = comExif(await fotoDeTeste(page, 1000, 800));
@@ -144,7 +144,7 @@ test("2 fotos com EXIF → JPEG sem EXIF e ≤ 1280 px → conferência → apli
   await painel.getByLabel("Medida (mm)").fill("3000");
   await painel.getByLabel("Onde está essa medida? (opcional)").fill("parede da pia");
   await semViolacoes(page, "[data-testid=rascunho-fotos]");
-  await painel.getByRole("button", { name: "Gerar rascunho (2 créditos)" }).click();
+  await painel.getByRole("button", { name: "Gerar rascunho (1 consulta)" }).click();
 
   const conferencia = page.getByTestId("rf-rascunho");
   await expect(conferencia).toBeVisible();
@@ -256,7 +256,7 @@ test("vídeo curto: o navegador extrai quadros e o vídeo não é enviado", asyn
   expect(n).toBeGreaterThanOrEqual(1);
   expect(n).toBeLessThanOrEqual(6);
   await expect(painel.getByTestId("rf-imagem").first()).toContainText("Quadro em");
-  await painel.getByRole("button", { name: "Gerar rascunho (2 créditos)" }).click();
+  await painel.getByRole("button", { name: "Gerar rascunho (1 consulta)" }).click();
   await expect(page.getByTestId("rf-rascunho")).toBeVisible();
   const corpo = nuvem.pedidos[0] as { imagens: { tipo: string; dados: string }[] };
   expect(corpo.imagens).toHaveLength(n);
@@ -301,7 +301,7 @@ test("erro do servidor (413) e cancelamento não alteram o projeto", async ({ pa
   await abrirIa(page);
   const painel = page.getByTestId("rascunho-fotos");
   await painel.getByLabel("Escolher fotos").setInputFiles({ name: "a.jpg", mimeType: "image/jpeg", buffer: await fotoDeTeste(page, 800, 600) });
-  await painel.getByRole("button", { name: "Gerar rascunho (2 créditos)" }).click();
+  await painel.getByRole("button", { name: "Gerar rascunho (1 consulta)" }).click();
   await expect(painel.getByTestId("rf-erro")).toContainText("fotos ficaram grandes demais");
   await expect(lista(page)).toHaveCount(8);
   await expect(page.getByTestId("faixa-medidas-estimadas")).toHaveCount(0);

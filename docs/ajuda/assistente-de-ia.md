@@ -2,13 +2,13 @@
 
 O assistente de IA ajuda a começar um projeto, revisar o que você montou, tirar dúvidas técnicas e fazer um rascunho a partir de fotos. Ele propõe e você decide: nada muda no projeto até você clicar em um botão de aplicar.
 
-Os recursos estão na aba **Assistente IA**, em **Documentos**. Eles precisam de conta e usam créditos. Veja o consumo de cada ação em [Equipe e plano](equipe-e-plano.md). Se a IA estiver fora do ar ou os créditos do mês tiverem acabado, a tela avisa, e o resto do editor segue funcionando.
+Os recursos estão na aba **Assistente IA**, em **Documentos**. Eles precisam de conta e de um plano ativo, e cada ação usa 1 consulta de IA. Veja as consultas de cada plano em [Equipe e plano](equipe-e-plano.md). Se a IA estiver fora do ar, as consultas do mês tiverem acabado ou a empresa estiver sem plano ativo, a tela avisa, e o resto do editor segue funcionando.
 
 **Atenção:** a IA pode errar. Confira as medidas, os materiais e os preços antes de orçar ou produzir.
 
 ## Gerar um layout com IA
 
-Para o dono e os projetistas. Cada geração usa 1 crédito.
+Para o dono e os projetistas. Cada geração usa 1 consulta.
 
 1. Abra **Documentos** e clique na aba **Assistente IA**.
 2. Em **Gerar com IA**, escreva a **Descrição do ambiente**. Por exemplo: "cozinha em L, pia de 1,20 m embaixo da janela, torre quente com forno e aéreos em cima". São de 10 a 8.000 caracteres.
@@ -22,7 +22,7 @@ A proposta passa pela validação de engenharia antes de aparecer. Se ela tiver 
 
 ## Revisar com IA
 
-Para o dono e os projetistas. Cada revisão usa 1 crédito.
+Para o dono e os projetistas. Cada revisão usa 1 consulta.
 
 A **Revisão técnica** gratuita da aba **Módulos** sempre existe. A revisão com IA lê o projeto por cima dela e acrescenta observações e um resumo, sem tirar nem rebaixar nenhum alerta das regras.
 
@@ -35,7 +35,7 @@ A revisão não altera o projeto. Se o projeto mudar depois dela, a tela avisa q
 
 ## Perguntar
 
-Para o dono, os projetistas e a produção. Cada pergunta usa 0,2 crédito.
+Para o dono, os projetistas e a produção. Cada pergunta usa 1 consulta.
 
 O assistente responde só com as fontes: as fichas técnicas da empresa, as boas práticas do Esquadro e o catálogo. Ele não inventa: se não achar a resposta, diz **Não encontrei isso nas fontes.**
 
@@ -59,7 +59,7 @@ Cada ficha pode ter até 200 páginas e 400 mil caracteres. A empresa tem um lim
 
 ## Rascunho por fotos
 
-Para o dono e os projetistas. Cada rascunho usa 2 créditos.
+Para o dono e os projetistas. Cada rascunho usa 1 consulta.
 
 Você envia fotos ou um vídeo curto do ambiente, e o assistente estima as medidas, as portas, as janelas e os pontos de água e luz, e propõe os módulos. É um ponto de partida: as medidas são estimadas e precisam ser conferidas na obra.
 

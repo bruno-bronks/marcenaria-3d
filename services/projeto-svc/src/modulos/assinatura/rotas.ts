@@ -1,7 +1,8 @@
-// GET /v1/assinatura (contrato 1.12.0; SPEC-007 R9–R11). Todos os papéis leem; a tabela de preços só vai para o dono.
+// GET /v1/assinatura (contrato 1.27.0; SPEC-007 R9–R11 v1.5). Todos os papéis leem; a tabela de preços só vai para o dono.
 // A empresa vem SEMPRE do token. O cadastro-svc também chama esta rota, com o token do dono, para o limite de usuários.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { TokenInvalido, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
+import { IDS_PLANO, mesDeReferenciaIa } from "@esquadro/core";
 import { ErroCobranca, type ResultadoConfirmacao, type ServicoAssinatura } from "./servico";
 import { InfinitePayIndisponivel } from "./infinitepay";
 import type { Cobranca } from "./repositorio";
@@ -28,9 +29,13 @@ function limitePorIp(maximo: number, janelaMs: number, agora: () => number) {
 }
 
 export function registrarRotasAssinatura(raiz: FastifyInstance, deps: {
-  servico: ServicoAssinatura; contarProjetosAtivos: (tenant: string) => Promise<number>; autenticar: Autenticador; problema: Problema; agora?: () => number;
+  servico: ServicoAssinatura; autenticar: Autenticador; problema: Problema; agora?: () => number;
+  /** Projetos criados em [desdeMs, ateMs) — Z48. */
+  contarProjetosNoMes: (tenant: string, desdeMs: number, ateMs: number) => Promise<number>;
+  /** Consultas de IA usadas no mês (SPEC-006 R6); ausente = módulo de IA desligado (uso null). */
+  consultasIaUsadas?: (tenant: string) => Promise<number>;
 }) {
-  const { servico, contarProjetosAtivos, autenticar, problema } = deps;
+  const { servico, contarProjetosNoMes, consultasIaUsadas, autenticar, problema } = deps;
   const indisponivel = (reply: FastifyReply, e: unknown) => {
     reply.request.log.error({ erro: e instanceof InfinitePayIndisponivel ? e.message : e instanceof Error ? e.name : typeof e }, "cobranca.infinitepay_indisponivel");
     return problema(reply, 503, "SERVICO_INDISPONIVEL", "O provedor de pagamento não respondeu agora. Tente de novo em alguns minutos.");
@@ -67,17 +72,24 @@ export function registrarRotasAssinatura(raiz: FastifyInstance, deps: {
 
     app.get("/v1/assinatura", async (req) => {
       const id = (req as ComIdentidade)[IDENTIDADE]!;
-      const [e, ativos] = await Promise.all([servico.estado(id.tenant), contarProjetosAtivos(id.tenant)]);
+      const e = await servico.estado(id.tenant);
+      const mes = mesDeReferenciaIa(e.instante);
+      const [noMes, consultas] = await Promise.all([
+        contarProjetosNoMes(id.tenant, mes.inicioMs, mes.renovaEmMs), consultasIaUsadas ? consultasIaUsadas(id.tenant) : Promise.resolve(null),
+      ]);
       const dono = id.papeis.includes("dono");
       return {
+        // null = situação expirada (sem plano): limites zerados, só leitura (R9c).
         plano: e.efetivo.plano,
         situacao: e.efetivo.situacao,
         planoPago: e.fatos.planoPago,
         fimTeste: iso(e.fatos.fimTeste),
         fimPago: iso(e.fatos.fimPago),
         fimCarencia: iso(e.efetivo.fimCarencia),
-        limites: { usuarios: e.plano.usuarios, projetosAtivos: e.plano.projetosAtivos },
-        uso: { projetosAtivos: ativos },
+        limites: e.plano
+          ? { usuarios: e.plano.usuarios, projetosNoMes: e.plano.projetosNoMes, consultasIa: e.plano.creditosIa }
+          : { usuarios: 0, projetosNoMes: 0, consultasIa: 0 },
+        uso: { projetosNoMes: noMes, consultasIa: consultas, renovaEm: iso(mes.renovaEmMs) },
         // Avisos de cobrança são para quem paga (R11); cortesia não tem aviso.
         aviso: dono && e.aviso ? { tipo: e.aviso.tipo, ate: iso(e.aviso.ate) } : null,
         ...(dono ? { planos: servico.config.planos } : {}),
@@ -86,9 +98,9 @@ export function registrarRotasAssinatura(raiz: FastifyInstance, deps: {
       };
     });
 
-    app.post<{ Body: { plano: "oficina" | "industria"; ciclo: "mensal" | "anual" } }>("/v1/assinatura/cobrancas", {
+    app.post<{ Body: { plano: (typeof IDS_PLANO)[number]; ciclo: "mensal" | "anual" } }>("/v1/assinatura/cobrancas", {
       schema: { body: { type: "object", additionalProperties: false, required: ["plano", "ciclo"], properties: {
-        plano: { type: "string", enum: ["oficina", "industria"] }, ciclo: { type: "string", enum: ["mensal", "anual"] } } } },
+        plano: { type: "string", enum: [...IDS_PLANO] }, ciclo: { type: "string", enum: ["mensal", "anual"] } } } },
     }, async (req, reply) => {
       const id = (req as ComIdentidade)[IDENTIDADE]!;
       if (!id.papeis.includes("dono")) return problema(reply, 403, "SEM_PERMISSAO", "Só o dono da empresa assina um plano");

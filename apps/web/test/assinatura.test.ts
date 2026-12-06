@@ -1,8 +1,9 @@
-// F3.5a — plano, limites e avisos na web (SPEC-007 R9–R11).
+// Plano, limites e avisos na web (SPEC-007 R9–R11 v1.5: Bronze, Prata e Ouro; situação expirada; projetos novos no mês).
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import {
-  MENSAGEM_CONFIRMACAO, criarAssinaturaApi, diasAte, lerRetornoPagamento, limite, preco, resumoDaSituacao, textoDoAviso, urlSemRetorno, type Assinatura,
+  MENSAGEM_CONFIRMACAO, criarAssinaturaApi, diasAte, lerRetornoPagamento, limite, nomePlano, preco, resumoDaSituacao, textoDaExpirada, textoDoAviso, urlSemRetorno, usoDe,
+  type Assinatura,
 } from "../src/lib/assinatura";
 import PainelPlano from "../src/ui/PainelPlano.svelte";
 import BarraTopo from "../src/ui/BarraTopo.svelte";
@@ -20,20 +21,22 @@ const conta = (papeis: string[] | null) => {
 };
 const AGORA = Date.UTC(2026, 10, 12, 15);
 const PLANOS = [
-  { id: "inicial", nome: "Inicial", mensal: 0, anual: null, usuarios: 1, projetosAtivos: 3, creditosIa: 5 },
-  { id: "oficina", nome: "Oficina", mensal: 14_900, anual: 149_000, usuarios: 5, projetosAtivos: 50, creditosIa: 60 },
-  { id: "industria", nome: "Indústria", mensal: 39_900, anual: 399_000, usuarios: 20, projetosAtivos: null, creditosIa: 250 },
+  { id: "bronze", nome: "Bronze", mensal: 29_700, anual: 297_000, usuarios: 1, projetosNoMes: 3, creditosIa: 1 },
+  { id: "prata", nome: "Prata", mensal: 39_700, anual: 397_000, usuarios: 2, projetosNoMes: 5, creditosIa: 3 },
+  { id: "ouro", nome: "Ouro", mensal: 54_900, anual: 549_000, usuarios: 3, projetosNoMes: 10, creditosIa: 5 },
 ] as const;
 const base = (extra: Partial<Assinatura> = {}): Assinatura => ({
-  plano: "oficina", situacao: "teste", planoPago: null, fimTeste: "2026-11-26T15:00:00.000Z", fimPago: null, fimCarencia: null,
-  limites: { usuarios: 5, projetosAtivos: 50 }, uso: { projetosAtivos: 2 }, aviso: null, planos: [...PLANOS], cobrancaHabilitada: false, ...extra,
+  plano: "bronze", situacao: "teste", planoPago: null, fimTeste: "2026-11-19T15:00:00.000Z", fimPago: null, fimCarencia: null,
+  limites: { usuarios: 1, projetosNoMes: 3, consultasIa: 1 }, uso: { projetosNoMes: 2, consultasIa: 0, renovaEm: "2026-12-01T03:00:00.000Z" },
+  aviso: null, planos: [...PLANOS], cobrancaHabilitada: false, ...extra,
 });
 
 describe("lib/assinatura", () => {
   it("preços, limites e datas em português", () => {
-    expect(preco(0)).toBe("Grátis");
-    expect(preco(14_900).replace(/\s/g, " ")).toBe("R$ 149,00");
-    expect(preco(399_000).replace(/\s/g, " ")).toBe("R$ 3.990,00");
+    expect(preco(29_700).replace(/\s/g, " ")).toBe("R$ 297,00");
+    expect(preco(549_000).replace(/\s/g, " ")).toBe("R$ 5.490,00");
+    expect([usoDe(2, 3), usoDe(4, null)]).toEqual(["2 de 3", "4 (sem limite)"]);
+    expect([nomePlano("prata"), nomePlano(null), nomePlano("oficina")]).toEqual(["Prata", "—", "—"]);
     expect([limite(1, "pessoa", "pessoas"), limite(5, "pessoa", "pessoas"), limite(null, "pessoa", "pessoas")]).toEqual(["1 pessoa", "5 pessoas", "pessoas sem limite"]);
     expect(diasAte("2026-11-14T15:00:00.000Z", AGORA)).toBe(2);
     expect(diasAte("2026-11-01T00:00:00.000Z", AGORA)).toBe(0);
@@ -41,17 +44,26 @@ describe("lib/assinatura", () => {
 
   it("textos de aviso (R11) e resumo da situação", () => {
     expect(textoDoAviso(base(), AGORA)).toBeNull();
-    expect(textoDoAviso(base({ aviso: { tipo: "teste_acabando", ate: "2026-11-13T15:00:00.000Z" } }), AGORA)).toMatch(/^O período de teste termina amanhã \(13\/11\/2026\)\. .*nada é apagado/);
-    expect(textoDoAviso(base({ plano: "industria", situacao: "ativa", aviso: { tipo: "vencimento_proximo", ate: "2026-11-17T15:00:00.000Z" } }), AGORA)).toBe("O plano Indústria vence em 5 dias (17/11/2026).");
-    expect(textoDoAviso(base({ situacao: "carencia", aviso: { tipo: "carencia", ate: "2026-11-12T20:00:00.000Z" } }), AGORA)).toMatch(/atrasado.*Inicial hoje/);
-    expect(resumoDaSituacao(base())).toBe("Teste do plano Oficina até 26/11/2026.");
-    expect(resumoDaSituacao(base({ plano: "industria", situacao: "cortesia" }))).toBe("Plano Indústria sem vencimento.");
-    expect(resumoDaSituacao(base({ plano: "inicial", situacao: "gratuita" }))).toBe("Plano Inicial, gratuito.");
+    expect(textoDoAviso(base({ aviso: { tipo: "teste_acabando", ate: "2026-11-13T15:00:00.000Z" } }), AGORA)).toMatch(/^O período de teste termina amanhã \(13\/11\/2026\)\. Depois, a conta fica só para leitura: nada é apagado/);
+    expect(textoDoAviso(base({ plano: "ouro", situacao: "ativa", aviso: { tipo: "vencimento_proximo", ate: "2026-11-17T15:00:00.000Z" } }), AGORA)).toBe("O plano Ouro vence em 5 dias (17/11/2026).");
+    expect(textoDoAviso(base({ plano: "prata", situacao: "carencia", aviso: { tipo: "carencia", ate: "2026-11-12T20:00:00.000Z" } }), AGORA)).toMatch(/^O pagamento do plano Prata está atrasado\. A carência termina hoje .*só para leitura/);
+    expect(resumoDaSituacao(base())).toBe("Teste do plano Bronze até 19/11/2026.");
+    expect(resumoDaSituacao(base({ plano: "ouro", situacao: "cortesia" }))).toBe("Plano Ouro sem vencimento.");
+    expect(resumoDaSituacao(base({ plano: null, situacao: "expirada" }))).toMatch(/^Sem plano ativo/);
+  });
+
+  it("faixa da situação expirada: teste acabou ou carência vencida; dono assina, os outros pedem ao dono", () => {
+    expect(textoDaExpirada(base(), true)).toBeNull();
+    const teste = base({ plano: null, situacao: "expirada" });
+    expect(textoDaExpirada(teste, true)).toBe("Seu teste acabou. Assine um plano para continuar criando projetos.");
+    expect(textoDaExpirada(teste, false)).toBe("Seu teste acabou. Peça ao dono da empresa para assinar um plano e continuar criando projetos.");
+    expect(textoDaExpirada(base({ plano: null, situacao: "expirada", planoPago: "prata" }), true))
+      .toBe("O plano Prata venceu e a carência de 7 dias acabou. Assine um plano para continuar criando projetos.");
   });
 
   it("api: 402 vira a mensagem do servidor; arquivar e desarquivar usam POST", async () => {
     const f = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.endsWith("/desarquivar")) return resp(402, { codigo: "PLANO_LIMITE_PROJETOS", title: "O plano atual não permite mais projetos ativos", detail: "Arquive um projeto ou mude de plano." });
+      if (url.endsWith("/desarquivar")) return resp(402, { codigo: "PLANO_EXPIRADO", title: "Sem plano ativo", detail: "Seu teste acabou. Assine um plano para continuar criando projetos." });
       if (url.endsWith("/arquivar")) { expect(init?.method).toBe("POST"); return resp(204); }
       if (url.startsWith("/v1/projetos?arquivados=true")) return resp(200, { itens: [{ id: "p1", nome: "Antigo", qtdModulos: 2, atualizadoEm: "2026-10-01T00:00:00Z" }] });
       return resp(200, base());
@@ -59,9 +71,9 @@ describe("lib/assinatura", () => {
     const api = criarAssinaturaApi(f as unknown as typeof fetch);
     expect(await api.arquivar("p 1")).toEqual({ ok: true });
     expect(f.mock.calls[0]![0]).toBe("/v1/projetos/p%201/arquivar");
-    expect(await api.desarquivar("p1")).toEqual({ ok: false, codigo: "PLANO_LIMITE_PROJETOS", mensagem: "O plano atual não permite mais projetos ativos. Arquive um projeto ou mude de plano." });
+    expect(await api.desarquivar("p1")).toEqual({ ok: false, codigo: "PLANO_EXPIRADO", mensagem: "Seu teste acabou. Assine um plano para continuar criando projetos." });
     expect(await api.arquivados()).toMatchObject({ ok: true, itens: [{ id: "p1" }] });
-    expect(await api.obter()).toMatchObject({ ok: true, assinatura: { plano: "oficina" } });
+    expect(await api.obter()).toMatchObject({ ok: true, assinatura: { plano: "bronze" } });
     const off = criarAssinaturaApi((async () => { throw new TypeError("rede"); }) as unknown as typeof fetch);
     expect(await off.obter()).toMatchObject({ ok: false, mensagem: "Sem conexão com o servidor agora." });
   });
@@ -75,24 +87,35 @@ describe("painel Plano", () => {
   };
 
   it("dono: plano, situação, uso, tabela de planos e aviso de que a cobrança abre em breve", async () => {
-    const ao = await montar(["dono"], base({ aviso: { tipo: "teste_acabando", ate: "2026-11-26T15:00:00.000Z" } }));
+    const ao = await montar(["dono"], base({ aviso: { tipo: "teste_acabando", ate: "2026-11-19T15:00:00.000Z" } }));
     await vi.waitFor(() => expect(screen.getByText("Período de teste")).toBeTruthy());
-    expect(screen.getByText("2 de 50 ativos")).toBeTruthy();
-    expect(screen.getByText("5 pessoas")).toBeTruthy();
+    expect(screen.getByText("2 de 3")).toBeTruthy();   // projetos novos no mês
+    expect(screen.getByText("0 de 1")).toBeTruthy();   // consultas de IA no mês
+    expect(screen.getByText("1 pessoa")).toBeTruthy();
+    expect(screen.getByText(/zeram em 01\/12\/2026\. Arquivar um projeto não devolve a vaga do mês/)).toBeTruthy();
     const tabela = screen.getByRole("table");
     expect(within(tabela).getAllByRole("row")).toHaveLength(4);
-    expect(within(tabela).getByRole("rowheader", { name: /Oficina/ })).toBeTruthy();
+    expect(within(tabela).getAllByRole("columnheader").map((c) => c.textContent)).toEqual(["Plano", "Mensal", "Anual", "Pessoas", "Consultas de IA por mês", "Projetos novos por mês"]);
+    const ouro = within(tabela).getByRole("rowheader", { name: /Ouro/ }).closest("tr")!;
+    expect(within(ouro).getAllByRole("cell").map((c) => c.textContent!.replace(/\s/g, " "))).toEqual(["R$ 549,00", "R$ 5.490,00", "3", "5", "10"]);
     expect(screen.getByText(/A assinatura pelo app abre em breve/)).toBeTruthy();
     expect(screen.getByText(/O período de teste termina/)).toBeTruthy();
     expect(ao).toHaveBeenCalled();
   });
 
-  it("outros papéis: sem tabela de preços; limite atingido explica como arquivar", async () => {
-    const { planos: _p, ...semPlanos } = base({ plano: "inicial", situacao: "gratuita", limites: { usuarios: 1, projetosAtivos: 3 }, uso: { projetosAtivos: 3 } });
+  it("outros papéis: sem tabela de preços; projetos do mês esgotados explicam o que continua liberado", async () => {
+    const { planos: _p, ...semPlanos } = base({ uso: { projetosNoMes: 3, consultasIa: 1, renovaEm: "2026-12-01T03:00:00.000Z" } });
     await montar(["projetista"], semPlanos as Assinatura);
-    await vi.waitFor(() => expect(screen.getByText("3 de 3 ativos")).toBeTruthy());
+    await vi.waitFor(() => expect(screen.getByText("3 de 3")).toBeTruthy());
     expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.getByText(/O limite de projetos ativos foi atingido/)).toBeTruthy();
+    expect(screen.getByText(/Os projetos novos deste mês no plano Bronze já foram usados/)).toBeTruthy();
+  });
+
+  it("situação expirada: sem plano, limites zerados e a faixa do teste acabado", async () => {
+    await montar(["dono"], base({ plano: null, situacao: "expirada", limites: { usuarios: 0, projetosNoMes: 0, consultasIa: 0 } }));
+    await vi.waitFor(() => expect(screen.getByText("Sem plano ativo")).toBeTruthy());
+    expect(screen.getByText(/^Sem plano/, { selector: ".nome" })).toBeTruthy();
+    expect(screen.getByText("Seu teste acabou. Assine um plano para continuar criando projetos.")).toBeTruthy();
   });
 });
 
@@ -159,15 +182,15 @@ describe("cobrança pela InfinitePay (R10, F3.5b)", () => {
 
   it("api: pedir cobrança e confirmar o retorno", async () => {
     const f = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === "/v1/assinatura/cobrancas") return JSON.parse(String(init!.body)).plano === "industria" ? resp(409, { codigo: "COBRANCA_DESABILITADA" })
-        : resp(201, { id: ID, plano: "oficina", ciclo: "anual", valor: 149_000, url: "https://checkout.infinitepay.io/x", criadaEm: "2026-11-12T00:00:00Z" });
+      if (url === "/v1/assinatura/cobrancas") return JSON.parse(String(init!.body)).plano === "ouro" ? resp(409, { codigo: "COBRANCA_DESABILITADA" })
+        : resp(201, { id: ID, plano: "prata", ciclo: "anual", valor: 397_000, url: "https://checkout.infinitepay.io/x", criadaEm: "2026-11-12T00:00:00Z" });
       if (url.endsWith("/confirmar")) return resp(200, { resultado: "creditada" });
       return resp(404);
     });
     const api = criarAssinaturaApi(f as unknown as typeof fetch);
-    expect(await api.pedirCobranca("oficina", "anual")).toMatchObject({ ok: true, cobranca: { url: "https://checkout.infinitepay.io/x" } });
-    expect(JSON.parse(String(f.mock.calls[0]![1]!.body))).toEqual({ plano: "oficina", ciclo: "anual" });
-    expect(await api.pedirCobranca("industria", "mensal")).toMatchObject({ ok: false, codigo: "COBRANCA_DESABILITADA" });
+    expect(await api.pedirCobranca("prata", "anual")).toMatchObject({ ok: true, cobranca: { url: "https://checkout.infinitepay.io/x" } });
+    expect(JSON.parse(String(f.mock.calls[0]![1]!.body))).toEqual({ plano: "prata", ciclo: "anual" });
+    expect(await api.pedirCobranca("ouro", "mensal")).toMatchObject({ ok: false, codigo: "COBRANCA_DESABILITADA" });
     expect(await api.confirmar({ cobranca: ID, slug: "abc", transacao: "T123" })).toEqual({ ok: true, resultado: "creditada" });
     expect(f.mock.calls[2]![0]).toBe(`/v1/assinatura/cobrancas/${ID}/confirmar`);
     expect(JSON.parse(String(f.mock.calls[2]![1]!.body))).toEqual({ slug: "abc", transactionNsu: "T123" });
@@ -179,18 +202,19 @@ describe("cobrança pela InfinitePay (R10, F3.5b)", () => {
     try {
       const a = base({
         cobrancaHabilitada: true,
-        cobrancaPendente: { id: ID, plano: "oficina", ciclo: "mensal", valor: 14_900, url: "https://checkout.infinitepay.io/aberto", criadaEm: "2026-11-12T00:00:00Z" },
+        cobrancaPendente: { id: ID, plano: "prata", ciclo: "mensal", valor: 39_700, url: "https://checkout.infinitepay.io/aberto", criadaEm: "2026-11-12T00:00:00Z" },
       });
       const f = vi.fn(async (url: string) => (url === "/v1/assinatura" ? resp(200, a)
-        : resp(201, { id: ID, plano: "industria", ciclo: "anual", valor: 399_000, url: "https://checkout.infinitepay.io/novo", criadaEm: "x" })));
+        : resp(201, { id: ID, plano: "ouro", ciclo: "anual", valor: 549_000, url: "https://checkout.infinitepay.io/novo", criadaEm: "x" })));
       const c = conta(["dono"]); await c.carregar();
       render(PainelPlano, { conta: c, api: criarAssinaturaApi(f as unknown as typeof fetch) });
       const grupo = await vi.waitFor(() => screen.getByRole("group", { name: "Assinar um plano" }));
       expect(within(grupo).getAllByRole("button").map((b) => b.textContent!.replace(/\s/g, " "))).toEqual([
-        "Oficina mensal · R$ 149,00", "Oficina anual · R$ 1.490,00", "Indústria mensal · R$ 399,00", "Indústria anual · R$ 3.990,00",
+        "Bronze mensal · R$ 297,00", "Bronze anual · R$ 2.970,00", "Prata mensal · R$ 397,00", "Prata anual · R$ 3.970,00",
+        "Ouro mensal · R$ 549,00", "Ouro anual · R$ 5.490,00",
       ]);
       expect((screen.getByRole("link", { name: "Continuar o pagamento" }) as HTMLAnchorElement).href).toBe("https://checkout.infinitepay.io/aberto");
-      await fireEvent.click(within(grupo).getByRole("button", { name: /Indústria anual/ }));
+      await fireEvent.click(within(grupo).getByRole("button", { name: /Ouro anual/ }));
       await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://checkout.infinitepay.io/novo"));
     } finally { vi.unstubAllGlobals(); }
   });

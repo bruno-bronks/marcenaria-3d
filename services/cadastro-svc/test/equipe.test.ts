@@ -353,10 +353,10 @@ describe("limite de usuários do plano (R9c, T-SPEC-007-22)", () => {
   it("conta ativos e pendentes; no limite → 402 com limite e uso, sem criar nada; o token do dono segue para o projeto-svc", async () => {
     const vistos: string[] = [];
     await app.close();
-    app = await montar({ limiteUsuarios: async (auth) => { vistos.push(auth); return { plano: "inicial", limite: 3 }; } });
+    app = await montar({ limiteUsuarios: async (auth) => { vistos.push(auth); return { plano: "ouro", limite: 3 }; } });
     const r = await pedir("POST", "/v1/equipe/convites", "ana", convite("nova@a.com.br"));   // Ana, Beto e Caio (pendente) = 3
     expect(r.statusCode).toBe(402);
-    expect(r.json()).toMatchObject({ codigo: "PLANO_LIMITE_USUARIOS", limite: 3, emUso: 3, plano: "inicial" });
+    expect(r.json()).toMatchObject({ codigo: "PLANO_LIMITE_USUARIOS", limite: 3, emUso: 3, plano: "ouro", detail: "O plano Ouro permite 3 pessoas. Remova alguém ou mude de plano." });
     expect(zitadel.ops()).not.toContain("usuario");
     expect(vistos).toEqual(["Bearer ana"]);
     // inativo não conta: bloqueado o Beto, cabe mais um
@@ -364,9 +364,30 @@ describe("limite de usuários do plano (R9c, T-SPEC-007-22)", () => {
     expect((await pedir("POST", "/v1/equipe/convites", "ana", convite("nova@a.com.br"))).statusCode).toBe(201);
   });
 
+  it("Bronze (1 pessoa): o dono sozinho já ocupa a vaga → 402", async () => {
+    await app.close();
+    app = await montar({ limiteUsuarios: async () => ({ plano: "bronze", limite: 1 }) });
+    const r = await pedir("POST", "/v1/equipe/convites", "ana", convite("b1@a.com.br"));
+    expect(r.statusCode).toBe(402);
+    expect(r.json()).toMatchObject({ codigo: "PLANO_LIMITE_USUARIOS", limite: 1, plano: "bronze", detail: "O plano Bronze permite 1 pessoa. Remova alguém ou mude de plano." });
+    expect(zitadel.ops()).not.toContain("usuario");
+  });
+
+  it("situação expirada → 402 PLANO_EXPIRADO, sem criar nada (teste e carência com textos próprios)", async () => {
+    for (const [jaPagou, texto] of [[false, "Seu teste acabou."], [true, "O plano venceu e a carência de 7 dias acabou."]] as const) {
+      await app.close();
+      app = await montar({ limiteUsuarios: async () => ({ plano: null, limite: 0, jaPagou }) });
+      const r = await pedir("POST", "/v1/equipe/convites", "ana", convite("exp@a.com.br"));
+      expect(r.statusCode).toBe(402);
+      expect(r.headers["content-type"]).toContain("application/problem+json");
+      expect(r.json()).toMatchObject({ codigo: "PLANO_EXPIRADO", situacao: "expirada", detail: `${texto} Assine um plano para continuar convidando pessoas.` });
+      expect(zitadel.ops()).not.toContain("usuario");
+    }
+  });
+
   it("sem limite (null) convida normalmente", async () => {
     await app.close();
-    app = await montar({ limiteUsuarios: async () => ({ plano: "industria", limite: null }) });
+    app = await montar({ limiteUsuarios: async () => ({ plano: "ouro", limite: null }) });
     expect((await pedir("POST", "/v1/equipe/convites", "ana", convite("x1@a.com.br"))).statusCode).toBe(201);
   });
 
@@ -390,10 +411,17 @@ describe("limite de usuários do plano (R9c, T-SPEC-007-22)", () => {
       chamadas.push({ url: String(url), auth: new Headers(init?.headers).get("authorization") });
       return Response.json(corpo, { status });
     }) as unknown as typeof fetch;
-    expect(await criarLeitorDeLimite({ url: "http://projeto-svc:8080", fetch: f({ plano: "oficina", limites: { usuarios: 5 } }) })("Bearer t"))
-      .toEqual({ plano: "oficina", limite: 5 });
+    expect(await criarLeitorDeLimite({ url: "http://projeto-svc:8080", fetch: f({ plano: "prata", limites: { usuarios: 2 } }) })("Bearer t"))
+      .toEqual({ plano: "prata", limite: 2 });
     expect(chamadas[0]).toEqual({ url: "http://projeto-svc:8080/v1/assinatura", auth: "Bearer t" });
-    expect(await criarLeitorDeLimite({ url: "http://p", fetch: f({ plano: "industria", limites: { usuarios: null } }) })("x")).toEqual({ plano: "industria", limite: null });
+    expect(await criarLeitorDeLimite({ url: "http://p", fetch: f({ plano: "ouro", limites: { usuarios: null } }) })("x")).toEqual({ plano: "ouro", limite: null });
+    // Situação expirada (contrato 1.27.0): plano null e limites zerados.
+    expect(await criarLeitorDeLimite({ url: "http://p", fetch: f({ plano: null, situacao: "expirada", planoPago: null, limites: { usuarios: 0 } }) })("x"))
+      .toEqual({ plano: null, limite: 0, jaPagou: false });
+    expect(await criarLeitorDeLimite({ url: "http://p", fetch: f({ plano: null, situacao: "expirada", planoPago: "prata", limites: { usuarios: 0 } }) })("x"))
+      .toEqual({ plano: null, limite: 0, jaPagou: true });
+    // plano null sem a situação expirada é resposta estranha: falha fechada
+    await expect(criarLeitorDeLimite({ url: "http://p", fetch: f({ plano: null, situacao: "teste", limites: { usuarios: 1 } }) })("x")).rejects.toThrow(ProjetoSvcIndisponivel);
     await expect(criarLeitorDeLimite({ url: "http://p", fetch: f({}, 401) })("x")).rejects.toThrow(ProjetoSvcIndisponivel);
     await expect(criarLeitorDeLimite({ url: "http://p", fetch: f({ plano: "x", limites: { usuarios: 0 } }) })("x")).rejects.toThrow(ProjetoSvcIndisponivel);
     await expect(criarLeitorDeLimite({ url: "http://p", fetch: (async () => { throw new TypeError("rede"); }) as unknown as typeof fetch })("x")).rejects.toThrow(ProjetoSvcIndisponivel);

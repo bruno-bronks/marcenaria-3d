@@ -57,7 +57,7 @@ from .validacao_core import ClienteValidacao, Validador
 
 log = logging.getLogger("ia_svc")
 _ID_REQUISICAO = re.compile(r"[A-Za-z0-9._:-]{1,128}")
-Motivo = Literal["sem-chave", "provedor-indisponivel", "sem-creditos"]
+Motivo = Literal["sem-chave", "provedor-indisponivel", "plano-expirado", "sem-creditos"]
 
 
 class Autenticar(Protocol):
@@ -71,7 +71,7 @@ class EstadoIa(BaseModel):
 
 
 def motivo_indisponivel(modelo: ClienteModelo, creditos: CreditosIa | None) -> Motivo | None:
-    """Ordem: chave → circuito → créditos.
+    """Ordem: chave → circuito → plano (situação expirada) → consultas.
 
     Créditos desconhecidos (projeto-svc fora) NÃO tornam a IA indisponível: `creditos` vai `null` e o motivo vem só da
     chave e do circuito. O débito antes de cada execução (Z38) continua sendo a barreira real; esconder a IA por uma falha
@@ -81,6 +81,8 @@ def motivo_indisponivel(modelo: ClienteModelo, creditos: CreditosIa | None) -> M
         return "sem-chave"
     if modelo.circuito.estado == "aberto":
         return "provedor-indisponivel"
+    if creditos is not None and creditos.plano is None:
+        return "plano-expirado"
     if creditos is not None and creditos.restantes < MENOR_CONSUMO:
         return "sem-creditos"
     return None

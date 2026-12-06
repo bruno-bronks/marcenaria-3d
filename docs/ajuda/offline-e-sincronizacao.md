@@ -37,7 +37,8 @@ O indicador de estado, ao lado do nome do projeto, mostra em que pé está:
 | Aguardando conexão | As alterações estão salvas neste navegador e serão enviadas quando a internet voltar. |
 | Sessão expirada | Entre de novo para continuar salvando na nuvem. Nada se perdeu: está tudo neste navegador. |
 | De outra conta | O projeto foi salvo por outra conta neste navegador e não será enviado para a sua. |
-| Só neste navegador (limite do plano) | A empresa já tem o máximo de projetos ativos na nuvem. Arquive um projeto ou mude de plano. Nada se perdeu. |
+| Só neste navegador (limite do plano) | Os projetos novos do mês no plano da empresa já foram usados. O projeto vai para a nuvem quando o mês virar ou a empresa mudar de plano. Nada se perdeu. |
+| Só neste navegador (sem plano) | A empresa está sem plano ativo (o teste ou a carência acabou). O projeto vai para a nuvem depois da assinatura. Nada se perdeu. |
 | Somente leitura | O seu papel permite ver os projetos da nuvem, mas não alterá-los. As alterações ficam só neste navegador. |
 
 ## Trabalhar em dois computadores

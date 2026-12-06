@@ -33,11 +33,23 @@ export class ErroEquipe extends Error {
   }
 }
 
-/** 402 PLANO_LIMITE_USUARIOS (contrato 1.12.0, LimiteDoPlano). */
+/** Nomes dos planos (SPEC-007 R9 v1.5) para as mensagens; id desconhecido aparece como veio. */
+const NOME_PLANO: Record<string, string> = { bronze: "Bronze", prata: "Prata", ouro: "Ouro" };
+
+/** 402 PLANO_LIMITE_USUARIOS (contrato 1.27.0, LimiteDoPlano). */
 export class ErroLimitePlano extends ErroEquipe {
   constructor(readonly plano: string, readonly limite: number, readonly emUso: number) {
     super(402, "PLANO_LIMITE_USUARIOS", "O plano atual não permite mais pessoas na equipe",
-      `O plano permite ${limite} ${limite === 1 ? "pessoa" : "pessoas"}. Remova alguém ou mude de plano.`);
+      `O plano ${NOME_PLANO[plano] ?? plano} permite ${limite} ${limite === 1 ? "pessoa" : "pessoas"}. Remova alguém ou mude de plano.`);
+  }
+}
+
+/** 402 PLANO_EXPIRADO (contrato 1.27.0, PlanoExpirado): teste ou carência vencidos; sem plano, a equipe não cresce. */
+export class ErroPlanoExpirado extends ErroEquipe {
+  readonly situacao = "expirada";
+  constructor(jaPagou: boolean) {
+    super(402, "PLANO_EXPIRADO", "Sem plano ativo",
+      `${jaPagou ? "O plano venceu e a carência de 7 dias acabou." : "Seu teste acabou."} Assine um plano para continuar convidando pessoas.`);
   }
 }
 
@@ -154,6 +166,7 @@ export function criarEquipe({ zitadel, projetoId, orgDonaId, trava, limites, lim
           let plano;
           try { plano = await limiteUsuarios(ator.autorizacao ?? ""); }
           catch (e) { log.error({ passo: "limite-usuarios", erro: e instanceof Error ? e.message : typeof e }, "equipe.falha"); throw INDISPONIVEL(); }
+          if (plano.plano === null) throw new ErroPlanoExpirado(plano.jaPagou);
           if (plano.limite !== null) {
             const emUsoAgora = (await ler(ator, log)).filter((i) => i.membro.situacao !== "inativo").length;
             if (emUsoAgora >= plano.limite) throw new ErroLimitePlano(plano.plano, plano.limite, emUsoAgora);

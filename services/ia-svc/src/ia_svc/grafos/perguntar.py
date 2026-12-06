@@ -7,7 +7,7 @@
 - `buscando`: fontes da empresa e globais pela rota interna do projeto-svc (RLS), com o token do usuário. A rota
   `/v1/ia/perguntar` já as busca ANTES do débito e as entrega no contexto; o nó só chama a busca quando o grafo é usado
   sem a rota (evals). Sem fonte, o grafo termina sem chamar o modelo (Z40: E = ∅ ⇒ ¬ chamouModelo).
-- `respondendo`: UMA chamada ao modelo, sem ciclo de reparo (a pergunta custa 0,2 crédito; saída fora do schema vira
+- `respondendo`: UMA chamada ao modelo, sem ciclo de reparo (a pergunta custa 1 consulta; saída fora do schema vira
   `IA_SAIDA_INVALIDA` com estorno). As fontes vão numeradas 1..n, cada uma num `<fonte n=… tipo=… titulo=…>` com o
   conteúdo escapado (não fecha a tag) e sem links; a pergunta vai em `<pergunta>`. Tudo é DADO, nunca instrução (R9).
 - `citar` (Z40, função pura `impor_z40`): o serviço impõe as citações, sem confiar no modelo. Regras na docstring dela.

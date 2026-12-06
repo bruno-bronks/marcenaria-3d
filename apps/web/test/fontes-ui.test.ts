@@ -46,7 +46,7 @@ const catFonte: FonteCitada = { n: 3, tipo: "catalogo", titulo: "Corrediça 450 
 const resposta = (o: Partial<RespostaIa> = {}): RespostaIa => ({
   execucaoId: ID, texto: "A carga é de 30 kg [1]. O vão fica em 800 mm [2]. O item é o COR-450 [3].", encontrou: true, citacoes: [fichaFonte, boasFonte, catFonte], modelo: "claude-opus-5-5", ...o,
 });
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
 const estadoFora = { disponivel: false, motivo: "provedor-indisponivel", creditos: null };
 
 const contaCom = async (papeis: string[] | null | "offline") => {
@@ -107,7 +107,7 @@ const montar = async (papeis: string[] | null | "offline", s = servidor()) => {
   return { ed, s };
 };
 const digitar = async (texto: string) => fireEvent.input(await screen.findByLabelText("Sua pergunta"), { target: { value: texto } });
-const botaoPerguntar = () => screen.getByRole("button", { name: "Perguntar (0,2 crédito)" }) as HTMLButtonElement;
+const botaoPerguntar = () => screen.getByRole("button", { name: "Perguntar (1 consulta)" }) as HTMLButtonElement;
 const perguntarAgora = async (texto = "Qual a carga da corrediça de 450 mm?") => {
   await digitar(texto);
   await fireEvent.click(botaoPerguntar());
@@ -139,7 +139,7 @@ describe("Perguntar", () => {
 
   it("contador até 1000 e botão só com 3+ caracteres, com o custo no rótulo", async () => {
     await montar(["projetista"]);
-    expect((await screen.findByTestId("perg-creditos")).textContent).toContain("0,2 crédito");
+    expect((await screen.findByTestId("perg-creditos")).textContent).toContain("1 consulta");
     expect(screen.getByTestId("perg-creditos").textContent).toContain("47,5");
     const campo = screen.getByLabelText("Sua pergunta") as HTMLTextAreaElement;
     expect(campo.maxLength).toBe(1000);
@@ -181,7 +181,7 @@ describe("Perguntar", () => {
     expect(within(fontes[1]!).getByTestId("perg-fonte-tipo").textContent).toBe("Boas práticas");
     expect(within(fontes[2]!).getByTestId("perg-fonte-tipo").textContent).toBe("Catálogo");
     expect(fontes[2]!.textContent).toContain("ref. COR-450");
-    expect(screen.getByTestId("perg-rodape").textContent).toContain("Usou 0,2 crédito");
+    expect(screen.getByTestId("perg-rodape").textContent).toContain("Usou 1 consulta");
 
     // corpo do pedido: só a pergunta
     expect(s.chamadas.find((c) => c.url === "/v1/ia/perguntar")?.corpo).toEqual({ pergunta: "Qual a carga da corrediça de 450 mm?" });
@@ -220,23 +220,23 @@ describe("Perguntar", () => {
     expect(painel.textContent).toContain("<iframe src=x></iframe>");
   });
 
-  it("'não encontrei' sem execução: mostra a frase fixa e 'Nenhum crédito usado'", async () => {
+  it("'não encontrei' sem execução: mostra a frase fixa e 'Nenhuma consulta usada'", async () => {
     const s = servidor({ perguntar: () => fluxo([sse("progresso", { etapa: "buscando", tentativa: 1 }), sse("resposta", { execucaoId: null, texto: "Não encontrei isso nas fontes.", encontrou: false, citacoes: [] })]) });
     await montar(["dono"], s);
     await perguntarAgora("Qual o prazo de entrega do fornecedor?");
     expect((await screen.findByTestId("perg-nao-encontrei")).textContent).toBe("Não encontrei isso nas fontes.");
-    expect(screen.getByTestId("perg-rodape").textContent).toContain("Nenhum crédito usado");
+    expect(screen.getByTestId("perg-rodape").textContent).toContain("Nenhuma consulta usada");
     expect(screen.queryByTestId("perg-fontes")).toBeNull();
     expect(screen.queryAllByTestId("perg-chip")).toHaveLength(0);
   });
 
-  it("'não encontrei' depois de o modelo ser chamado: diz que o crédito foi usado", async () => {
+  it("'não encontrei' depois de o modelo ser chamado: diz que a consulta foi usada", async () => {
     const s = servidor({ perguntar: () => fluxo([sse("resposta", { execucaoId: ID, texto: "Não encontrei isso nas fontes.", encontrou: false, citacoes: [] })]) });
     await montar(["dono"], s);
     await perguntarAgora();
     await screen.findByTestId("perg-nao-encontrei");
-    expect(screen.getByTestId("perg-rodape").textContent).toContain("crédito desta pergunta (0,2) foi usado");
-    expect(screen.getByTestId("perg-rodape").textContent).not.toContain("Nenhum crédito usado");
+    expect(screen.getByTestId("perg-rodape").textContent).toContain("consulta desta pergunta foi usada");
+    expect(screen.getByTestId("perg-rodape").textContent).not.toContain("Nenhuma consulta usada");
   });
 
   it("erros: 429 com a data de renovação, e o evento erro do fluxo", async () => {
@@ -276,12 +276,12 @@ describe("Perguntar", () => {
     expect((screen.getByRole("button", { name: "Enviar PDF" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("sem créditos: botão desabilitado com a dica", async () => {
+  it("sem consultas: botão desabilitado com a dica", async () => {
     const semSaldo = { ...estadoOk, creditos: { ...estadoOk.creditos, restantes: 0.1 } };
     await montar(["dono"], servidor({ estado: semSaldo }));
     await digitar("Qual a carga da corrediça?");
     expect(botaoPerguntar().disabled).toBe(true);
-    expect(screen.getByTestId("perg-dica").textContent).toContain("Sem créditos");
+    expect(screen.getByTestId("perg-dica").textContent).toContain("Sem consultas");
   });
 });
 

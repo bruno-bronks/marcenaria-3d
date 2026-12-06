@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const sse = (evento: string, dados: unknown) => `event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`;
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12, restantes: 48, renovaEm: "2027-01-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12, restantes: 48, renovaEm: "2027-01-01T03:00:00Z" } };
 const EXEC = "77777777-7777-4777-8777-777777777777";
 const REF = "ARA-LOURO-X";
 const citacoes = [
@@ -58,7 +58,7 @@ async function abrirCatalogo(page: Page) {
   await page.getByRole("tab", { name: "Catálogo" }).click();
 }
 const buscar = (page: Page, texto: string) => page.getByLabel("Referência, nome ou fabricante").fill(texto);
-const botaoSugerir = (page: Page) => page.getByRole("button", { name: "Sugerir com IA (0,2 crédito)" });
+const botaoSugerir = (page: Page) => page.getByRole("button", { name: "Sugerir com IA (1 consulta)" });
 const semViolacoes = async (page: Page, seletor: string) => {
   const r = await new AxeBuilder({ page }).include(seletor).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -129,12 +129,12 @@ test("busca sem resultado → sugerir → conferir campos marcados e preço da f
   await expect(page.getByTestId("sugerir")).toHaveCount(0);
 });
 
-test("409 CATALOGO_REF_EXISTENTE: mensagem clara, sem crédito usado e sem diálogo", async ({ page }) => {
+test("409 CATALOGO_REF_EXISTENTE: mensagem clara, sem consulta usada e sem diálogo", async ({ page }) => {
   const s = await simular(page, { sugerir: (r) => r.fulfill({ status: 409, headers: { "content-type": "application/problem+json" }, json: { type: "about:blank", title: "Conflito", status: 409, codigo: "CATALOGO_REF_EXISTENTE" } }) });
   await abrirCatalogo(page);
   await buscar(page, "EMP-JA-EXISTE");
   await botaoSugerir(page).click();
-  await expect(page.getByTestId("sugerir-erro")).toHaveText("Essa referência já está no catálogo (da empresa ou de referência). Nenhum crédito foi usado.");
+  await expect(page.getByTestId("sugerir-erro")).toHaveText("Essa referência já está no catálogo (da empresa ou de referência). Nenhuma consulta foi usada.");
   await expect(page.getByTestId("sugerir-erro")).toHaveAttribute("role", "alert");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(s.puts).toHaveLength(0);

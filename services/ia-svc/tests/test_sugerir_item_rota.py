@@ -225,7 +225,7 @@ async def test_falha_emite_erro_e_estorna(
     assert nome == "erro"
     assert "sugestao" not in [e[0] for e in evs]
     assert (problema["codigo"], problema["status"], problema["instance"]) == (codigo, status, ROTA)
-    assert problema["detail"].endswith("O crédito foi devolvido.")
+    assert problema["detail"].endswith("A consulta foi devolvida.")
     assert len(falso.chamadas) == 1
     (debito,) = debitos(projeto)
     (estorno,) = estornos(projeto)

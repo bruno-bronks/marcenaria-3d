@@ -224,7 +224,7 @@ describe("revisarProjetoIa()", () => {
     expect(await revisarProjetoIa(entrada, via(async () => json(status, { codigo: "X" })))).toMatchObject({ ok: false, mensagem: expect.stringContaining(trecho) });
   });
 
-  it("429: diz quando os créditos renovam", async () => {
+  it("429: diz quando as consultas renovam", async () => {
     const r = await revisarProjetoIa(entrada, { renovaEm: "2026-12-01T03:00:00Z", ...via(async () => json(429, { codigo: "IA_LIMITE_PLANO" })) });
     expect(r).toMatchObject({ ok: false, codigo: "IA_LIMITE_PLANO", mensagem: expect.stringContaining("renovam em 1 de dezembro") });
   });
@@ -268,7 +268,7 @@ const contaCom = async (papeis: string[] | null | "offline") => {
   await c.carregar();
   return c;
 };
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
 function api(revisar: (init?: RequestInit) => Response | Promise<Response>, estado: unknown = estadoOk) {
   return vi.fn(async (u: string, init?: RequestInit) => (u === "/v1/ia/estado" ? json(200, estado) : revisar(init))) as unknown as typeof fetch;
 }
@@ -338,13 +338,13 @@ describe("PainelIa: Revisar com IA (R19)", () => {
     expect(screen.queryByRole("button", { name: /Revisar com IA/ })).toBeNull();
   });
 
-  it("botão com o custo e os créditos restantes", async () => {
+  it("botão com o custo e os consultas restantes", async () => {
     const ed = await criar();
     render(PainelIa, { editor: ed, conta: await contaCom(["projetista"]), f: api(() => fluxo([])) });
-    const botao = await screen.findByRole("button", { name: "Revisar com IA (1 crédito)" });
+    const botao = await screen.findByRole("button", { name: "Revisar com IA (1 consulta)" });
     expect((botao as HTMLButtonElement).disabled).toBe(false);
     const creditos = (await screen.findByTestId("rev-creditos")).textContent!;
-    expect(creditos).toContain("1 crédito");
+    expect(creditos).toContain("1 consulta");
     expect(creditos).toContain("47,5");
   });
 
@@ -355,7 +355,7 @@ describe("PainelIa: Revisar com IA (R19)", () => {
     const resp = revisaoIa([ia()]);   // a IA não repete as regras: elas entram do cálculo local
     const f = api(() => fluxo([sse("progresso", { etapa: "analisando", tentativa: 1 }), sse("progresso", { etapa: "revisando", tentativa: 1 }), sse("revisao", resp)]));
     render(PainelIa, { editor: ed, conta: await contaCom(["dono"]), f });
-    await fireEvent.click(await screen.findByRole("button", { name: "Revisar com IA (1 crédito)" }));
+    await fireEvent.click(await screen.findByRole("button", { name: "Revisar com IA (1 consulta)" }));
     const painel = await screen.findByTestId("rev-resultado");
     expect(screen.getByTestId("rev-resumo").textContent).toBe("Projeto bem resolvido; atenção à bancada.");
     const itens = within(painel).getAllByTestId("achado");
@@ -419,12 +419,12 @@ describe("PainelIa: Revisar com IA (R19)", () => {
     expect((screen.getByRole("button", { name: "Gerar proposta" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("sem créditos no saldo ou sem módulos: botão desativado com a razão", async () => {
+  it("sem consultas no saldo ou sem módulos: botão desativado com a razão", async () => {
     const ed = await criar();
     const zerado = { ...estadoOk, creditos: { ...estadoOk.creditos, usados: 60, restantes: 0 } };
     const a = render(PainelIa, { editor: ed, conta: await contaCom(["dono"]), f: api(() => fluxo([]), zerado) });
     expect((await screen.findByRole("button", { name: /Revisar com IA/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("rev-dica").textContent).toContain("Sem créditos");
+    expect(screen.getByTestId("rev-dica").textContent).toContain("Sem consultas");
     a.unmount();
     for (const m of [...ed.projeto.modules]) ed.removerModulo(m.id);
     render(PainelIa, { editor: ed, conta: await contaCom(["dono"]), f: api(() => fluxo([])) });

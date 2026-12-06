@@ -33,6 +33,14 @@ describe("cliente da nuvem", () => {
     await expect(api.obter("p1")).rejects.toMatchObject({ motivo });
   });
 
+  it("402: limite do mês ou sem plano, com o texto do servidor", async () => {
+    const detail = "Você já criou os 3 projetos do mês no plano Bronze. A contagem zera em 01/01/2027. Arquivar não libera vaga; para criar mais agora, mude de plano.";
+    const limite = criarApiProjetos((async () => resp(402, { codigo: "PLANO_LIMITE_PROJETOS", detail })) as typeof fetch);
+    await expect(limite.criar({ id: "p1" } as never)).rejects.toMatchObject({ motivo: "limite-do-plano", status: 402, detalhe: detail });
+    const expirado = criarApiProjetos((async () => resp(402, { codigo: "PLANO_EXPIRADO", detail: "Seu teste acabou. Assine um plano para continuar criando projetos." })) as typeof fetch);
+    await expect(expirado.criar({ id: "p1" } as never)).rejects.toMatchObject({ motivo: "plano-expirado", detalhe: "Seu teste acabou. Assine um plano para continuar criando projetos." });
+  });
+
   it("falha de rede vira 'sem-rede' (tenta de novo depois)", async () => {
     const api = criarApiProjetos((async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch);
     await expect(api.listar()).rejects.toBeInstanceOf(ErroNuvem);

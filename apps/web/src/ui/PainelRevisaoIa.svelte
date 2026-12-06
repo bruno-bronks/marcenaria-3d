@@ -11,7 +11,7 @@
   let { editor, creditos = null, disponivel = true, bloqueado = false, ocupado = $bindable(false), aoTerminar, f }: {
     editor: Editor;
     creditos?: CreditosIa | null;
-    /** A IA está disponível (créditos e provedor). Indisponível: some a ação, mas um resultado ou erro já na tela continua visível. */
+    /** A IA está disponível (plano, consultas e provedor). Indisponível: some a ação, mas um resultado ou erro já na tela continua visível. */
     disponivel?: boolean;
     /** Outra ação da IA (gerar) em andamento: não dispara uma segunda ao mesmo tempo. */
     bloqueado?: boolean;
@@ -87,7 +87,7 @@
   </p>
   {#if creditos}
     <p class="creditos" data-testid="rev-creditos">
-      Cada revisão usa <b>1 crédito</b>; se falhar, o crédito volta. Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
+      Cada revisão usa <b>1 consulta</b>; se falhar, a consulta volta. Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
     </p>
   {/if}
 
@@ -95,12 +95,12 @@
     {#if revisando}
       <button class="btn" type="button" onclick={cancelar}>Cancelar revisão</button>
     {:else}
-      <button class="btn pri" type="button" bind:this={botao} disabled={!podeRevisar} onclick={revisar}>Revisar com IA (1 crédito)</button>
+      <button class="btn pri" type="button" bind:this={botao} disabled={!podeRevisar} onclick={revisar}>Revisar com IA (1 consulta)</button>
     {/if}
   </div>
   {#if semModulos}<p class="hint" data-testid="rev-dica">Adicione ao menos um módulo ao projeto para poder revisá-lo.</p>
   {:else if modulosDemais}<p class="hint" data-testid="rev-dica">A revisão com IA aceita até {MAX_MODULOS} módulos; este projeto tem {nModulos}.</p>
-  {:else if semCreditos}<p class="hint" data-testid="rev-dica">Sem créditos de IA neste mês.</p>{/if}
+  {:else if semCreditos}<p class="hint" data-testid="rev-dica">{creditos?.plano === null ? "Sem plano ativo: assine um plano para usar a IA." : "Sem consultas de IA neste mês."}</p>{/if}
   {/if}
 
   <p class="progresso" role="status" aria-live="polite" data-testid="rev-progresso">

@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import { criarModulo } from "@esquadro/core";
-import {
+import { consultas,
   criarParserSse, dataRenovacao, dicaIndisponivel, estadoIa, gerarLayout, mensagemDeErro, moduloPropostoParaEditor, paraModuloProposto,
   podeGerarComIa, sobreposicoes, type EventoSse, type ModuloProposto, type PropostaLayout,
 } from "../src/lib/ia";
@@ -84,8 +84,8 @@ describe("mensagens de erro", () => {
     expect(mensagemDeErro(status, null).mensagem).toContain(trecho);
   });
 
-  it("429: diz quando os créditos renovam (do problema ou do estado)", () => {
-    expect(mensagemDeErro(429, { codigo: "IA_LIMITE_PLANO" }, "2026-12-01T03:00:00Z").mensagem).toBe("Os créditos de IA deste mês acabaram. Eles renovam em 1 de dezembro.");
+  it("429: diz quando as consultas renovam (do problema ou do estado)", () => {
+    expect(mensagemDeErro(429, { codigo: "IA_LIMITE_PLANO" }, "2026-12-01T03:00:00Z").mensagem).toBe("As consultas de IA deste mês acabaram. Elas renovam em 1 de dezembro.");
     expect(mensagemDeErro(429, { codigo: "IA_LIMITE_PLANO", renovaEm: "2027-01-01T03:00:00Z" }, "2026-12-01T03:00:00Z").mensagem).toContain("1 de janeiro");
     expect(mensagemDeErro(429, null).mensagem).toContain("início do próximo mês");
     expect(dataRenovacao("lixo")).toBeNull();
@@ -99,13 +99,25 @@ describe("mensagens de erro", () => {
   ])("evento erro %s", (codigo, trecho) => {
     const r = mensagemDeErro(null, { codigo });
     expect(r.mensagem).toContain(trecho);
-    expect(r.mensagem).toContain("crédito foi devolvido");
+    expect(r.mensagem).toContain("consulta foi devolvida");
     expect(r.codigo).toBe(codigo);
+  });
+
+  it("402 PLANO_EXPIRADO (SPEC-007 R9c v1.5): o texto do servidor, ou um texto fixo sem ele", () => {
+    expect(mensagemDeErro(402, { codigo: "PLANO_EXPIRADO", detail: "Seu teste acabou. Assine um plano para continuar usando a IA." }))
+      .toEqual({ mensagem: "Seu teste acabou. Assine um plano para continuar usando a IA.", codigo: "PLANO_EXPIRADO" });
+    expect(mensagemDeErro(402, null, null, "perguntar")).toEqual({ mensagem: "Sem plano ativo. Assine um plano para continuar usando a IA.", codigo: "PLANO_EXPIRADO" });
+    expect(dicaIndisponivel({ disponivel: false, motivo: "plano-expirado", creditos: { plano: null, limite: 0, usados: 0, restantes: 0, renovaEm: "2026-12-01T03:00:00Z" } }))
+      .toBe("Sem plano ativo. Assine um plano para continuar usando a IA.");
+  });
+
+  it("consultas: singular e plural em português", () => {
+    expect([consultas(1), consultas(2), consultas(0), consultas(0.8)]).toEqual(["1 consulta", "2 consultas", "0 consultas", "0,8 consulta"]);
   });
 
   it("dica de indisponibilidade", () => {
     expect(dicaIndisponivel({ disponivel: false, motivo: "provedor-indisponivel", creditos: null })).toContain("Assistente indisponível no momento");
-    expect(dicaIndisponivel({ disponivel: false, motivo: "sem-creditos", creditos: { plano: "inicial", limite: 5, usados: 5, restantes: 0, renovaEm: "2026-12-01T03:00:00Z" } })).toContain("renovam em 1 de dezembro");
+    expect(dicaIndisponivel({ disponivel: false, motivo: "sem-creditos", creditos: { plano: "bronze", limite: 5, usados: 5, restantes: 0, renovaEm: "2026-12-01T03:00:00Z" } })).toContain("renovam em 1 de dezembro");
   });
 
   it("permissão: só dono e projetista", () => {
@@ -176,7 +188,7 @@ describe("gerarLayout()", () => {
     expect(r).toMatchObject({ ok: false, mensagem: expect.stringContaining(trecho) });
   });
 
-  it("429 sem créditos: diz quando renova", async () => {
+  it("429 sem consultas: diz quando renova", async () => {
     const r = await gerarLayout(entrada, { renovaEm: "2026-12-01T03:00:00Z", f: (async () => json(429, { codigo: "IA_LIMITE_PLANO" })) as unknown as typeof fetch });
     expect(r).toMatchObject({ ok: false, codigo: "IA_LIMITE_PLANO", mensagem: expect.stringContaining("renovam em 1 de dezembro") });
   });
@@ -271,7 +283,7 @@ const contaCom = async (papeis: string[] | null | "offline") => {
   await c.carregar();
   return c;
 };
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
 function api(gerar: () => Response | Promise<Response>, estado: unknown = estadoOk) {
   return vi.fn(async (u: string) => (u === "/v1/ia/estado" ? json(200, estado) : gerar())) as unknown as typeof fetch;
 }
@@ -300,7 +312,7 @@ describe("PainelIa", () => {
     expect(screen.queryByRole("button", { name: "Gerar proposta" })).toBeNull();
   });
 
-  it("créditos, contador e botão só com 10+ caracteres", async () => {
+  it("consultas, contador e botão só com 10+ caracteres", async () => {
     const ed = await criar();
     render(PainelIa, { editor: ed, conta: await contaCom(["projetista"]), f: api(() => fluxo([])) });
     expect((await screen.findByTestId("ia-creditos")).textContent).toContain("47,5");

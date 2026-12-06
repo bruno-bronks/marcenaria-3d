@@ -184,7 +184,7 @@ async def test_falha_emite_erro_e_estorna(
     assert problema["status"] == status
     assert problema["type"] == f"https://esquadro.app/erros/{codigo}"
     assert problema["instance"] == "/v1/ia/gerar"
-    assert problema["detail"].endswith("O crédito foi devolvido.")
+    assert problema["detail"].endswith("A consulta foi devolvida.")
     assert set(problema) == {"type", "title", "status", "codigo", "detail", "instance"}
     (debito,) = debitos(projeto)
     (estorno,) = estornos(projeto)
@@ -200,8 +200,8 @@ async def test_estorno_que_falha_nao_derruba_o_fluxo(
     r = await gerar(montar(config, ModeloFalso(resposta(stop_reason="refusal"))), emissor)
     nome, problema = eventos(r.text)[-1]
     assert nome == "erro"
-    assert "crédito" not in problema["detail"]
-    assert any(x.getMessage() == "estorno do crédito falhou" for x in caplog.records)
+    assert "consulta" not in problema["detail"]
+    assert any(x.getMessage() == "estorno da consulta falhou" for x in caplog.records)
 
 
 async def test_falha_inesperada_vira_ia_indisponivel_com_estorno(
@@ -247,14 +247,38 @@ async def test_batida_mantem_a_conexao_viva(
 async def test_sem_creditos_429_sem_chamar_o_modelo_t_spec_006_07(
     projeto: respx.MockRouter, config: Config, emissor: Emissor
 ) -> None:
-    detalhe = {"codigo": "IA_LIMITE_PLANO", "detail": "Os 5 créditos do plano Inicial acabaram."}
+    detalhe = {
+        "codigo": "IA_LIMITE_PLANO",
+        "detail": "As consultas renovam em 01/12/2026. Para ter mais consultas, mude de plano.",
+    }
     projeto.post(URL_DEBITO).mock(return_value=httpx.Response(429, json=detalhe))
     falso = ModeloFalso(resposta())
     r = await gerar(montar(config, falso), emissor)
     assert r.status_code == 429
     assert r.headers["content-type"].startswith("application/problem+json")
     assert r.json()["codigo"] == "IA_LIMITE_PLANO"
-    assert r.json()["detail"] == "Os 5 créditos do plano Inicial acabaram."
+    assert r.json()["detail"] == "As consultas renovam em 01/12/2026. Para ter mais consultas, mude de plano."
+    assert falso.chamadas == []
+    assert estornos(projeto) == []
+
+
+async def test_plano_expirado_402_sem_chamar_o_modelo(projeto: respx.MockRouter, config: Config, emissor: Emissor) -> None:
+    """SPEC-007 R9c (v1.5): sem plano (teste ou carência vencidos), a IA não roda; o texto do projeto-svc segue."""
+    detalhe = {"codigo": "PLANO_EXPIRADO", "detail": "Seu teste acabou. Assine um plano para continuar usando a IA."}
+    projeto.post(URL_DEBITO).mock(return_value=httpx.Response(402, json=detalhe))
+    falso = ModeloFalso(resposta())
+    r = await gerar(montar(config, falso), emissor)
+    assert r.status_code == 402
+    assert r.headers["content-type"].startswith("application/problem+json")
+    assert r.json() | {"instance": None} == {
+        "type": "https://esquadro.app/erros/PLANO_EXPIRADO",
+        "title": "Sem plano ativo",
+        "status": 402,
+        "codigo": "PLANO_EXPIRADO",
+        "detail": "Seu teste acabou. Assine um plano para continuar usando a IA.",
+        "situacao": "expirada",
+        "instance": None,
+    }
     assert falso.chamadas == []
     assert estornos(projeto) == []
 

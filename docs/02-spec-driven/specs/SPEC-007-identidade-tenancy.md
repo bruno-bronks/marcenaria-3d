@@ -153,14 +153,24 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
 | T-SPEC-007-14 | Convite para e-mail que já é membro de outra empresa | 409 `EQUIPE_EMAIL_EM_USO`; nada criado |
 | T-SPEC-007-15 | Papel `projetista` chama `GET /v1/equipe` | 403 |
 | T-SPEC-007-16 | Único dono ativo + um convidado `dono` pendente; o ativo se remove | 409 `EQUIPE_ULTIMO_DONO` |
-| T-SPEC-007-17 | Empresa no `inicial` com 3 projetos ativos cria o 4º | 402 `PLANO_LIMITE_PROJETOS`; arquiva um e cria → 201 |
-| T-SPEC-007-18 | Teste de 14 dias termina sem pagamento | Plano efetivo `inicial` no 15º dia, sem carência; nada apagado |
+| T-SPEC-007-17 | Empresa no Bronze que já criou 3 projetos no mês (fuso de Brasília) cria o 4º | 402 `PLANO_LIMITE_PROJETOS`; arquivar um não libera vaga; no dia 1 do mês seguinte → 201 (Z48) |
+| T-SPEC-007-18 | Teste de 7 dias termina sem pagamento | Situação `expirada` no 8º dia, sem carência; criar projeto e usar a IA → 402 `PLANO_EXPIRADO`; nada apagado pela F8.1 |
 | T-SPEC-007-19 | Webhook com `paid: true` no corpo, mas o `payment_check` responde `paid: false` | Nada muda |
-| T-SPEC-007-20 | Oficina mensal pago no 10º dia do teste | Fim do pago = fim do teste + 1 mês |
+| T-SPEC-007-20 | Prata mensal pago durante o teste | Fim do pago = fim do teste + 1 mês |
 | T-SPEC-007-21 | `transaction_nsu` já creditado chega para outra cobrança | Recusado; nenhum crédito novo |
-| T-SPEC-007-22 | Empresa no `oficina` com 5 membros convida o 6º | 402 `PLANO_LIMITE_USUARIOS` |
+| T-SPEC-007-22 | Empresa no Prata com 2 pessoas convida a 3ª | 402 `PLANO_LIMITE_USUARIOS`; na situação `expirada`, 402 `PLANO_EXPIRADO` |
+| T-SPEC-007-23 | Dez criações de projeto simultâneas numa empresa Bronze sem projetos no mês | Exatamente 3 respostas 201; as outras 402 (bloqueio por empresa na transação) |
+| T-SPEC-007-24 | Banco com planos `oficina` e `industria` gravados recebe a migração 14 | Viram `prata` e `ouro`; CHECK só aceita os ids novos; RLS continua forçado |
+
+## Decisões de implementação (F8.1, 2026-12-06)
+- **Ids antigos.** `oficina` → `prata`, `industria` → `ouro`, `inicial` → sem plano. A migração 14 do `projeto-svc` troca os ids gravados em `assinatura.plano_pago` e `assinatura.cobranca.plano`; a leitura também aplica o mapeamento (`planoDoIdGravado`) por segurança.
+- **Contagem do mês (Z48).** Conta as linhas de `projeto` com `criado_em` no mês de Brasília (UTC−3, virada às 03:00 UTC do dia 1), arquivadas incluídas. Contar e inserir acontecem na mesma transação, sob `pg_advisory_xact_lock` por empresa; criar, duplicar e importar passam pelo limite; desarquivar não. Projetos criados no mês antes do deploy contam.
+- **Situação `expirada`.** Criar, duplicar e importar projeto, convidar pessoa e debitar consulta de IA respondem 402 `PLANO_EXPIRADO` (com `situacao: "expirada"`). Ler, editar, exportar e arquivar continuam.
+- **Marca `excluirAoFimDoTeste`.** A coluna `excluir_ao_fim_do_teste` (default `false`) nasce na migração 14; gravar `true` para quem aceitou os termos novos (`TERMOS_EXCLUSAO_DESDE`) e a exclusão em si (R11a) ficam para a F8.2.
 
 ## Histórico
+- v1.5.1 (2026-12-06) — Decisões de implementação da F8.1; T-SPEC-007-17, 18, 20 e 22 com os planos novos; T-SPEC-007-23 e 24.
+- v1.5 (2026-12-06) — R9–R11a: planos Bronze, Prata e Ouro, teste de 7 dias, situação `expirada`, projetos novos por mês e exclusão do teste nunca pago (ADR-0031).
 - v1.0 (2026-11-08) — Especificação inicial.
 - v1.4 (2026-11-12) — R9–R11 reescritos: planos com valores provisórios, teste de 14 dias, plano efetivo, bloqueio suave, cobrança por ciclo pela InfinitePay com confirmação no servidor e crédito proporcional na troca de plano (F3.5, ADR-0021); T-SPEC-007-17 a 22.
 - v1.3 (2026-11-12) — R23a–R23d: quem é membro, situação, convite, reenvio e remoção (F3.4d); T-SPEC-007-13 a 16.

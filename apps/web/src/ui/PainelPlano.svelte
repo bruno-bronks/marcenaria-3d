@@ -2,7 +2,8 @@
   import { untrack } from "svelte";
   import type { Conta } from "../lib/conta.svelte";
   import {
-    NOME_PLANO, ROTULO_SITUACAO, criarAssinaturaApi, limite, preco, resumoDaSituacao, textoDoAviso, type Assinatura,
+    ROTULO_SITUACAO, criarAssinaturaApi, data, limite, nomePlano, preco, resumoDaSituacao, textoDaExpirada, textoDoAviso, usoDe,
+    type Assinatura, type PlanoId,
   } from "../lib/assinatura";
 
   let { conta, api = criarAssinaturaApi(), aoFechar, aoCarregar }: {
@@ -28,14 +29,14 @@
   $effect(() => { if (logado) untrack(() => void carregar()); });
 
   /** Vai para o Checkout da InfinitePay (a confirmação acontece na volta e pelo webhook, sempre no servidor). */
-  async function assinar(plano: "oficina" | "industria", ciclo: "mensal" | "anual") {
+  async function assinar(plano: PlanoId, ciclo: "mensal" | "anual") {
     erro = null; indo = `${plano}-${ciclo}`;
     const r = await api.pedirCobranca(plano, ciclo);
     if (!r.ok) { indo = null; erro = r.mensagem; return; }
     location.assign(r.cobranca.url);
   }
-  const usoProjetos = $derived(a ? (a.limites.projetosAtivos === null ? `${a.uso.projetosAtivos} ativos (sem limite)` : `${a.uso.projetosAtivos} de ${a.limites.projetosAtivos} ativos`) : "");
-  const cheio = $derived(!!a && a.limites.projetosAtivos !== null && a.uso.projetosAtivos >= a.limites.projetosAtivos);
+  const cheio = $derived(!!a && a.plano !== null && a.limites.projetosNoMes !== null && a.uso.projetosNoMes >= a.limites.projetosNoMes);
+  const dono = $derived(conta.estado !== "carregando" && !!conta.estado?.papeis?.includes("dono"));
 </script>
 
 <section class="docs plano" id="plano" tabindex="-1" aria-labelledby="plano-titulo">
@@ -49,16 +50,18 @@
     {#if erro}<p class="msg erro" role="alert">{erro}</p>{/if}
     {#if !a && carregando}<p class="hint" role="status">Carregando o plano…</p>{/if}
     {#if a}
-      {@const aviso = textoDoAviso(a)}
+      {@const aviso = textoDaExpirada(a, dono) ?? textoDoAviso(a)}
       <div class="atual">
-        <p class="nome">{NOME_PLANO[a.plano]} <span class="selo {a.situacao}">{ROTULO_SITUACAO[a.situacao]}</span></p>
+        <p class="nome">{a.plano ? nomePlano(a.plano) : "Sem plano"} <span class="selo {a.situacao}">{ROTULO_SITUACAO[a.situacao]}</span></p>
         <p class="hint">{resumoDaSituacao(a)}</p>
-        {#if aviso}<p class="msg atencao" role="status">{aviso}</p>{/if}
+        {#if aviso}<p class="msg atencao" class:erro={a.situacao === "expirada"} role="status">{aviso}</p>{/if}
         <dl class="uso">
-          <div><dt>Projetos na nuvem</dt><dd>{usoProjetos}</dd></div>
+          <div><dt>Projetos novos neste mês</dt><dd>{usoDe(a.uso.projetosNoMes, a.limites.projetosNoMes)}</dd></div>
+          <div><dt>Consultas de IA neste mês</dt><dd>{a.uso.consultasIa === null ? a.limites.consultasIa : usoDe(a.uso.consultasIa, a.limites.consultasIa)}</dd></div>
           <div><dt>Pessoas na equipe</dt><dd>{limite(a.limites.usuarios, "pessoa", "pessoas")}</dd></div>
         </dl>
-        {#if cheio}<p class="hint">O limite de projetos ativos foi atingido. Arquive projetos que não estão em andamento (em <b>Projetos</b>): eles continuam guardados e podem voltar quando houver vaga.</p>{/if}
+        <p class="hint">Projetos novos e consultas de IA zeram em {data(a.uso.renovaEm)}. Arquivar um projeto não devolve a vaga do mês.</p>
+        {#if cheio}<p class="hint">Os projetos novos deste mês no plano {nomePlano(a.plano)} já foram usados. Os projetos que já existem continuam abertos para editar, orçar e exportar.</p>{/if}
       </div>
 
       {#if a.planos}
@@ -66,7 +69,7 @@
           <h3 class="sub">Planos</h3>
           <table class="tabela">
             <caption class="vh">Planos, preços e limites</caption>
-            <thead><tr><th scope="col">Plano</th><th scope="col">Mensal</th><th scope="col">Anual</th><th scope="col">Pessoas</th><th scope="col">Projetos ativos</th></tr></thead>
+            <thead><tr><th scope="col">Plano</th><th scope="col">Mensal</th><th scope="col">Anual</th><th scope="col">Pessoas</th><th scope="col">Consultas de IA por mês</th><th scope="col">Projetos novos por mês</th></tr></thead>
             <tbody>
               {#each a.planos as p (p.id)}
                 <tr class:atual={p.id === a.plano}>
@@ -74,22 +77,23 @@
                   <td>{preco(p.mensal)}</td>
                   <td>{p.anual === null ? "—" : preco(p.anual)}</td>
                   <td>{p.usuarios ?? "sem limite"}</td>
-                  <td>{p.projetosAtivos ?? "sem limite"}</td>
+                  <td>{p.creditosIa}</td>
+                  <td>{p.projetosNoMes ?? "sem limite"}</td>
                 </tr>
               {/each}
             </tbody>
           </table>
           <p class="hint">O anual vale 12 meses e custa 10 mensalidades; no cartão, pode ser parcelado em até 12x.</p>
           {#if !a.cobrancaHabilitada}
-            <p class="msg">A assinatura pelo app abre em breve. Os valores acima ainda podem mudar.</p>
+            <p class="msg">A assinatura pelo app abre em breve.</p>
           {:else}
             {#if a.cobrancaPendente}
-              <p class="msg atencao">Há um link de pagamento aberto ({NOME_PLANO[a.cobrancaPendente.plano]}, {a.cobrancaPendente.ciclo}, {preco(a.cobrancaPendente.valor)}).
+              <p class="msg atencao">Há um link de pagamento aberto ({nomePlano(a.cobrancaPendente.plano)}, {a.cobrancaPendente.ciclo}, {preco(a.cobrancaPendente.valor)}).
                 <a class="btn sm pri" href={a.cobrancaPendente.url} rel="noopener">Continuar o pagamento</a></p>
             {/if}
             <div class="assinar" role="group" aria-label="Assinar um plano">
-              {#each a.planos.filter((p) => p.mensal > 0) as p (p.id)}
-                {@const id = p.id as "oficina" | "industria"}
+              {#each a.planos as p (p.id)}
+                {@const id = p.id}
                 <button class="btn pri" type="button" disabled={!!indo} onclick={() => assinar(id, "mensal")}>{indo === `${id}-mensal` ? "Abrindo…" : `${p.nome} mensal · ${preco(p.mensal)}`}</button>
                 {#if p.anual !== null}<button class="btn" type="button" disabled={!!indo} onclick={() => assinar(id, "anual")}>{indo === `${id}-anual` ? "Abrindo…" : `${p.nome} anual · ${preco(p.anual)}`}</button>{/if}
               {/each}

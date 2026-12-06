@@ -1,5 +1,5 @@
-// Plano efetivo e limites de uma empresa (SPEC-007 R9–R9d, Z29). Usado pela rota GET /v1/assinatura, pelo limite de
-// projetos (criar e desarquivar) e, pelo cadastro-svc, para o limite de usuários (ADR-0021 §5).
+// Plano efetivo e limites de uma empresa (SPEC-007 R9–R9d v1.5, Z29). Usado pela rota GET /v1/assinatura, pelo limite de
+// projetos novos no mês (Z48) e, pelo cadastro-svc, para o limite de usuários (ADR-0021 §5).
 import { randomUUID } from "node:crypto";
 import {
   NOME_CICLO, avisoDaAssinatura, planoEfetivo, planoPorId, valorDoCiclo, type Assinatura, type Aviso, type Ciclo, type Efetivo, type Plano, type PlanoId,
@@ -9,7 +9,7 @@ import type { InfinitePay } from "./infinitepay";
 
 export interface ConfigAssinatura {
   planos: readonly Plano[];
-  /** Tenants (UUID) de cortesia: `industria` sem vencimento (a organização dona do Esquadro). */
+  /** Tenants (UUID) de cortesia: `ouro` sem vencimento (a organização dona do Esquadro). */
   cortesia: ReadonlySet<string>;
   cobrancaHabilitada: boolean;
   /** Origem pública do app (https://marcenaria.bronks.ia.br): retorno do navegador e webhook da cobrança. */
@@ -23,7 +23,8 @@ export class ErroCobranca extends Error {
 
 export type ResultadoConfirmacao = ResultadoCredito | "nao_confirmada" | "desconhecida";
 
-export interface EstadoAssinatura { fatos: Assinatura; efetivo: Efetivo; plano: Plano; aviso: Aviso }
+/** `plano` null = situação expirada (sem plano). `instante`: o "agora" usado no cálculo (mesmo relógio do mês, Z48). */
+export interface EstadoAssinatura { fatos: Assinatura; efetivo: Efetivo; plano: Plano | null; aviso: Aviso; instante: number }
 
 export function criarServicoAssinatura({ repo, config, infinitepay = null, agora = Date.now }: {
   repo: RepositorioAssinatura; config: ConfigAssinatura; infinitepay?: InfinitePay | null; agora?: () => number;
@@ -76,9 +77,11 @@ export function criarServicoAssinatura({ repo, config, infinitepay = null, agora
     async estado(tenant: string): Promise<EstadoAssinatura> {
       const t = agora();
       const f = await repo.obterOuCriar(tenant, t);
-      const fatos: Assinatura = { cortesia: config.cortesia.has(tenant), fimTeste: f.fimTeste, planoPago: f.planoPago, fimPago: f.fimPago };
+      const fatos: Assinatura = {
+        cortesia: config.cortesia.has(tenant), fimTeste: f.fimTeste, planoPago: f.planoPago, fimPago: f.fimPago, excluirAoFimDoTeste: f.excluirAoFimDoTeste,
+      };
       const efetivo = planoEfetivo(fatos, t);
-      return { fatos, efetivo, plano: planoPorId(config.planos, efetivo.plano), aviso: avisoDaAssinatura(fatos, t) };
+      return { fatos, efetivo, plano: efetivo.plano === null ? null : planoPorId(config.planos, efetivo.plano), aviso: avisoDaAssinatura(fatos, t), instante: t };
     },
   };
 }

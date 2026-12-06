@@ -12,10 +12,10 @@ Mesmo esqueleto de `/v1/ia/perguntar` (`rota_ia.RotaIaSSE`), com estas diferenç
   2. busca das fontes com `ref + " " + descricao` (o mesmo `Buscador` da pergunta; 401/403 repassados, fora → 503).
      Texto com menos de 3 caracteres (ex.: só `ref` = "AB") não busca nada. **Sem fonte a sugestão segue**: o modelo
      ainda identifica o item, mas nenhum preço sobrevive à Z43.
-Depois: débito de 0,2 crédito (tipo `sugestao`; 429 sem chamar o modelo) → `progresso{buscando, 1}` antes de qualquer
+Depois: débito de 1 consulta (tipo `sugestao`; 429 ou 402 sem chamar o modelo) → `progresso{buscando, 1}` antes de qualquer
 chamada ao modelo, `progresso{sugerindo, 1}` e o evento final `sugestao` (SugestaoItem) ou `erro` (`IA_SAIDA_INVALIDA`,
 `IA_RECUSADA`, `IA_INDISPONIVEL`), com estorno em qualquer fim sem sugestão. `identificado: false` é resultado: o
-modelo foi chamado, o crédito fica.
+modelo foi chamado, a consulta fica.
 
 Nada é gravado: as únicas saídas são `GET /v1/catalogo/itens`, a busca de fontes e o débito/estorno de créditos. O
 usuário confere e grava pelo editor com `PUT /v1/catalogo/itens/{ref}` (SPEC-004 R11).
@@ -126,7 +126,7 @@ class RotaSugerirItem(RotaIaSSE[PedidoSugerirItem, Contexto]):
                 409,
                 "CATALOGO_REF_EXISTENTE",
                 "A referência já está no catálogo",
-                f"A referência {pedido.ref} já está no {NOME_ORIGEM[origem]}. Nenhum crédito foi usado.",
+                f"A referência {pedido.ref} já está no {NOME_ORIGEM[origem]}. Nenhuma consulta foi usada.",
             )
 
         texto = texto_da_busca(pedido.ref, pedido.descricao)

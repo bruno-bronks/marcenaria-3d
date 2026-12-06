@@ -21,7 +21,7 @@ from ia_svc.modelo import ClienteModelo
 
 from .conftest import ISSUER, ORG, PROJETO, PROJETO_SVC, URL_CHAVES, Emissor, env_base, papeis
 
-SALDO = {"plano": "inicial", "limite": 5, "usados": 2, "restantes": 3, "renovaEm": "2026-12-01T03:00:00.000Z"}
+SALDO = {"plano": "ouro", "limite": 5, "usados": 2, "restantes": 3, "renovaEm": "2026-12-01T03:00:00.000Z"}
 URL_SALDO = f"{PROJETO_SVC}/v1/creditos-ia"
 
 
@@ -130,7 +130,7 @@ async def test_circuito_aberto(jwks: respx.MockRouter, config: Config, emissor: 
     assert r.json()["disponivel"] is False
 
 
-@pytest.mark.parametrize(("restantes", "motivo"), [(0, "sem-creditos"), (0.1, "sem-creditos"), (0.2, None)])
+@pytest.mark.parametrize(("restantes", "motivo"), [(0, "sem-creditos"), (0.8, "sem-creditos"), (1, None)])
 async def test_sem_creditos(
     jwks: respx.MockRouter, config: Config, emissor: Emissor, restantes: float, motivo: str | None
 ) -> None:
@@ -139,6 +139,16 @@ async def test_sem_creditos(
         r = await c.get("/v1/ia/estado", headers={"authorization": emissor.bearer()})
     assert r.json()["motivo"] == motivo
     assert r.json()["disponivel"] is (motivo is None)
+
+
+async def test_plano_expirado(jwks: respx.MockRouter, config: Config, emissor: Emissor) -> None:
+    sem_plano = {**SALDO, "plano": None, "limite": 0, "usados": 1, "restantes": 0}
+    jwks.get(URL_SALDO).mock(return_value=httpx.Response(200, json=sem_plano))
+    async with cliente_http(montar(config)) as c:
+        r = await c.get("/v1/ia/estado", headers={"authorization": emissor.bearer()})
+    assert r.json()["motivo"] == "plano-expirado"
+    assert r.json()["disponivel"] is False
+    assert r.json()["creditos"]["plano"] is None
 
 
 @pytest.mark.parametrize("falha", [httpx.Response(503), httpx.Response(403), httpx.ConnectError("fora")])

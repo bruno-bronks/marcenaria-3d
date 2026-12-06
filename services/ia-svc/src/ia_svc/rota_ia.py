@@ -6,11 +6,12 @@ Antes de abrir o fluxo (respostas HTTP comuns, problem+json):
   → 503 IA_INDISPONIVEL (sem chave, circuito aberto)
   → `antes_do_debito` (opcional, sem custo: a revisão busca aqui os achados de regra e a pergunta busca as fontes; erro
     → resposta HTTP, sem débito; a pergunta sem fonte também termina aqui, num fluxo SSE curto e sem débito)
-  → débito do tipo da rota com `execucaoId` novo (Z38) → 429 IA_LIMITE_PLANO sem chamar o modelo.
+  → débito de 1 consulta do tipo da rota com `execucaoId` novo (Z38) → 429 IA_LIMITE_PLANO ou, sem plano,
+    402 PLANO_EXPIRADO, sem chamar o modelo.
 
 Depois (200 `text/event-stream`): `progresso` (o primeiro sai antes de qualquer chamada ao modelo), comentário
 `: ping` periódico e um evento final: o resultado da rota (`proposta`, `revisao`) ou `erro` (Problema). Em QUALQUER fim
-sem resultado — falha, prazo estourado ou cliente que desconecta — o crédito é estornado; em sucesso, não.
+sem resultado — falha, prazo estourado ou cliente que desconecta — a consulta é estornada; em sucesso, não.
 
 Log por execução (`ia.execucao`): execução, tenant, grafo, modelo, esforço, versão do prompt, tokens, custo somado de
 todas as chamadas, tentativas, resultado e latência. Nunca o texto do cliente, o usuário (`sub`) nem o token.
@@ -35,7 +36,15 @@ from pydantic import BaseModel, ValidationError
 from starlette.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
-from .creditos import ClienteCreditos, CreditosIndisponiveis, NaoAutenticadoNoProjeto, SemCreditos, SemPermissao, TipoConsumo
+from .creditos import (
+    ClienteCreditos,
+    CreditosIndisponiveis,
+    NaoAutenticadoNoProjeto,
+    PlanoExpirado,
+    SemCreditos,
+    SemPermissao,
+    TipoConsumo,
+)
 from .falhas import CodigoFalha, FalhaGeracao
 from .identidade import Identidade, JwksIndisponivel, TokenInvalido, pode_usar_ia
 from .logs import agora_ms
@@ -226,8 +235,17 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
                 request,
                 429,
                 "IA_LIMITE_PLANO",
-                "Créditos de IA do mês esgotados",
-                e.detalhe or "Os créditos de IA do seu plano acabaram neste mês.",
+                "As consultas de IA deste mês acabaram",
+                e.detalhe or "As consultas de IA do seu plano acabaram neste mês.",
+            )
+        except PlanoExpirado as e:
+            return problema(
+                request,
+                402,
+                "PLANO_EXPIRADO",
+                "Sem plano ativo",
+                e.detalhe or "Assine um plano para continuar usando a IA.",
+                extras={"situacao": "expirada"},
             )
         except NaoAutenticadoNoProjeto:
             return nao_autenticado(request)
@@ -236,7 +254,7 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
         except CreditosIndisponiveis:
             # O débito pode ter sido gravado antes do timeout: estorno de melhor esforço (idempotente).
             await self._estornar(cabecalho, execucao_id)
-            return problema(request, 503, "IA_INDISPONIVEL", "IA indisponível", "Não foi possível reservar o crédito agora.")
+            return problema(request, 503, "IA_INDISPONIVEL", "IA indisponível", "Não foi possível reservar a consulta agora.")
 
         return RespostaSSE(
             self._fluxo(execucao_id, cabecalho, identidade, pedido, preparo),
@@ -305,7 +323,7 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
             self._registrar(ctx, identidade, resultado, falha, estornado, extras, agora_ms() - inicio)
             if falha is not None:
                 status, titulo = TITULOS[falha.codigo]
-                detalhe = falha.detalhe + (" O crédito foi devolvido." if estornado else "")
+                detalhe = falha.detalhe + (" A consulta foi devolvida." if estornado else "")
                 await fila.put(
                     (
                         "erro",
@@ -325,7 +343,7 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
         try:
             await self.creditos.estornar(authorization, execucao_id)
         except Exception as e:  # noqa: BLE001 — o estorno nunca derruba a resposta; fica no log para conciliação
-            log.error("estorno do crédito falhou", extra={"execucaoId": str(execucao_id), "erro": type(e).__name__})
+            log.error("estorno da consulta falhou", extra={"execucaoId": str(execucao_id), "erro": type(e).__name__})
             return False
         return True
 

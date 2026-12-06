@@ -8,7 +8,7 @@ Mesmo esqueleto de `/v1/ia/gerar` (`rota_ia.RotaIaSSE`), com estas diferenças:
   `tipo` jpeg/png/webp, `dados` em base64 estrito até 700 000 caracteres, conferido pelos *magic bytes* depois de
   decodificar e coerente com o `tipo`, e `legenda` até 120; campo a mais → 422. Os erros 422 dizem só o campo e uma
   mensagem fixa, nunca o valor recebido;
-- débito de 2 créditos (tipo `rascunho`; 429 sem chamar o modelo) → `progresso{analisando, 1}` antes de qualquer chamada
+- débito de 1 consulta (tipo `rascunho`; 429 ou 402 sem chamar o modelo) → `progresso{analisando, 1}` antes de qualquer chamada
   ao modelo, `progresso{gerando, n}` a cada chamada, `progresso{validando, n}` e o evento final `rascunho`
   (RascunhoFotos, sempre com `ambiente.medidasEstimadas = true`) ou `erro`, com estorno em qualquer fim sem rascunho.
 

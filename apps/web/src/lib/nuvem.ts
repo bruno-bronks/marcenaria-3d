@@ -7,7 +7,12 @@ export interface ResultadoOperacoes { rev: number; aplicadas: number; ignoradas:
 
 /** O motivo decide o que a sincronização faz: tentar de novo, pedir login, recriar, sobrescrever… */
 export class ErroNuvem extends Error {
-  constructor(readonly motivo: "sem-rede" | "nao-autenticado" | "sem-permissao" | "nao-encontrado" | "conflito" | "ja-existe" | "limite-do-plano" | "servidor", readonly status = 0) {
+  constructor(
+    readonly motivo: "sem-rede" | "nao-autenticado" | "sem-permissao" | "nao-encontrado" | "conflito" | "ja-existe" | "limite-do-plano" | "plano-expirado" | "servidor",
+    readonly status = 0,
+    /** Texto do servidor no 402 ("Você já criou os 3 projetos do mês no plano Bronze…"). */
+    readonly detalhe: string | null = null,
+  ) {
     super(motivo);
   }
 }
@@ -34,9 +39,11 @@ export function criarApiProjetos(f: typeof fetch = (...a) => fetch(...a)): ApiPr
       throw new ErroNuvem("sem-rede");
     }
     if (r.ok) return (await r.json()) as T;
-    const codigo = await r.json().then((j: { codigo?: string }) => j?.codigo, () => undefined);
+    const p = await r.json().then((j: { codigo?: string; detail?: string }) => j ?? {}, () => ({} as { codigo?: string; detail?: string }));
+    const codigo = p.codigo;
     if (r.status === 401) throw new ErroNuvem("nao-autenticado", 401);
-    if (r.status === 402) throw new ErroNuvem("limite-do-plano", 402);   // R9c: o plano não permite mais projetos ativos
+    // R9c (v1.5): projetos novos do mês esgotados (PLANO_LIMITE_PROJETOS) ou sem plano (PLANO_EXPIRADO).
+    if (r.status === 402) throw new ErroNuvem(codigo === "PLANO_EXPIRADO" ? "plano-expirado" : "limite-do-plano", 402, typeof p.detail === "string" ? p.detail : null);
     if (r.status === 403) throw new ErroNuvem("sem-permissao", 403);
     if (r.status === 404) throw new ErroNuvem("nao-encontrado", 404);
     if (r.status === 409) throw new ErroNuvem(codigo === "PROJETO_JA_EXISTE" ? "ja-existe" : "conflito", 409);

@@ -44,7 +44,7 @@ Para apagar um item da empresa, clique no botão com o X, ao lado do preço. Ele
 
 ## Sugerir um item com a IA
 
-Se você tem só a referência de um item, a IA pode procurar o que sabe sobre ele e preencher o cadastro. Cada sugestão usa 0,2 crédito de IA. Veja os créditos em [Equipe e plano](equipe-e-plano.md).
+Se você tem só a referência de um item, a IA pode procurar o que sabe sobre ele e preencher o cadastro. Cada sugestão usa 1 consulta de IA. Veja as consultas em [Equipe e plano](equipe-e-plano.md).
 
 1. Busque pela referência exata do item, como no cadastro à mão.
 2. Se ela não existir, escreva no campo **O que você sabe do item (opcional)** o que souber, por exemplo "corrediça telescópica 450".
@@ -55,7 +55,7 @@ Se você tem só a referência de um item, a IA pode procurar o que sabe sobre e
 7. Corrija o que for preciso e preencha os preços que faltarem.
 8. Clique em **Gravar no catálogo**.
 
-Nada é gravado sem você conferir. Se a IA não reconhecer a referência, a tela avisa e o crédito é usado mesmo assim; nesse caso, clique em **Cadastrar manualmente**. Se a sugestão falhar por erro do sistema, o crédito volta.
+Nada é gravado sem você conferir. Se a IA não reconhecer a referência, a tela avisa e a consulta é usada mesmo assim; nesse caso, clique em **Cadastrar manualmente**. Se a sugestão falhar por erro do sistema, a consulta volta.
 
 ## O selo "sugerido pela IA"
 
@@ -63,7 +63,7 @@ Todo item gravado a partir de uma sugestão da IA ganha o selo **sugerido pela I
 
 ## Sem a IA
 
-Se a IA estiver indisponível ou os créditos do mês acabarem, a tela avisa e você continua podendo **Cadastrar à mão**.
+Se a IA estiver indisponível ou as consultas do mês acabarem, a tela avisa e você continua podendo **Cadastrar à mão**.
 
 ## Próximo passo
 

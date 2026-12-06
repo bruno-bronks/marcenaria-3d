@@ -6,7 +6,7 @@ import { CUSTO_IA_DECIMOS, TIPOS_MODULO } from "@esquadro/core";
 import { MAX_MODULOS, postarSse, type FalhaIa, type ModuloProposto, type PropostaLayout } from "./ia";
 import { BASE64_MAX, LEGENDA_MAX, MAX_IMAGENS, type ImagemPreparada } from "./imagens-ambiente";
 
-/** Créditos de cada rascunho (R6, tipo `rascunho`, provisório): a tabela do core está em décimos de crédito. */
+/** Consultas de cada rascunho (R6 v1.8, tipo `rascunho`): a tabela do core está em décimos de consulta. */
 export const CUSTO_RASCUNHO = CUSTO_IA_DECIMOS.rascunho / 10;
 export const DESCRICAO_RASCUNHO_MAX = 2000;
 export const REFERENCIA_MM_MIN = 300;
@@ -159,7 +159,7 @@ export function problemaDaEntrada(e: EntradaRascunho): string | null {
 export interface OpcoesRascunho {
   onProgresso?: (p: ProgressoRascunho) => void;
   signal?: AbortSignal;
-  /** Renovação dos créditos (de `/v1/ia/estado`), para a mensagem do 429. */
+  /** Renovação das consultas (de `/v1/ia/estado`), para a mensagem do 429. */
   renovaEm?: string | null;
   f?: typeof fetch;
 }

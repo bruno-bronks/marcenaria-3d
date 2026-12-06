@@ -3,7 +3,7 @@
   // na lista abaixo. O texto do modelo é SEMPRE escrito como texto (nunca {@html}); o painel não altera o projeto.
   import { onDestroy, tick } from "svelte";
   import type { Conta } from "../lib/conta.svelte";
-  import { dataRenovacao, dicaIndisponivel, papeisDaConta, podePerguntarComIa, type CreditosIa, type EstadoIa } from "../lib/ia";
+  import { consultas, dataRenovacao, dicaIndisponivel, papeisDaConta, podePerguntarComIa, type CreditosIa, type EstadoIa } from "../lib/ia";
   import {
     CUSTO_PERGUNTA, NAO_ENCONTREI, PERGUNTA_MAX, PERGUNTA_MIN, ROTULO_ETAPA_PERGUNTA, ROTULO_TIPO_FONTE, dividirMarcadores, fontesOrdenadas,
     localDaFonte, perguntar, type ProgressoPergunta, type RespostaIa,
@@ -91,7 +91,7 @@
     </p>
     {#if creditos}
       <p class="creditos" data-testid="perg-creditos">
-        Cada pergunta usa <b>{num(CUSTO_PERGUNTA)} crédito</b>; se falhar, o crédito volta. Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
+        Cada pergunta usa <b>{consultas(CUSTO_PERGUNTA)}</b>; se falhar, a consulta volta. Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
       </p>
     {/if}
 
@@ -104,14 +104,14 @@
         {#if perguntando}
           <button class="btn" type="button" onclick={cancelar}>Cancelar pergunta</button>
         {:else}
-          <button class="btn pri" type="submit" disabled={!podePerguntar}>Perguntar ({num(CUSTO_PERGUNTA)} crédito)</button>
+          <button class="btn pri" type="submit" disabled={!podePerguntar}>Perguntar ({consultas(CUSTO_PERGUNTA)})</button>
         {/if}
       </div>
     </form>
     {#if !disponivel}
       <p class="hint" data-testid="perg-dica">{estado && estado !== "carregando" ? dicaIndisponivel(estado) : "Assistente indisponível no momento. O restante do editor segue funcionando normalmente."}</p>
     {:else if semCreditos}
-      <p class="hint" data-testid="perg-dica">Sem créditos de IA neste mês.</p>
+      <p class="hint" data-testid="perg-dica">{creditos?.plano === null ? "Sem plano ativo: assine um plano para usar a IA." : "Sem consultas de IA neste mês."}</p>
     {/if}
 
     <p class="progresso" role="status" aria-live="polite" data-testid="perg-progresso">
@@ -140,12 +140,12 @@
             {/each}
           </ol>
           <p class="hint" data-testid="perg-rodape">
-            {#if r.execucaoId}Usou {num(CUSTO_PERGUNTA)} crédito.{/if}{#if r.modelo} Respondido pelo modelo {r.modelo}, só com as fontes acima.{/if}
+            {#if r.execucaoId}Usou {consultas(CUSTO_PERGUNTA)}.{/if}{#if r.modelo} Respondido pelo modelo {r.modelo}, só com as fontes acima.{/if}
           </p>
         {:else}
           <p class="nao-achou" data-testid="perg-nao-encontrei">{NAO_ENCONTREI}</p>
           <p class="hint" data-testid="perg-rodape">
-            {#if r.execucaoId === null}Nenhum crédito usado.{:else}O assistente leu as fontes e elas não bastam para responder; o crédito desta pergunta ({num(CUSTO_PERGUNTA)}) foi usado.{/if}
+            {#if r.execucaoId === null}Nenhuma consulta usada.{:else}O assistente leu as fontes e elas não bastam para responder; a consulta desta pergunta foi usada.{/if}
             Tente perguntar de outro jeito ou envie a ficha técnica que tem a resposta.
           </p>
         {/if}

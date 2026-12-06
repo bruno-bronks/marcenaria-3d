@@ -69,9 +69,9 @@ describe("sugerirItem (cliente SSE)", () => {
 
   it.each([
     [problema(409, { codigo: "CATALOGO_REF_EXISTENTE" }), "já está no catálogo", "CATALOGO_REF_EXISTENTE"],
-    [problema(409), "Nenhum crédito foi usado", "CATALOGO_REF_EXISTENTE"],
+    [problema(409), "Nenhuma consulta foi usada", "CATALOGO_REF_EXISTENTE"],
     [problema(403), "Seu papel não permite sugerir itens", undefined],
-    [problema(429, { codigo: "IA_LIMITE_PLANO", renovaEm: "2027-01-01T03:00:00Z" }), "Eles renovam em 1 de janeiro", "IA_LIMITE_PLANO"],
+    [problema(429, { codigo: "IA_LIMITE_PLANO", renovaEm: "2027-01-01T03:00:00Z" }), "Elas renovam em 1 de janeiro", "IA_LIMITE_PLANO"],
     [problema(503), "indisponível no momento", undefined],
     [problema(422), "A referência não foi aceita", undefined],
   ])("erro HTTP antes do fluxo vira mensagem em pt-BR (%#)", async (resposta, trecho, codigo) => {
@@ -80,9 +80,9 @@ describe("sugerirItem (cliente SSE)", () => {
     if (!r.ok) { expect(r.mensagem).toContain(trecho); expect(r.codigo).toBe(codigo); }
   });
 
-  it("evento erro do fluxo (IA_SAIDA_INVALIDA) diz que o crédito voltou", async () => {
+  it("evento erro do fluxo (IA_SAIDA_INVALIDA) diz que a consulta voltou", async () => {
     const r = await sugerirItem("FGV-TEL-50", "", { f: (async () => fluxo([sse("progresso", { etapa: "sugerindo", tentativa: 1 }), sse("erro", { status: 422, codigo: "IA_SAIDA_INVALIDA" })])) as unknown as typeof fetch });
-    expect(!r.ok && r.mensagem).toContain("crédito foi devolvido");
+    expect(!r.ok && r.mensagem).toContain("consulta foi devolvida");
   });
 
   it("sugestão fora do formato não é mostrada", async () => {
@@ -264,7 +264,7 @@ async function contaCom(papeis: string[]) {
   const s: ServicoSessao = { obter: async () => ({ autenticado: true, usuario: { id: "u" }, organizacao: "org1", papeis }), entrar: vi.fn(), sair: vi.fn(async () => {}) };
   const c = criarConta(s); await c.carregar(); return c;
 }
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 1, restantes: 59, renovaEm: "2027-01-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 1, restantes: 59, renovaEm: "2027-01-01T03:00:00Z" } };
 const ia = (estado: unknown, extra?: (u: string, i?: RequestInit) => Response | undefined) =>
   vi.fn(async (u: string, i?: RequestInit) => extra?.(u, i) ?? (u === "/v1/ia/estado" ? resp(200, estado) : resp(404)));
 
@@ -273,13 +273,13 @@ async function buscar(texto: string) {
 }
 
 describe("painel Catálogo: sugerir com IA", () => {
-  it("busca sem resultado mostra 'Sugerir com IA (0,2 crédito)' ao dono, com a IA disponível", async () => {
+  it("busca sem resultado mostra 'Sugerir com IA (1 consulta)' ao dono, com a IA disponível", async () => {
     const f = ia(estadoOk);
     render(PainelCatalogo, { editor: await editor(), conta: await contaCom(["dono"]), nuvem: criarCatalogoNuvem(await abrirArmazem(`sp-${++n}`), vi.fn() as unknown as typeof fetch), f: f as unknown as typeof fetch });
     await buscar("x");
     expect(screen.queryByTestId("sugerir")).toBeNull();   // 1 caractere: ainda não
     await buscar("fgv-tel-50");
-    const botao = await screen.findByRole("button", { name: "Sugerir com IA (0,2 crédito)" });
+    const botao = await screen.findByRole("button", { name: "Sugerir com IA (1 consulta)" });
     await vi.waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(false));
     expect(screen.getByText("FGV-TEL-50")).toBeTruthy();
     expect(f).toHaveBeenCalledTimes(1);
@@ -290,7 +290,7 @@ describe("painel Catálogo: sugerir com IA", () => {
     render(PainelCatalogo, { editor: await editor(), conta: await contaCom(["projetista"]), nuvem: criarCatalogoNuvem(await abrirArmazem(`sp-${++n}`), vi.fn() as unknown as typeof fetch), f: f as unknown as typeof fetch });
     await buscar("FGV-TEL-50");
     await vi.waitFor(() => expect(screen.getByTestId("sugerir-dica").textContent).toContain("Assistente indisponível no momento"));
-    expect((screen.getByRole("button", { name: "Sugerir com IA (0,2 crédito)" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Sugerir com IA (1 consulta)" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Cadastrar à mão" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -322,7 +322,7 @@ describe("painel Catálogo: sugerir com IA", () => {
     const avisar = vi.fn();
     render(PainelCatalogo, { editor: ed, conta: await contaCom(["dono"]), nuvem: criarCatalogoNuvem(await abrirArmazem(`sp-${++n}`), fCat as unknown as typeof fetch), f: f as unknown as typeof fetch, avisar });
     await buscar("fgv-tel-50");
-    const botao = await screen.findByRole("button", { name: "Sugerir com IA (0,2 crédito)" });
+    const botao = await screen.findByRole("button", { name: "Sugerir com IA (1 consulta)" });
     await vi.waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(botao);
     await vi.waitFor(() => expect(screen.getByRole("heading", { name: /Conferir item sugerido FGV-TEL-50/ })).toBeTruthy());
@@ -351,7 +351,7 @@ describe("painel Catálogo: sugerir com IA", () => {
     const f = ia(estadoOk, (u) => (u === "/v1/ia/sugerir-item" ? fluxo([sse("sugestao", sugestao({ identificado: false, item: undefined, camposDaIa: [], justificativa: "Não achei a referência." }))]) : undefined));
     render(PainelCatalogo, { editor: ed, conta: await contaCom(["dono"]), nuvem: criarCatalogoNuvem(await abrirArmazem(`sp-${++n}`), fCat as unknown as typeof fetch), f: f as unknown as typeof fetch });
     await buscar("ZZ-999");
-    const botao = await screen.findByRole("button", { name: "Sugerir com IA (0,2 crédito)" });
+    const botao = await screen.findByRole("button", { name: "Sugerir com IA (1 consulta)" });
     await vi.waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(botao);
     await vi.waitFor(() => expect(screen.getByTestId("sug-nao-identificado").textContent).toContain("A IA não reconheceu essa referência."));
@@ -373,10 +373,10 @@ describe("painel Catálogo: sugerir com IA", () => {
     const f = ia(estadoOk, (u) => (u === "/v1/ia/sugerir-item" ? problema(409, { codigo: "CATALOGO_REF_EXISTENTE" }) : undefined));
     render(PainelCatalogo, { editor: await editor(), conta: await contaCom(["dono"]), nuvem: criarCatalogoNuvem(await abrirArmazem(`sp-${++n}`), vi.fn() as unknown as typeof fetch), f: f as unknown as typeof fetch });
     await buscar("EMP-1");
-    const botao = await screen.findByRole("button", { name: "Sugerir com IA (0,2 crédito)" });
+    const botao = await screen.findByRole("button", { name: "Sugerir com IA (1 consulta)" });
     await vi.waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(false));
     await fireEvent.click(botao);
-    await vi.waitFor(() => expect(screen.getByTestId("sugerir-erro").textContent).toContain("Nenhum crédito foi usado"));
+    await vi.waitFor(() => expect(screen.getByTestId("sugerir-erro").textContent).toContain("Nenhuma consulta foi usada"));
     expect(screen.queryByTestId("sug-form")).toBeNull();
   });
 

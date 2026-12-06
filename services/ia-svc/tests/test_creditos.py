@@ -16,6 +16,7 @@ from ia_svc.creditos import (
     ClienteCreditos,
     CreditosIndisponiveis,
     NaoAutenticadoNoProjeto,
+    PlanoExpirado,
     SemCreditos,
     SemPermissao,
 )
@@ -24,7 +25,7 @@ from .conftest import PROJETO_SVC
 
 TOKEN = "Bearer eyJ.token.do.usuario"
 EXEC = uuid.UUID("0b6f3a4e-9d2c-4c1b-8a7e-5f4d3c2b1a09")
-SALDO = {"plano": "oficina", "limite": 60, "usados": 12.4, "restantes": 47.6, "renovaEm": "2026-12-01T03:00:00.000Z"}
+SALDO = {"plano": "prata", "limite": 3, "usados": 1, "restantes": 2, "renovaEm": "2026-12-01T03:00:00.000Z"}
 
 
 @pytest.fixture
@@ -33,17 +34,17 @@ def cliente() -> ClienteCreditos:
 
 
 def test_tabela_de_consumo_igual_ao_core() -> None:
-    # CUSTO_IA_DECIMOS do @esquadro/core: geracao 10, revisao 10, pergunta 2, sugestao 2, rascunho 20 (décimos)
-    assert CUSTO_CREDITOS == {"geracao": 1.0, "revisao": 1.0, "pergunta": 0.2, "sugestao": 0.2, "rascunho": 2.0}
-    assert MENOR_CONSUMO == 0.2
+    # CUSTO_IA_DECIMOS do @esquadro/core (SPEC-006 R6 v1.8): toda ação vale 10 décimos = 1 consulta
+    assert CUSTO_CREDITOS == {"geracao": 1.0, "revisao": 1.0, "pergunta": 1.0, "sugestao": 1.0, "rascunho": 1.0}
+    assert MENOR_CONSUMO == 1.0
     assert TIMEOUT_S <= 5
 
 
 async def test_saldo_repassa_o_token_do_usuario(respx_mock: respx.MockRouter, cliente: ClienteCreditos) -> None:
     rota = respx_mock.get(f"{PROJETO_SVC}/v1/creditos-ia").mock(return_value=httpx.Response(200, json=SALDO))
     s = await cliente.saldo(TOKEN)
-    assert s.plano == "oficina"
-    assert s.restantes == 47.6
+    assert s.plano == "prata"
+    assert s.restantes == 2
     assert rota.calls.last.request.headers["authorization"] == TOKEN
 
 
@@ -53,6 +54,7 @@ async def test_saldo_repassa_o_token_do_usuario(respx_mock: respx.MockRouter, cl
         httpx.Response(500),
         httpx.Response(200, text="não é json"),
         httpx.Response(200, json={**SALDO, "plano": "secreto"}),
+        httpx.Response(200, json={**SALDO, "plano": "oficina"}),  # ids antigos não fazem parte do contrato 1.27.0
         httpx.Response(200, json={**SALDO, "restantes": -1}),
     ],
 )
@@ -94,12 +96,28 @@ async def test_debitar_sem_creditos(respx_mock: respx.MockRouter, cliente: Clien
         "title": "x",
         "status": 429,
         "codigo": "IA_LIMITE_PLANO",
-        "detail": "Os créditos renovam em 01/12/2026.",
+        "detail": "As consultas renovam em 01/12/2026.",
     }
     respx_mock.post(f"{PROJETO_SVC}/interno/creditos-ia/consumos").mock(return_value=httpx.Response(429, json=corpo))
     with pytest.raises(SemCreditos) as e:
         await cliente.debitar(TOKEN, EXEC, "pergunta")
-    assert e.value.detalhe == "Os créditos renovam em 01/12/2026."
+    assert e.value.detalhe == "As consultas renovam em 01/12/2026."
+
+
+async def test_saldo_sem_plano(respx_mock: respx.MockRouter, cliente: ClienteCreditos) -> None:
+    sem_plano = {**SALDO, "plano": None, "limite": 0, "usados": 0, "restantes": 0}
+    respx_mock.get(f"{PROJETO_SVC}/v1/creditos-ia").mock(return_value=httpx.Response(200, json=sem_plano))
+    s = await cliente.saldo(TOKEN)
+    assert s.plano is None
+    assert s.limite == 0
+
+
+async def test_debitar_plano_expirado(respx_mock: respx.MockRouter, cliente: ClienteCreditos) -> None:
+    corpo = {"codigo": "PLANO_EXPIRADO", "status": 402, "detail": "Seu teste acabou. Assine um plano para continuar usando a IA."}
+    respx_mock.post(f"{PROJETO_SVC}/interno/creditos-ia/consumos").mock(return_value=httpx.Response(402, json=corpo))
+    with pytest.raises(PlanoExpirado) as e:
+        await cliente.debitar(TOKEN, EXEC, "geracao")
+    assert e.value.detalhe == "Seu teste acabou. Assine um plano para continuar usando a IA."
 
 
 async def test_debitar_429_sem_corpo(respx_mock: respx.MockRouter, cliente: ClienteCreditos) -> None:

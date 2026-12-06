@@ -21,7 +21,8 @@ const MOTIVO_SYNC: Partial<Record<SituacaoSync, string>> = {
   pendente: "Sem conexão com o servidor agora. Os arquivos são gerados a partir do projeto salvo na nuvem.",
   "sessao-expirada": "Sua sessão expirou. Entre de novo para gerar arquivos.",
   "outra-conta": "Este projeto pertence a outra conta neste navegador.",
-  "limite-do-plano": "Este projeto ainda não está na nuvem porque o plano da empresa chegou ao limite de projetos ativos, e os arquivos de produção saem do projeto salvo na nuvem. Arquive um projeto ou mude de plano.",
+  "limite-do-plano": "Este projeto ainda não está na nuvem porque os projetos novos do mês no plano da empresa já foram usados, e os arquivos de produção saem do projeto salvo na nuvem. Ele vai para a nuvem quando houver vaga (no dia 1 ou ao mudar de plano).",
+  "plano-expirado": "Este projeto ainda não está na nuvem porque a empresa está sem plano ativo, e os arquivos de produção saem do projeto salvo na nuvem. Assine um plano para enviá-lo.",
   enviando: "Ainda salvando na nuvem. Tente de novo em instantes.",
 };
 

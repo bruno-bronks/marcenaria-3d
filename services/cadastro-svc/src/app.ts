@@ -12,7 +12,7 @@ import { TurnstileIndisponivel, type VerificadorTurnstile } from "./adapters/out
 import { CadastroIndisponivel, type SagaCadastro } from "./application/cadastro";
 import type { Limitador } from "./application/limites";
 import { TokenInvalido, type Autenticador, type Identidade } from "@esquadro/identidade";
-import { ErroEquipe, ErroLimitePlano, type Ator, type Equipe, type Papel } from "./application/equipe";
+import { ErroEquipe, ErroLimitePlano, ErroPlanoExpirado, type Ator, type Equipe, type Papel } from "./application/equipe";
 
 export const NOME_SERVICO = "cadastro-svc";
 export const MENSAGEM_ACEITO = "Se o e-mail puder ser usado, você vai receber um convite para definir a senha.";
@@ -266,7 +266,8 @@ export function criarApp({ config, saga, turnstile, limites, equipe = null, aute
     const falhou = (reply: FastifyReply, e: unknown) => {
       if (e instanceof ErroEquipe) {
         if (e.retryAfterS) reply.header("retry-after", String(e.retryAfterS));
-        const extra = e instanceof ErroLimitePlano ? { limite: e.limite, emUso: e.emUso, plano: e.plano } : {};
+        const extra = e instanceof ErroLimitePlano ? { limite: e.limite, emUso: e.emUso, plano: e.plano }
+          : e instanceof ErroPlanoExpirado ? { situacao: e.situacao } : {};
         return problema(reply, e.status, e.codigo, e.titulo, { ...(e.detalhe ? { detail: e.detalhe } : {}), ...extra });
       }
       reply.request.log.error({ erro: e instanceof Error ? e.name : typeof e }, "equipe.erro_inesperado");

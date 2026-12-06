@@ -1,5 +1,5 @@
 """`POST /v1/ia/rascunho-fotos` (contrato 1.26.0; SPEC-006 R27; Z44; ADR-0028): pré-condições antes do fluxo (401, papéis,
-413, 422 sem ecoar o conteúdo, 503, 429), débito de 2 créditos tipo `rascunho`, eventos SSE exatos, estorno em qualquer
+413, 422 sem ecoar o conteúdo, 503, 429), débito de 1 consulta tipo `rascunho`, eventos SSE exatos, estorno em qualquer
 fim sem rascunho e privacidade (T-SPEC-006-37: nenhum log, evento ou resposta de erro com o base64, as legendas, a
 descrição ou nomes de arquivo). T-SPEC-006-33 e 36.
 
@@ -231,7 +231,7 @@ async def test_falha_emite_erro_e_estorna(
     assert nome == "erro"
     assert [e[0] for e in evs].count("rascunho") == 0
     assert (problema["codigo"], problema["status"], problema["instance"]) == (codigo, status, ROTA)
-    assert problema["detail"].endswith("O crédito foi devolvido.")
+    assert problema["detail"].endswith("A consulta foi devolvida.")
     (debito,) = debitos(projeto)
     (estorno,) = estornos(projeto)
     assert estorno.request.url.path.endswith(json.loads(debito.request.content)["execucaoId"])
@@ -269,7 +269,7 @@ async def test_desconexao_estorna(projeto: respx.MockRouter, config: Config, emi
 # ---------- pré-condições (antes do fluxo; nada debitado, modelo não chamado) ----------
 async def test_sem_creditos_429_sem_chamar_o_modelo(projeto: respx.MockRouter, config: Config, emissor: Emissor) -> None:
     projeto.post(f"{PROJETO_SVC}/interno/creditos-ia/consumos").mock(
-        return_value=httpx.Response(429, json={"codigo": "IA_LIMITE_PLANO", "detail": "Faltam créditos para o rascunho (2)."})
+        return_value=httpx.Response(429, json={"codigo": "IA_LIMITE_PLANO", "detail": "As consultas de IA deste mês acabaram."})
     )
     app, falso = app_ok(config)
     r = await rascunhar(app, emissor)

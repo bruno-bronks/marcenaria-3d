@@ -34,7 +34,11 @@ Entre na mesma conta nos dois. Veja [Uso offline e sincronização](offline-e-si
 
 ### O que acontece quando arquivo um projeto?
 
-Ele sai da lista de ativos e libera uma vaga do plano, mas continua guardado. Dá para trazer de volta com **Desarquivar**.
+Ele sai da lista de ativos, mas continua guardado. Dá para trazer de volta com **Desarquivar**. Arquivar não devolve a vaga de projetos novos do mês: o plano conta os projetos criados no mês, mesmo os arquivados.
+
+### O que acontece quando o teste acaba?
+
+O teste do plano Bronze dura 7 dias. Se ninguém assinar, a conta fica sem plano ativo: os projetos continuam abertos para ler, editar e exportar, mas não dá para criar projetos novos, convidar pessoas nem usar a IA até assinar um plano. Veja [Equipe e plano](equipe-e-plano.md).
 
 ### Quais são as unidades?
 
@@ -87,7 +91,7 @@ Cada máquina e cada programa têm as suas configurações. Teste com uma peça 
 
 ### A IA custa alguma coisa?
 
-Os recursos de IA usam créditos, que dependem do plano e renovam todo mês. O resto do Esquadro não usa crédito. Veja [Equipe e plano](equipe-e-plano.md).
+Cada ação de IA usa 1 consulta. Cada plano tem consultas por mês (Bronze 1, Prata 3, Ouro 5), que zeram no dia 1. O resto do Esquadro não usa consulta. Veja [Equipe e plano](equipe-e-plano.md).
 
 ### A IA errou. Como corrijo?
 

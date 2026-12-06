@@ -61,15 +61,15 @@
       if (r.ok) arquivados = r.itens;
     }
   }
-  /** R9c: arquivar libera a vaga do plano; o projeto continua na nuvem e neste navegador. */
+  /** Arquivar só organiza a lista: não devolve a vaga do mês (Z48); o projeto continua na nuvem e neste navegador. */
   async function arquivar(p: ResumoProjeto) {
-    if (!confirm(`Arquivar "${p.nome}"? Ele sai da lista de projetos ativos e libera uma vaga do plano, mas continua guardado e pode ser desarquivado.`)) return;
+    if (!confirm(`Arquivar "${p.nome}"? Ele sai da lista de projetos ativos, mas continua guardado e pode ser desarquivado. Arquivar não devolve a vaga de projetos novos do mês.`)) return;
     ocupado = p.id;
     try {
       const r = await assinaturaApi.arquivar(p.id);
       if (!r.ok) { avisar(r.mensagem); return; }
       avisar(`"${p.nome}" arquivado.`);
-      sync?.agendar(0);   // um projeto que esperava vaga pode ir para a nuvem agora
+      sync?.agendar(0);
       const a = await assinaturaApi.arquivados();
       if (a.ok) arquivados = a.itens;
     } finally { ocupado = null; }
@@ -184,7 +184,7 @@
           <div><b>{p.nome}</b><small>{p.qtdModulos} módulos · alterado em {data(p.atualizado)} · {p.naNuvem ? "na nuvem" : "só neste navegador"}</small></div>
           <button class="btn sm" type="button" disabled={p.id === editor.projeto.id} onclick={async () => { await editor.abrir(p.id); dlgProjetos.close(); }}>Abrir</button>
           {#if p.naNuvem && escreve && !arquivados.some((x) => x.id === p.id)}
-            <button class="btn sm" type="button" disabled={ocupado === p.id} onclick={() => arquivar(p)} title="Libera uma vaga do plano; o projeto continua guardado">Arquivar</button>
+            <button class="btn sm" type="button" disabled={ocupado === p.id} onclick={() => arquivar(p)} title="Sai da lista de ativos; o projeto continua guardado">Arquivar</button>
           {/if}
           <button class="btn sm danger" type="button" onclick={() => excluir(p)}>{p.naNuvem ? "Remover daqui" : "Excluir"}</button>
         </li>

@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 const sse = (evento: string, dados: unknown) => `event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`;
-const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "oficina", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
+const estadoOk = { disponivel: true, motivo: null, creditos: { plano: "prata", limite: 60, usados: 12.5, restantes: 47.5, renovaEm: "2026-12-01T03:00:00Z" } };
 // A IA acrescenta dois achados; o índice 1 é o segundo módulo enviado ("Balcão pia" no exemplo).
 const revisao = {
   execucaoId: "22222222-2222-4222-8222-222222222222", modelo: "claude-opus-5-5",
@@ -43,7 +43,7 @@ async function abrirIa(page: Page) {
   await abrir(page);
   await page.getByRole("tab", { name: "Assistente IA" }).click();
 }
-const botaoRevisar = (page: Page) => page.getByRole("button", { name: "Revisar com IA (1 crédito)" });
+const botaoRevisar = (page: Page) => page.getByRole("button", { name: "Revisar com IA (1 consulta)" });
 /** O módulo selecionado fica marcado (aria-current) na lista "Módulos do projeto". */
 const selecionado = (page: Page) => page.getByRole("list", { name: "Módulos do projeto" }).locator("[aria-current='true']");
 
@@ -89,7 +89,7 @@ test("a revisão grátis acompanha o projeto: um balcão novo, na altura padrão
 test("Revisar com IA: custo, progresso, resumo e lista mesclada com selo regra/IA; módulo clicável; o projeto não muda", async ({ page }) => {
   const corpos = await simular(page);
   await abrirIa(page);
-  await expect(page.getByTestId("rev-creditos")).toContainText("1 crédito");
+  await expect(page.getByTestId("rev-creditos")).toContainText("1 consulta");
   await expect(page.getByTestId("rev-creditos")).toContainText("47,5");
   await expect(botaoRevisar(page)).toBeEnabled();
   const modulosAntes = await lista(page).allTextContents();
@@ -135,11 +135,11 @@ test("acessibilidade: o painel com a revisão da IA não tem violações (axe)",
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 });
 
-test("sem créditos (429): mensagem diz quando renova e o projeto não muda", async ({ page }) => {
+test("sem consultas (429): mensagem diz quando renova e o projeto não muda", async ({ page }) => {
   await simular(page, { revisar: (r) => r.fulfill({ status: 429, headers: { "content-type": "application/problem+json" }, json: { type: "about:blank", title: "Limite", status: 429, codigo: "IA_LIMITE_PLANO" } }) });
   await abrirIa(page);
   await botaoRevisar(page).click();
-  await expect(page.getByTestId("rev-erro")).toContainText("créditos de IA deste mês acabaram");
+  await expect(page.getByTestId("rev-erro")).toContainText("consultas de IA deste mês acabaram");
   await expect(page.getByTestId("rev-erro")).toContainText("renovam em 1 de dezembro");
   await expect(page.getByTestId("rev-resultado")).toHaveCount(0);
   await expect(lista(page)).toHaveCount(8);
@@ -149,12 +149,12 @@ test("sem créditos (429): mensagem diz quando renova e o projeto não muda", as
   await expect(page.getByTestId("revisao-selo")).toHaveText("4 alertas (4 baixas)");
 });
 
-test("erro no fluxo: o crédito volta e a mensagem fala de revisão", async ({ page }) => {
+test("erro no fluxo: a consulta volta e a mensagem fala de revisão", async ({ page }) => {
   await simular(page, { revisar: (r) => r.fulfill({ headers: { "content-type": "text/event-stream" }, body: sse("progresso", { etapa: "revisando", tentativa: 1 }) + sse("erro", { type: "about:blank", title: "Saída", status: 422, codigo: "IA_SAIDA_INVALIDA" }) }) });
   await abrirIa(page);
   await botaoRevisar(page).click();
   await expect(page.getByTestId("rev-erro")).toContainText("concluir a revisão");
-  await expect(page.getByTestId("rev-erro")).toContainText("crédito foi devolvido");
+  await expect(page.getByTestId("rev-erro")).toContainText("consulta foi devolvida");
 });
 
 test("revisão fora do formato não é mostrada", async ({ page }) => {

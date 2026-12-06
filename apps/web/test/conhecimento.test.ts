@@ -39,8 +39,8 @@ describe("papéis", () => {
 });
 
 describe("mensagens de erro de perguntar", () => {
-  it("por código, com o crédito devolvido", () => {
-    expect(mensagemDeErro(null, { codigo: "IA_SAIDA_INVALIDA" }, null, "perguntar").mensagem).toContain("crédito foi devolvido");
+  it("por código, com a consulta devolvida", () => {
+    expect(mensagemDeErro(null, { codigo: "IA_SAIDA_INVALIDA" }, null, "perguntar").mensagem).toContain("consulta foi devolvida");
     expect(mensagemDeErro(null, { codigo: "IA_RECUSADA" }, null, "perguntar").mensagem).toContain("recusou esta pergunta");
     expect(mensagemDeErro(null, { codigo: "IA_INDISPONIVEL" }, null, "perguntar").mensagem).toContain("indisponível");
   });
@@ -92,7 +92,7 @@ describe("perguntar()", () => {
     expect((init.headers as Record<string, string>).accept).toBe("text/event-stream");
   });
 
-  it("resposta 'não encontrei' sem crédito (execucaoId null)", async () => {
+  it("resposta 'não encontrei' sem consulta (execucaoId null)", async () => {
     const f = vi.fn(async () => fluxo([sse("progresso", { etapa: "buscando", tentativa: 1 }), sse("resposta", naoAchou())]));
     const r = await perguntar("algo que não existe", { f: f as unknown as typeof fetch });
     expect(r).toEqual({ ok: true, resposta: naoAchou() });

@@ -6,10 +6,10 @@ Mesmo esqueleto de `/v1/ia/gerar` e `/v1/ia/revisar` (`rota_ia.RotaIaSSE`), com 
   401/403 repassados; projeto-svc fora → 503 SERVICO_INDISPONIVEL; em todos, sem débito e sem chamar o modelo.
   **Nenhuma fonte** → 200 com um fluxo SSE curto: `progresso{buscando, 1}` e `resposta` com `execucaoId: null`,
   "Não encontrei isso nas fontes.", `encontrou: false` e `citacoes: []`, sem débito e sem modelo (Z40).
-Com fontes: débito de 0,2 crédito (tipo `pergunta`; 429 sem chamar o modelo) → `progresso{buscando, 1}` antes de
+Com fontes: débito de 1 consulta (tipo `pergunta`; 429 ou 402 sem chamar o modelo) → `progresso{buscando, 1}` antes de
 qualquer chamada ao modelo, `progresso{respondendo, 1}` e o evento final `resposta` (RespostaIa) ou `erro`
 (`IA_SAIDA_INVALIDA`, `IA_RECUSADA`, `IA_INDISPONIVEL`), com estorno em qualquer fim sem resposta. Resposta "não
-encontrei" DEPOIS do modelo (fontes insuficientes ou nenhuma citação válida) é resultado: o crédito fica.
+encontrei" DEPOIS do modelo (fontes insuficientes ou nenhuma citação válida) é resultado: a consulta fica.
 """
 
 from __future__ import annotations

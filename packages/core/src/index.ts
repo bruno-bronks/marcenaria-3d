@@ -44,10 +44,13 @@ export {
   CONTRASTE_MINIMO, LOGO_MAX_BYTES, LOGO_MAX_LADO, type InfoImagem, type TipoImagem,
 } from "./empresa/perfil";
 export {
-  IDS_PLANO, PLANOS_PADRAO, DIA_MS, TESTE_DIAS, CARENCIA_DIAS, AVISO_TESTE_DIAS, AVISO_VENCIMENTO_DIAS, VALOR_MINIMO,
-  planoEfetivo, avisoDaAssinatura, NOME_CICLO, novaAssinatura, planoPorId, podeCrescer, somarMeses, mesesDoCiclo, valorDoCiclo, creditar, validarPlanos,
-  CUSTO_IA_DECIMOS, TIPOS_USO_IA, DESLOCAMENTO_BRASILIA_MS, mesDeReferenciaIa, limiteIaDecimos,
+  IDS_PLANO, PLANOS_PADRAO, PLANO_CORTESIA, PLANO_TESTE, IDS_PLANO_ANTIGOS, planoDoIdGravado,
+  DIA_MS, TESTE_DIAS, CARENCIA_DIAS, AVISO_TESTE_DIAS, AVISO_VENCIMENTO_DIAS, EXCLUSAO_ESPERA_MS, VALOR_MINIMO,
+  planoEfetivo, avisoDaAssinatura, excluivel, NOME_CICLO, novaAssinatura, planoPorId, podeCrescer, limiteDoRecurso, verificarCrescimento,
+  somarMeses, mesesDoCiclo, valorDoCiclo, creditar, validarPlanos,
+  CUSTO_IA_DECIMOS, TIPOS_USO_IA, DESLOCAMENTO_BRASILIA_MS, mesDeReferenciaIa, inicioDoMesEmBrasilia, limiteIaDecimos,
   type TipoUsoIa, type MesIa, type PlanoId, type Ciclo, type Situacao, type Plano, type Assinatura, type Efetivo, type Aviso,
+  type Recurso, type Crescimento,
 } from "./assinatura/planos";
 export {
   revisarProjeto, caixaDoModulo, LIMITES_REVISAO, TOLERANCIA_MM, APOIO_TAMPO_MM,

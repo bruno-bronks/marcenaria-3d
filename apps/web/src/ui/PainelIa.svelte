@@ -130,8 +130,8 @@
     </p>
     {#if creditos}
       <p class="creditos" data-testid="ia-creditos">
-        Créditos de IA neste mês: <b>{num(creditos.restantes)}</b> restantes de {num(creditos.limite)}.
-        Cada geração usa 1 crédito; se falhar, o crédito volta.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
+        Consultas de IA neste mês: <b>{num(creditos.restantes)}</b> restantes de {num(creditos.limite)}.
+        Cada geração usa 1 consulta; se falhar, a consulta volta.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
       </p>
     {/if}
 

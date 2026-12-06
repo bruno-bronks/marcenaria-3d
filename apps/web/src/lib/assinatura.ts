@@ -1,18 +1,19 @@
-// Plano e limites da empresa (F3.5a, SPEC-007 R9–R11, contrato 1.12.0). O servidor calcula o plano efetivo (Z29);
-// aqui só mostramos e tratamos o 402 de limite. Arquivar/desarquivar projetos libera ou ocupa vagas (R9c).
+// Plano e limites da empresa (SPEC-007 R9–R11 v1.5, contrato 1.27.0). O servidor calcula o plano efetivo (Z29);
+// aqui só mostramos e tratamos os 402 (limite do mês, PLANO_EXPIRADO). Arquivar e desarquivar não mexem na vaga (Z48).
 
-export type PlanoId = "inicial" | "oficina" | "industria";
-export type Situacao = "cortesia" | "ativa" | "carencia" | "teste" | "gratuita";
-export interface Plano { id: PlanoId; nome: string; mensal: number; anual: number | null; usuarios: number | null; projetosAtivos: number | null; creditosIa: number }
+export type PlanoId = "bronze" | "prata" | "ouro";
+export type Situacao = "cortesia" | "ativa" | "carencia" | "teste" | "expirada";
+export interface Plano { id: PlanoId; nome: string; mensal: number; anual: number | null; usuarios: number | null; projetosNoMes: number | null; creditosIa: number }
 export interface Assinatura {
-  plano: PlanoId;
+  /** null = situação expirada (sem plano): só leitura. */
+  plano: PlanoId | null;
   situacao: Situacao;
   planoPago: PlanoId | null;
   fimTeste: string;
   fimPago: string | null;
   fimCarencia: string | null;
-  limites: { usuarios: number | null; projetosAtivos: number | null };
-  uso: { projetosAtivos: number };
+  limites: { usuarios: number | null; projetosNoMes: number | null; consultasIa: number };
+  uso: { projetosNoMes: number; consultasIa: number | null; renovaEm: string };
   aviso: { tipo: "teste_acabando" | "vencimento_proximo" | "carencia"; ate: string } | null;
   planos?: Plano[];
   cobrancaHabilitada: boolean;
@@ -23,15 +24,19 @@ export interface Cobranca { id: string; plano: PlanoId; ciclo: Ciclo; valor: num
 export type ResultadoConfirmacao = "creditada" | "ja_creditada" | "nao_confirmada" | "transacao_reutilizada";
 export interface ResumoArquivado { id: string; nome: string; qtdModulos: number; atualizadoEm: string }
 
-export const NOME_PLANO: Record<PlanoId, string> = { inicial: "Inicial", oficina: "Oficina", industria: "Indústria" };
+export const NOME_PLANO: Record<PlanoId, string> = { bronze: "Bronze", prata: "Prata", ouro: "Ouro" };
+/** Nome do plano para a tela; id desconhecido (cache antigo) aparece como "—". */
+export const nomePlano = (id: string | null | undefined) => (id && id in NOME_PLANO ? NOME_PLANO[id as PlanoId] : "—");
 export const ROTULO_SITUACAO: Record<Situacao, string> = {
-  cortesia: "Cortesia", ativa: "Assinatura em dia", carencia: "Pagamento atrasado", teste: "Período de teste", gratuita: "Plano gratuito",
+  cortesia: "Cortesia", ativa: "Assinatura em dia", carencia: "Pagamento atrasado", teste: "Período de teste", expirada: "Sem plano ativo",
 };
 
-/** "R$ 149,00"; 0 = "Grátis". */
-export const preco = (centavos: number) => (centavos === 0 ? "Grátis" : (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+/** "R$ 297,00". */
+export const preco = (centavos: number) => (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 export const limite = (n: number | null, um: string, varios: string) => (n === null ? `${varios} sem limite` : `${n} ${n === 1 ? um : varios}`);
+/** "2 de 3" ou "2 (sem limite)". */
+export const usoDe = (usado: number, max: number | null) => (max === null ? `${usado} (sem limite)` : `${usado} de ${max}`);
 
 /** Dias de calendário (no fuso do navegador) até `iso`: 0 = hoje, 1 = amanhã; nunca negativo. */
 export function diasAte(iso: string, agora = Date.now()): number {
@@ -39,24 +44,34 @@ export function diasAte(iso: string, agora = Date.now()): number {
   return Math.max(0, Math.round((meiaNoite(Date.parse(iso)) - meiaNoite(agora)) / 86_400_000));
 }
 
-/** Texto da faixa de aviso (R11). */
+const SO_LEITURA = "Depois, a conta fica só para leitura: nada é apagado, mas não dá para criar projetos, convidar pessoas nem usar a IA.";
+
+/** Texto da faixa de aviso (R11), para o dono. */
 export function textoDoAviso(a: Assinatura, agora = Date.now()): string | null {
   if (!a.aviso) return null;
   const d = diasAte(a.aviso.ate, agora);
   const quando = d === 0 ? "hoje" : d === 1 ? "amanhã" : `em ${d} dias`;
-  if (a.aviso.tipo === "teste_acabando") return `O período de teste termina ${quando} (${data(a.aviso.ate)}). Depois, a empresa passa ao plano Inicial: nada é apagado, mas o limite de projetos e de pessoas diminui.`;
-  if (a.aviso.tipo === "vencimento_proximo") return `O plano ${NOME_PLANO[a.plano]} vence ${quando} (${data(a.aviso.ate)}).`;
-  return `O pagamento do plano ${NOME_PLANO[a.plano]} está atrasado. A empresa passa ao plano Inicial ${quando} (${data(a.aviso.ate)}), se não houver pagamento.`;
+  if (a.aviso.tipo === "teste_acabando") return `O período de teste termina ${quando} (${data(a.aviso.ate)}). ${SO_LEITURA}`;
+  if (a.aviso.tipo === "vencimento_proximo") return `O plano ${nomePlano(a.plano)} vence ${quando} (${data(a.aviso.ate)}).`;
+  return `O pagamento do plano ${nomePlano(a.plano)} está atrasado. A carência termina ${quando} (${data(a.aviso.ate)}). ${SO_LEITURA}`;
+}
+
+/** Faixa fixa da situação expirada (R9c), para todos os papéis: o dono assina; os outros pedem ao dono. */
+export function textoDaExpirada(a: Assinatura, dono: boolean): string | null {
+  if (a.situacao !== "expirada") return null;
+  const inicio = a.planoPago === null ? "Seu teste acabou." : `O plano ${nomePlano(a.planoPago)} venceu e a carência de 7 dias acabou.`;
+  return dono ? `${inicio} Assine um plano para continuar criando projetos.`
+    : `${inicio} Peça ao dono da empresa para assinar um plano e continuar criando projetos.`;
 }
 
 /** Explica uma situação do plano em uma frase, para o painel. */
 export function resumoDaSituacao(a: Assinatura): string {
   switch (a.situacao) {
-    case "cortesia": return "Plano Indústria sem vencimento.";
-    case "teste": return `Teste do plano Oficina até ${data(a.fimTeste)}.`;
-    case "ativa": return `Plano ${NOME_PLANO[a.plano]} pago até ${data(a.fimPago!)}.`;
-    case "carencia": return `Plano ${NOME_PLANO[a.plano]} venceu em ${data(a.fimPago!)}; continua valendo até ${data(a.fimCarencia!)}.`;
-    case "gratuita": return "Plano Inicial, gratuito.";
+    case "cortesia": return "Plano Ouro sem vencimento.";
+    case "teste": return `Teste do plano Bronze até ${data(a.fimTeste)}.`;
+    case "ativa": return `Plano ${nomePlano(a.plano)} pago até ${data(a.fimPago!)}.`;
+    case "carencia": return `Plano ${nomePlano(a.plano)} venceu em ${data(a.fimPago!)}; continua valendo até ${data(a.fimCarencia!)}.`;
+    case "expirada": return "Sem plano ativo: os projetos continuam abertos para ler, editar e exportar, mas nada novo é criado.";
   }
 }
 
@@ -88,7 +103,7 @@ const SEM_CONEXAO: Falha = { ok: false, mensagem: "Sem conexão com o servidor a
 async function falha(r: Response): Promise<Falha> {
   const p = (await r.json().catch(() => ({}))) as { codigo?: string; title?: string; detail?: string };
   if (r.status === 401) return { ok: false, mensagem: "Sua sessão expirou. Entre de novo para continuar.", codigo: p.codigo };
-  if (r.status === 402) return { ok: false, mensagem: [p.title, p.detail].filter(Boolean).join(". "), codigo: p.codigo };
+  if (r.status === 402) return { ok: false, mensagem: p.detail || p.title || "O plano não permite esta ação.", codigo: p.codigo };
   if (r.status === 403) return { ok: false, mensagem: "Seu papel não permite esta ação.", codigo: p.codigo };
   if (r.status === 404) return { ok: false, mensagem: "Projeto não encontrado na nuvem.", codigo: p.codigo };
   return { ok: false, mensagem: "Não foi possível concluir agora. Tente de novo.", codigo: p.codigo };
@@ -112,7 +127,7 @@ export function criarAssinaturaApi(f: typeof fetch = (...a) => fetch(...a)) {
       try { r = await chamar("/v1/projetos?arquivados=true&limite=100"); } catch { return SEM_CONEXAO; }
       return r.status === 200 ? { ok: true, itens: ((await r.json()) as { itens: ResumoArquivado[] }).itens } : falha(r);
     },
-    async pedirCobranca(plano: Exclude<PlanoId, "inicial">, ciclo: Ciclo): Promise<{ ok: true; cobranca: Cobranca } | Falha> {
+    async pedirCobranca(plano: PlanoId, ciclo: Ciclo): Promise<{ ok: true; cobranca: Cobranca } | Falha> {
       let r: Response;
       try { r = await chamar("/v1/assinatura/cobrancas", { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ plano, ciclo }) }); }
       catch { return SEM_CONEXAO; }
