@@ -67,3 +67,14 @@ export {
 } from "./ar/cena-ar";
 export { escreverGlb } from "./ar/glb";
 export { escreverUsdz, escreverUsda, NOME_ARQUIVO_USDZ } from "./ar/usdz";
+export { homografia, aplicarHomografia, type Ponto2 } from "./foto/homografia";
+export { inverter3x3, type Mat3 } from "./foto/matriz";
+export {
+  projetar, toqueParaChao, cameraParaThree, centroDaCamera, alturaDaCamera, profundidade, campoHorizontalGraus,
+  type CameraFoto, type CameraThree,
+} from "./foto/camera";
+export {
+  calibrarFoto, MEDIDA_FOTO_MIN_MM, MEDIDA_FOTO_MAX_MM, FOTO_DISTANCIA_MIN_PX, CAMPO_HORIZONTAL_MIN_GRAUS, CAMPO_HORIZONTAL_MAX_GRAUS,
+  ERRO_IMPRECISO_FRACAO,
+  type ImagemFoto, type MedidasFoto, type CodigoErroFoto, type CalibracaoFoto, type ResultadoCalibracaoFoto,
+} from "./foto/calibrar";

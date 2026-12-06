@@ -72,9 +72,11 @@ O cliente e o marceneiro apontam o celular para o cômodo e veem o móvel em tam
   - a homografia `H` do chão (X, Z em mm; origem em `p1`, X de `p1` para `p2`, Z de `p1` para `p4`, Y para cima) para a imagem, pela DLT normalizada de 4 pontos;
   - a distância focal `f` em pixels, com o centro óptico no centro da imagem e pixels quadrados, pelas duas restrições de `H` (colunas ortogonais e de mesma norma em `K⁻¹`), por mínimos quadrados;
   - a rotação `R` (ortonormalizada) e a translação `t`, com a câmera acima do chão.
-  - A saída é `{ f, R, t, campoHorizontalGraus, erroPx }`, em que `erroPx` é o maior erro de reprojeção dos 4 cantos com a câmera estimada.
+  - A saída é `{ camera: { f, R, t, centro }, campoHorizontalGraus, alturaMm, erroPx, imprecisa, homografia, sentidoZ, retanguloChao }`. `erroPx` é o maior erro de reprojeção dos 4 cantos com a câmera estimada, e `imprecisa` vale `erroPx > 1%` da diagonal.
+  - Convenção: mundo destro em mm, com X e Z no chão e Y para cima; câmera com x para a direita, y para baixo e z para a frente (`R·P + t`). Marcando no sentido anti-horário na foto, o eixo Z do mundo fica oposto a `p1 → p4` (`sentidoZ = −1`) para `R` continuar uma rotação própria; `retanguloChao` traz os 4 cantos já no mundo.
+  - `cameraParaThree` converte a câmera para o three.js (campo de visão vertical, aspecto e matriz do mundo em metros).
 - **R20 — Recusa.** A calibração devolve erro em vez de uma câmera ruim:
-  - `FOTO_PONTOS_INVALIDOS`: pontos fora da imagem, repetidos, três alinhados ou quadrilátero que não é convexo;
+  - `FOTO_PONTOS_INVALIDOS`: pontos fora da imagem, dois cantos a menos de 4 px, um canto a menos de 4 px da reta de outros dois, ou quadrilátero que não é convexo;
   - `FOTO_CALIBRACAO_DEGENERADA`: `f²` não positivo ou campo de visão horizontal fora de 20° a 120°. Isso acontece, por exemplo, quando o chão está quase de frente para a câmera ou quando as medidas não combinam com a marcação;
   - `FOTO_MEDIDAS_INVALIDAS`: `a` ou `b` fora de 200 a 20 000 mm.
   - Com `erroPx` acima de 1% da diagonal da imagem, a câmera sai, mas a tela avisa "A marcação parece imprecisa. Confira os cantos e as medidas."
