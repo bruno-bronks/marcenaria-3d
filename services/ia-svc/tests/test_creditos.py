@@ -33,8 +33,8 @@ def cliente() -> ClienteCreditos:
 
 
 def test_tabela_de_consumo_igual_ao_core() -> None:
-    # CUSTO_IA_DECIMOS do @esquadro/core: geracao 10, revisao 10, pergunta 2, sugestao 2 (décimos)
-    assert CUSTO_CREDITOS == {"geracao": 1.0, "revisao": 1.0, "pergunta": 0.2, "sugestao": 0.2}
+    # CUSTO_IA_DECIMOS do @esquadro/core: geracao 10, revisao 10, pergunta 2, sugestao 2, rascunho 20 (décimos)
+    assert CUSTO_CREDITOS == {"geracao": 1.0, "revisao": 1.0, "pergunta": 0.2, "sugestao": 0.2, "rascunho": 2.0}
     assert MENOR_CONSUMO == 0.2
     assert TIMEOUT_S <= 5
 

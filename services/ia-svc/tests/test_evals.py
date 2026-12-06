@@ -4,6 +4,7 @@ As métricas e a avaliação dos critérios são conferidas com resultados sint�
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
 import sys
@@ -946,3 +947,203 @@ async def test_rodar_caso_sugerir_com_o_grafo_sobre_o_modelo_falso(rodar: Module
     )
     r7 = await rodar.rodar_caso_sugerir(recusa, casos["pre-01"], "Bearer local", corpus)
     assert (r7.tipo, r7.dados["codigo"]) == ("erro", "IA_RECUSADA")
+
+
+# =====================================================================================================================
+# Rascunho por fotos (`--tarefa rascunho`; SPEC-006 R27.5)
+# =====================================================================================================================
+def test_casos_sinteticos_de_rascunho(rodar: ModuleType) -> None:
+    casos = rodar.carregar_casos_rascunho()
+    assert len(casos) >= 2
+    assert {c["categoria"] for c in casos} == {"sintetico"}  # nenhuma foto real no repositório
+    assert any(c.get("referencia") is None for c in casos)  # um caso sem referência (confiança baixa)
+    for c in casos:
+        pedido = rodar.pedido_do_caso(c)
+        assert all(img.tamanho_bytes < 200 for img in pedido.imagens)  # poucos bytes
+    assert {img["sintetica"] for c in casos for img in c["imagens"]} == {"png", "jpeg", "webp"}
+
+
+@pytest.mark.parametrize("tipo", ["png", "jpeg", "webp"])
+def test_imagem_sintetica_passa_na_conferencia_de_bytes(rodar: ModuleType, tipo: str) -> None:
+    from ia_svc.esquemas import tipo_pelos_bytes
+
+    assert tipo_pelos_bytes(rodar.imagem_sintetica(tipo)) == f"image/{tipo}"
+
+
+def test_imagem_sintetica_desconhecida(rodar: ModuleType) -> None:
+    with pytest.raises(ValueError, match="desconhecida"):
+        rodar.imagem_sintetica("gif")
+
+
+def _caso_r(**kw: Any) -> dict[str, Any]:
+    base = {
+        "id": "r",
+        "categoria": "real",
+        "imagens": [{"arquivo": "coz/1.jpg", "legenda": "parede da pia"}],
+        "referencia": {"tipo": "largura-parede", "mm": 3000},
+        "medidas": {"w": 3000, "d": 2400, "h": 2600, "aberturas": 2},
+    }
+    return {**base, **kw}
+
+
+def _ambientes(tmp_path: Path, *casos: dict[str, Any]) -> Path:
+    from .falsos_rascunho import JPEG
+
+    (tmp_path / "coz").mkdir()
+    (tmp_path / "coz" / "1.jpg").write_bytes(JPEG)
+    (tmp_path / "coz" / "doc.pdf").write_bytes(b"%PDF-1.7 nada de imagem")
+    arquivo = tmp_path / "casos.jsonl"
+    arquivo.write_text("".join(json.dumps(c) + "\n" for c in casos), encoding="utf-8")
+    return arquivo
+
+
+def test_ambiente_real_lido_da_pasta_fora_do_git(rodar: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    arquivo = _ambientes(tmp_path, _caso_r())
+    (caso,) = rodar.carregar_casos_rascunho(arquivo, tmp_path)
+    pedido = rodar.pedido_do_caso(caso, tmp_path)
+    assert pedido.imagens[0].tipo == "image/jpeg"  # pelo conteúdo, não pela extensão
+    assert pedido.imagens[0].legenda == "parede da pia"
+    # sem a pasta: só os sintéticos; com ela: sintéticos + reais
+    monkeypatch.setattr(rodar, "CASOS_AMBIENTES", tmp_path / "nao-existe.jsonl")
+    sinteticos = rodar.todos_os_casos_rascunho()
+    monkeypatch.setattr(rodar, "CASOS_AMBIENTES", arquivo)
+    monkeypatch.setattr(rodar, "PASTA_AMBIENTES", tmp_path)
+    todos = rodar.todos_os_casos_rascunho()
+    assert [c["id"] for c in todos] == [*(c["id"] for c in sinteticos), "r"]
+    assert [c["id"] for c in rodar.todos_os_casos_rascunho(arquivo)] == ["r"]
+
+
+@pytest.mark.parametrize(
+    ("caso_", "trecho"),
+    [
+        (_caso_r(extra=1), "chaves desconhecidas"),
+        (_caso_r(medidas={"w": 3000, "d": 2400, "h": 2600}), "medidas"),
+        (_caso_r(medidas={"w": 0, "d": 2400, "h": 2600, "aberturas": 1}), "positivos"),
+        (_caso_r(medidas={"w": 3000.5, "d": 2400, "h": 2600, "aberturas": 1}), "positivos"),
+        (_caso_r(imagens=[{"arquivo": "coz/1.jpg", "sintetica": "png"}]), "OU"),
+        (_caso_r(imagens=[{"nome": "x.jpg"}]), "OU"),
+        (_caso_r(imagens=[{"sintetica": "gif"}]), "desconhecida"),
+        (_caso_r(imagens=[{"arquivo": "../fora.jpg"}]), "dentro de"),
+        (_caso_r(imagens=[{"arquivo": "coz/2.jpg"}]), "não encontrada"),
+        (_caso_r(imagens=[{"arquivo": "coz/doc.pdf"}]), "não é JPEG"),
+        (_caso_r(imagens=[{"sintetica": "png"}] * 7), "fora do contrato"),
+        (_caso_r(referencia={"tipo": "largura-parede", "mm": 10}), "fora do contrato"),
+    ],
+)
+def test_casos_de_rascunho_mal_formados(rodar: ModuleType, tmp_path: Path, caso_: dict[str, Any], trecho: str) -> None:
+    arquivo = _ambientes(tmp_path, caso_)
+    with pytest.raises(ValueError, match=trecho):
+        rodar.carregar_casos_rascunho(arquivo, tmp_path)
+
+
+def test_casos_de_rascunho_com_id_repetido(rodar: ModuleType, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="repetidos"):
+        rodar.carregar_casos_rascunho(_ambientes(tmp_path, _caso_r(), _caso_r()), tmp_path)
+
+
+def test_rascunho_sem_real_ou_sem_chave_nao_executa(rodar: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rodar, "principal", _proibido)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-ficticia")
+    assert rodar.main(["--tarefa", "rascunho"]) == 2
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert rodar.main(["--real", "--tarefa", "rascunho"]) == 2
+
+
+def _rasc(
+    w: int = 3000, d: int = 2400, h: int = 2600, aberturas: int = 2, marca: Any = True, valido: bool = True
+) -> dict[str, Any]:
+    ambiente = {"w": w, "d": d, "h": h, "wallR": False, "floor": "madeira", "medidasEstimadas": marca}
+    abertura = {"tipo": "porta", "parede": "fundo", "x": 0, "largura": 800, "altura": 2100}
+    return {
+        "execucaoId": "x",
+        "ambiente": ambiente,
+        "modulos": [modulo()],
+        "aberturas": [abertura] * aberturas,
+        "pontos": [],
+        "confianca": "media",
+        "observacoes": "ok",
+        "avisos": [],
+        "validacao": {"valido": valido, "violacoes": [], "resumo": {"modulos": 1, "pecas": 1, "chapas": 1, "totalCentavos": 1}},
+        "modelo": "m",
+    }
+
+
+def test_avaliar_rascunho_mede_o_erro_e_confere_a_z44(rodar: ModuleType) -> None:
+    caso = _caso_r()
+    av = rodar.avaliar_rascunho(caso, rodar.Resultado("rascunho", _rasc(w=3300, d=2400, h=2470, aberturas=1)))
+    assert av.aprovado  # erro de medida é medido, não reprova
+    assert av.erros_mm == {"w": 300, "d": 0, "h": 130}
+    assert av.erros_pct == {"w": pytest.approx(0.1), "d": 0.0, "h": pytest.approx(0.05)}
+    assert (av.aberturas, av.aberturas_ok) == (1, False)
+    sem_marca = rodar.avaliar_rascunho(caso, rodar.Resultado("rascunho", _rasc(marca=False)))
+    assert sem_marca.motivos == ["ambiente sem medidasEstimadas = true (Z44)"]
+    invalido = rodar.avaliar_rascunho(caso, rodar.Resultado("rascunho", _rasc(valido=False)))
+    assert invalido.motivos == ["validação do core não é válida"]
+    erro = rodar.avaliar_rascunho(caso, rodar.Resultado("erro", {"codigo": "IA_RECUSADA"}))
+    assert (erro.motivos, erro.aberturas_ok) == (["esperava rascunho, veio IA_RECUSADA"], None)
+
+
+def test_resumo_e_relatorio_de_rascunhos(rodar: ModuleType) -> None:
+    caso = _caso_r()
+    avs = [
+        rodar.avaliar_rascunho(caso, rodar.Resultado("rascunho", _rasc(w=3300), Decimal("150"), 9000.0)),
+        rodar.avaliar_rascunho(caso, rodar.Resultado("rascunho", _rasc(w=2700), Decimal("250"), 11000.0)),
+    ]
+    r = rodar.resumir_rascunhos(avs)
+    assert (r["casos"], r["reais"], r["taxaValidos"], r["taxaComMarca"], r["acertoAberturas"]) == (2, 2, 1.0, 1.0, 1.0)
+    assert r["erros"]["w"] == {"mmMedio": 300.0, "mmP50": 300.0, "pctMedio": pytest.approx(0.1), "pctMax": pytest.approx(0.1)}
+    assert r["gates"] == {"validos": True, "comMarca": True}
+    meta = {"geradoEm": "agora", "modelo": "m", "esforco": "low", "prompt": "rascunho_fotos@1", "validador": "local"}
+    md = rodar.relatorio_md_rascunhos(meta, r, avs)
+    assert "| Com `medidasEstimadas = true` (Z44) | 100,0 % | 100 % — ok |" in md
+    assert "| Erro em largura (w): médio / p50 / máximo | 300 mm (10,0 %) / 300 mm / 10,0 % | medido (R27.5) |" in md
+    assert "| r | real | rascunho | 3300 / 2400 / 2600 | 10,0 % / 0,0 % / 0,0 % | 2 (2) | media | ok |" in md
+    falhou = [*avs, rodar.avaliar_rascunho(caso, rodar.Resultado("erro", {"codigo": "IA_RECUSADA"}))]
+    r2 = rodar.resumir_rascunhos(falhou)
+    assert r2["gates"] == {"validos": False, "comMarca": False}
+    assert "| r | real | IA_RECUSADA | — | — | — (2) | — |" in rodar.relatorio_md_rascunhos(meta, r2, falhou)
+    vazio = rodar.resumir_rascunhos([])
+    assert not any(vazio["gates"].values())  # sem casos, os gates não passam
+    assert "| Latência | — |" in rodar.relatorio_md_rascunhos(meta, vazio, [])
+
+
+async def test_rodar_caso_rascunho_com_o_grafo_sobre_o_modelo_falso(rodar: ModuleType, config: Config) -> None:
+    """Respostas gravadas, sem custo: o caso sintético passa pelo mesmo grafo da rota; a marca sai sempre ligada."""
+    from ia_svc.grafos.rascunho_fotos import GrafoRascunhoFotos
+
+    from .falsos_rascunho import saida_rascunho
+
+    casos = {c["id"]: c for c in rodar.carregar_casos_rascunho()}
+    prompt = carregar_prompt("rascunho_fotos")
+    falso = ModeloFalso(resposta(saida_rascunho()))
+    grafo = GrafoRascunhoFotos(ClienteModelo(config, falso), ValidadorFalso(), prompt)
+    r = await rodar.rodar_caso_rascunho(grafo, casos["sint-01"], "Bearer local", rodar.PASTA_AMBIENTES)
+    assert r.tipo == "rascunho"
+    assert r.custo_centavos == Decimal("48.7200") / 2
+    av = rodar.avaliar_rascunho(casos["sint-01"], r)
+    assert av.aprovado, av.motivos
+    assert (av.erros_mm, av.aberturas_ok) == ({"w": 0, "d": 0, "h": 0}, True)
+    imagens = [b for b in falso.chamadas[0]["messages"][0]["content"] if b["type"] == "image"]
+    assert [i["source"]["media_type"] for i in imagens] == ["image/png", "image/jpeg"]
+    # sem referência: confiança baixa
+    r2 = await rodar.rodar_caso_rascunho(grafo, casos["sint-02"], "Bearer local", rodar.PASTA_AMBIENTES)
+    assert r2.dados["confianca"] == "baixa"
+    # recusa
+    recusa = GrafoRascunhoFotos(ClienteModelo(config, ModeloFalso(resposta(stop_reason="refusal"))), ValidadorFalso(), prompt)
+    r3 = await rodar.rodar_caso_rascunho(recusa, casos["sint-03"], "Bearer local", rodar.PASTA_AMBIENTES)
+    assert (r3.tipo, r3.dados["codigo"]) == ("erro", "IA_RECUSADA")
+    assert not rodar.avaliar_rascunho(casos["sint-03"], r3).aprovado
+
+
+async def test_rodar_caso_rascunho_prazo(rodar: ModuleType, config: Config, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ia_svc.grafos.rascunho_fotos import GrafoRascunhoFotos
+
+    from .falsos_rascunho import saida_rascunho
+
+    monkeypatch.setattr(rodar, "PRAZO_CASO_S", 0.01)
+    falso = ModeloFalso(resposta(saida_rascunho()))
+    falso.bloquear = asyncio.Event()
+    grafo = GrafoRascunhoFotos(ClienteModelo(config, falso), ValidadorFalso(), carregar_prompt("rascunho_fotos"))
+    caso = rodar.carregar_casos_rascunho()[0]
+    r = await rodar.rodar_caso_rascunho(grafo, caso, "Bearer local", rodar.PASTA_AMBIENTES)
+    assert (r.tipo, r.dados["codigo"]) == ("erro", "PRAZO")

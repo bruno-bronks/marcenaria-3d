@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.2) |
+| Status | Aprovado (v1.3) |
 | Requisitos | RF-030…RF-034, RNF-013 |
 | Contexto | Comercial (usa resultados de Engenharia e preços de Catálogo) |
 | Serviço | `@esquadro/core` (cálculo), `comercial-svc` (emissão, snapshot, versões) |
@@ -43,7 +43,7 @@ interface Orcamento {
 - **R10 — À vista** `vista = total × (1 − descontoVista/100)`. Parcela `= total ÷ max(1, parcelas)`.
 - **R11 — Rateio** `perMod[m] = total × área(m) ÷ Σ área`; a diferença de arredondamento (centavos) vai para o módulo de maior área (empate: o primeiro na ordem do projeto), para que `Σ perMod = total` exatamente.
 - **R12 — Arredondamento.** Cálculo interno em `decimal` (decimal.js / `Decimal` do Python) com 6 casas; arredondamento *half-even* para centavos **apenas** nos valores exibidos e persistidos.
-- **R13 — Snapshot e imutabilidade** (RF-034). Emitir orçamento congela `projetoRev`, preços e configuração. Orçamento emitido não muda; alteração = nova versão.
+- **R13 — Snapshot e imutabilidade** (RF-034). Emitir orçamento congela `projetoRev`, preços e configuração. Orçamento emitido não muda; alteração = nova versão. **v1.3 (F5.7):** projeto com `room.medidasEstimadas = true` na revisão informada não é emitido: `422 PROJETO_MEDIDAS_ESTIMADAS` (SPEC-006 R27, Z44).
 - **R14 — Expiração.** Status vira `expirado` após `validade` dias corridos da emissão (job diário).
 - **R15 — Preços mudaram.** Evento `catalogo.preco.alterado` para item presente no snapshot de um orçamento `enviado` marca o projeto com aviso, sem alterar o orçamento.
 
@@ -59,7 +59,7 @@ interface Orcamento {
 | T-SPEC-003-06 | Propriedade | `total ≥ custo` sempre que margem ≥ 0 e impostos ∈ [0, 60]; `Σ perMod = total` |
 
 ## 5. Erros
-`ORC_ITEM_SEM_PRECO` (bloqueia emissão), `ORC_ESPESSURA_APROXIMADA` (aviso), `ORC_CORTE_COM_SOBRA` (bloqueia emissão quando há peça que não cabe), `ORC_JA_EMITIDO` (409 ao tentar alterar versão emitida).
+`ORC_ITEM_SEM_PRECO` (bloqueia emissão), `ORC_ESPESSURA_APROXIMADA` (aviso), `ORC_CORTE_COM_SOBRA` (bloqueia emissão quando há peça que não cabe), `ORC_JA_EMITIDO` (409 ao tentar alterar versão emitida), `PROJETO_MEDIDAS_ESTIMADAS` (422, v1.3: medidas do ambiente estimadas por fotos e ainda não conferidas).
 
 ## 6. Observabilidade
 Span `orcamento.calcular`; métricas de negócio `orcamento_emitido_total`, `orcamento_aprovado_total`, `orcamento_valor_centavos` (histograma, por plano), taxa de conversão derivada no Grafana.
@@ -72,6 +72,7 @@ Span `orcamento.calcular`; métricas de negócio `orcamento_emitido_total`, `orc
 - **R5 refinada:** item inexistente ou chapa sem preço bloqueiam (`422 ORC_ITEM_SEM_PRECO`, com `refs`); ferragem com preço 0 cadastrado (cava usinada) é válida.
 
 ## Histórico
+- v1.3 (2026-12-03) — F5.7: emissão recusada enquanto o projeto tiver medidas estimadas por fotos (R13, `PROJETO_MEDIDAS_ESTIMADAS`).
 - v1.1 (2026-11-08) — Fase F0: R1 corrigida (preço escalado pela espessura). Cálculo em reais idêntico ao protótipo; centavos (half-even) e rateio exato em BigInt na borda (`ResultadoProjeto.centavos`). A migração para `decimal.js` fica para quando o orçamento sair do `computeAll` herdado, com novo golden aprovado.
 - v1.0 (2026-11-08) — Especificação inicial; dinheiro migra de `number` (reais) para centavos inteiros.
 - v1.2 (2026-11-09) — Emissão sem rascunho, foto com hash, status por eventos (§7).

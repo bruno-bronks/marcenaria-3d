@@ -8,6 +8,7 @@
   import type { Sincronizador } from "../lib/sincronizador.svelte";
   import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
   import { camposDoPadrao } from "../lib/empresa";
+  import { temMedidasEstimadas } from "../lib/medidas-estimadas";
 
   let { editor, conta, sync, avisar, empresa }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void; empresa?: EmpresaSessao } = $props();
   const R = $derived(editor.resultado);
@@ -73,7 +74,7 @@
       {#if R.temSobra}<p class="note" role="alert">Há peças maiores que a chapa (veja o Plano de corte). O orçamento não pode ser emitido assim.</p>{/if}
     </div>
   </div>
-  {#if conta && sync}<VersoesOrcamento projetoId={editor.projeto.id} {conta} {sync} {avisar} bloqueado={R.temSobra} />{/if}
+  {#if conta && sync}<VersoesOrcamento projetoId={editor.projeto.id} {conta} {sync} {avisar} bloqueado={R.temSobra} medidasEstimadas={temMedidasEstimadas(editor.projeto.room)} />{/if}
 {/if}
 
 <style>

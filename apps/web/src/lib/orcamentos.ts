@@ -1,5 +1,6 @@
 // Orçamentos emitidos (F3.1, SPEC-003 v1.2): emitir congela o projeto salvo na nuvem na revisão que está na tela.
 import type { SituacaoSync } from "./sincronizador.svelte";
+import { CODIGO_MEDIDAS_ESTIMADAS, MENSAGEM_MEDIDAS_ESTIMADAS } from "./medidas-estimadas";
 
 export type StatusOrcamento = "emitido" | "enviado" | "aprovado" | "ajuste_pedido" | "cancelado" | "expirado" | "substituido";
 export interface ResumoOrcamento {
@@ -13,7 +14,7 @@ export const ROTULO_STATUS: Record<StatusOrcamento, string> = {
   cancelado: "Cancelado", expirado: "Expirado", substituido: "Substituído",
 };
 
-export type Falha = { ok: false; mensagem: string; refs?: string[] };
+export type Falha = { ok: false; mensagem: string; refs?: string[]; codigo?: string };
 type Preparar = () => Promise<{ projetoId: string; rev: number } | { erro: SituacaoSync }>;
 
 const MOTIVO_SYNC: Partial<Record<SituacaoSync, string>> = {
@@ -32,6 +33,8 @@ const erroHttp = async (r: Response): Promise<Falha> => {
     return { ok: false, mensagem: "Há peças maiores que a chapa (veja o Plano de corte). Ajuste as medidas antes de emitir.", refs: p.pecas };
   if (r.status === 422 && p.codigo === "ORC_ITEM_SEM_PRECO")
     return { ok: false, mensagem: "Há itens sem preço no catálogo. Cadastre os preços antes de emitir.", refs: p.refs };
+  // F5.7 (SPEC-003 R13, Z44): a nuvem tem a marca de medidas estimadas por fotos ainda não conferidas.
+  if (r.status === 422 && p.codigo === CODIGO_MEDIDAS_ESTIMADAS) return { ok: false, mensagem: MENSAGEM_MEDIDAS_ESTIMADAS, codigo: CODIGO_MEDIDAS_ESTIMADAS };
   if (r.status === 401) return { ok: false, mensagem: MOTIVO_SYNC["sessao-expirada"]! };
   if (r.status === 403) return { ok: false, mensagem: "Seu papel não permite ver ou emitir orçamentos." };
   return { ok: false, mensagem: "Não foi possível concluir agora. Tente de novo." };

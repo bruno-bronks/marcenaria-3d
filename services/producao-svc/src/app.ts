@@ -53,7 +53,8 @@ const ESQUEMA_VALIDAR = {
   properties: {
     ambiente: {
       type: "object", additionalProperties: false,
-      properties: { w: NUMERO, d: NUMERO, h: NUMERO, wallR: { type: "boolean" }, floor: TEXTO(40) },
+      // medidasEstimadas é aceita e não bloqueia: validar é simulação (o rascunho por fotos passa por aqui; SPEC-006 R27).
+      properties: { w: NUMERO, d: NUMERO, h: NUMERO, wallR: { type: "boolean" }, floor: TEXTO(40), medidasEstimadas: { type: "boolean" } },
     },
     modulos: {
       type: "array", minItems: 1, maxItems: MODULOS_MAX,
@@ -86,7 +87,10 @@ const ESQUEMA_REVISAR = {
   properties: {
     ambiente: {
       type: "object", additionalProperties: false, required: ["w", "d", "h"],
-      properties: { w: INTEIRO(800, 20_000), d: INTEIRO(800, 20_000), h: INTEIRO(2000, 6000), wallR: { type: "boolean" }, floor: TEXTO(40) },
+      properties: {
+        w: INTEIRO(800, 20_000), d: INTEIRO(800, 20_000), h: INTEIRO(2000, 6000), wallR: { type: "boolean" }, floor: TEXTO(40),
+        medidasEstimadas: { type: "boolean" },   // aceita e não bloqueia: a revisão é simulação (SPEC-006 R27, Z44)
+      },
     },
     modulos: {
       type: "array", minItems: 1, maxItems: MODULOS_MAX,
@@ -204,6 +208,8 @@ export function criarApp({ config, autenticar, gerar, validar, revisar, simular 
             return problema(reply, 502, "ORC_INTEGRIDADE", "Este orçamento não passou na verificação de integridade");
           case "ordem-nao-encontrada": return problema(reply, 404, "ORDEM_NAO_ENCONTRADA", "Ordem de produção não encontrada");
           case "revisao-diferente": return problema(reply, 409, "PROJETO_REVISAO_DIFERENTE", "O projeto mudou. Aguarde salvar na nuvem e tente de novo.", { revAtual: r.revAtual });
+          case "medidas-estimadas":
+            return problema(reply, 422, "PROJETO_MEDIDAS_ESTIMADAS", "As medidas do ambiente foram estimadas por fotos. Confira na obra antes de gerar arquivos de produção.");
           case "plano-com-sobra": return problema(reply, 422, "PRODUCAO_PLANO_COM_SOBRA", "Há peças maiores que a chapa. Ajuste as medidas antes de gerar arquivos de produção.", { pecas: r.pecas });
         }
       }

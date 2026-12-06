@@ -1,5 +1,6 @@
 // Exportações pelo producao-svc (SPEC-005 v1.1, ADR-0017): sempre da revisão da nuvem igual ao que está na tela.
 import type { SituacaoSync } from "./sincronizador.svelte";
+import { CODIGO_MEDIDAS_ESTIMADAS, MENSAGEM_MEDIDAS_ESTIMADAS } from "./medidas-estimadas";
 
 export type TipoExportacao = "csv" | "dxf" | "dxf-pecas" | "etiquetas" | "book" | "cortecloud" | "proposta" | "whatsapp";
 export interface OpcoesExportacao { agrupar?: boolean; formato?: "a4" | "termica" }
@@ -8,7 +9,7 @@ export type ResultadoExportacao =
   | { ok: true; tipo: "arquivo"; nome: string; blob: Blob }
   | { ok: true; tipo: "pagina"; url: string }
   | { ok: true; tipo: "texto"; texto: string }
-  | { ok: false; mensagem: string; pecas?: string[] };
+  | { ok: false; mensagem: string; pecas?: string[]; codigo?: string };
 
 export interface DependenciasExportacao {
   preparar: () => Promise<{ projetoId: string; rev: number } | { erro: SituacaoSync }>;
@@ -51,6 +52,8 @@ export async function exportar(tipo: TipoExportacao, o: OpcoesExportacao, d: Dep
       if (r.status === 422 && p.codigo === "PRODUCAO_PLANO_COM_SOBRA") {
         return { ok: false, mensagem: "Há peças maiores que a chapa. Ajuste as medidas (ou o tamanho da chapa) antes de gerar arquivos de produção.", pecas: p.pecas };
       }
+      // F5.7 (SPEC-005 R1, Z44): arquivo de produção de projeto com medidas estimadas por fotos ainda não conferidas.
+      if (r.status === 422 && p.codigo === CODIGO_MEDIDAS_ESTIMADAS) return { ok: false, mensagem: MENSAGEM_MEDIDAS_ESTIMADAS, codigo: CODIGO_MEDIDAS_ESTIMADAS };
       if (r.status === 401) return { ok: false, mensagem: MOTIVO_SYNC["sessao-expirada"]! };
       if (r.status === 403) return { ok: false, mensagem: "Seu papel não permite gerar este arquivo." };
       return { ok: false, mensagem: "Não foi possível gerar o arquivo agora. Tente de novo." };

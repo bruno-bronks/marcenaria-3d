@@ -73,6 +73,11 @@ def pode_sugerir_item(identidade: Identidade) -> bool:
     return "dono" in identidade.papeis or "projetista" in identidade.papeis
 
 
+def pode_rascunhar(identidade: Identidade) -> bool:
+    """`POST /v1/ia/rascunho-fotos` (SPEC-006 R27): dono e projetista, os papéis que aplicam o rascunho no projeto."""
+    return "dono" in identidade.papeis or "projetista" in identidade.papeis
+
+
 def papeis_da_organizacao(brutos: object, org: str) -> tuple[Papel, ...]:
     """Formato do Zitadel: {"<papel>": {"<orgId>": "<domínio>"}} — só valem papéis concedidos NESTA organização."""
     if not isinstance(brutos, dict):

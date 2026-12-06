@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.6.1) |
+| Status | Aprovado (v1.7) |
 | Requisitos | RF-050…RF-056, RNF-081 |
 | Contexto | Produção (e Comercial para proposta/WhatsApp) |
 | Serviço | `producao-svc` (CSV, DXF, etiquetas, book, CorteCloud), `comercial-svc` (proposta PDF, WhatsApp) |
@@ -13,7 +13,7 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 
 ## 2. Regras gerais
 
-- **R1 — Fonte única.** Toda exportação recebe `(projetoId, projetoRev)` e recalcula via core (ou usa o resultado já calculado para a mesma `rev`, identificado por hash). Nunca aceita lista de peças vinda do cliente.
+- **R1 — Fonte única.** Toda exportação recebe `(projetoId, projetoRev)` e recalcula via core (ou usa o resultado já calculado para a mesma `rev`, identificado por hash). Nunca aceita lista de peças vinda do cliente. **v1.7 (F5.7):** todos os arquivos gerados a partir do projeto salvo, de produção (CSV, DXF, etiquetas, book, CorteCloud) e comerciais (proposta, WhatsApp, que levam preço), são recusados com `422 PROJETO_MEDIDAS_ESTIMADAS` enquanto `room.medidasEstimadas = true` (SPEC-006 R27, Z44). Os que partem de uma ordem de produção já nasceram de orçamento emitido, que exige a conferência.
 - **R2 — Pré-condição de produção.** CSV, DXF, etiquetas e arquivos de CNC exigem plano de corte sem `over` (SPEC-002 R8) → senão `422 PRODUCAO_PLANO_COM_SOBRA`.
 - **R3a — Geração síncrona (v1.1, [ADR-0017](../../04-arquitetura/adr/ADR-0017-producao-svc-exportacoes-sincronas.md)).** CSV, DXF, etiquetas, proposta e WhatsApp: `GET /v1/exportacoes/{tipo}?projetoId=&rev=` devolve o arquivo. `rev` diferente da atual → `409 PROJETO_REVISAO_DIFERENTE`.
 - **R3 — Geração assíncrona.** Arquivos > 2 s de geração (PDF, lotes; o book é síncrono desde a v1.5, §7) são *jobs*: `POST` retorna `202` + `Location: /v1/jobs/{id}`; ao concluir, publica `esquadro.producao.arquivo.gerado.v1` e o arquivo vai para o storage de objetos (MinIO na VPS) com URL pré-assinada válida por 15 min.
@@ -112,6 +112,7 @@ Entregar à produção e ao cliente arquivos que saem **exatamente** do mesmo re
 Span `exportacao.gerar` (`exportacao.tipo`, `exportacao.bytes`), métrica `exportacao_total{tipo}` — indica uso real de produção (sinal de valor de produto).
 
 ## Histórico
+- v1.7 (2026-12-03) — F5.7: exportação a partir do projeto (produção e comercial) recusada enquanto houver medidas estimadas por fotos (R1).
 - v1.6.1 (2026-11-29) — LeoPlan retirado do escopo (decisão do Bronks).
 - v1.6 (2026-11-29) — CorteCloud (`cortecloud`): texto para colar, 11 colunas do modelo oficial; LeoPlan bloqueado por falta de formato público (F4.5).
 - v1.5 (2026-11-29) — Croqui no core (R6–R8) e book técnico (R9–R10) em HTML para imprimir, síncrono, sem preço nem cliente (F4.6).

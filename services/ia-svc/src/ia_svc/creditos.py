@@ -17,9 +17,15 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-TipoConsumo = Literal["geracao", "revisao", "pergunta", "sugestao"]
-# Mesma tabela de CUSTO_IA_DECIMOS (@esquadro/core), em créditos.
-CUSTO_CREDITOS: dict[TipoConsumo, float] = {"geracao": 1.0, "revisao": 1.0, "pergunta": 0.2, "sugestao": 0.2}
+TipoConsumo = Literal["geracao", "revisao", "pergunta", "sugestao", "rascunho"]
+# Mesma tabela de CUSTO_IA_DECIMOS (@esquadro/core), em créditos. `rascunho` (fotos, SPEC-006 R27) é provisório (A5).
+CUSTO_CREDITOS: dict[TipoConsumo, float] = {
+    "geracao": 1.0,
+    "revisao": 1.0,
+    "pergunta": 0.2,
+    "sugestao": 0.2,
+    "rascunho": 2.0,
+}
 MENOR_CONSUMO = min(CUSTO_CREDITOS.values())
 TIMEOUT_S = 5.0
 

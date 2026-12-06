@@ -96,7 +96,7 @@ export type Resultado =
   | { ok: true; arquivo: Arquivo; nome: string; rev: number; versao?: number; ordem?: string }
   | {
     ok: false;
-    erro: "nao-autenticado" | "sem-permissao" | "nao-encontrado" | "orcamento-nao-encontrado" | "orcamento-integridade" | "ordem-nao-encontrada" | "revisao-diferente" | "plano-com-sobra";
+    erro: "nao-autenticado" | "sem-permissao" | "nao-encontrado" | "orcamento-nao-encontrado" | "orcamento-integridade" | "ordem-nao-encontrada" | "revisao-diferente" | "plano-com-sobra" | "medidas-estimadas";
     revAtual?: number; pecas?: string[];
   };
 
@@ -236,6 +236,10 @@ export function criarServicoExportacao(deps: { fonte: FonteProjetos; appUrl: str
     const atual = await deps.fonte.obter(p.projetoId, p.authorization);
     if (!atual) return { ok: false, erro: "nao-encontrado" };
     if (atual.rev !== p.rev) return { ok: false, erro: "revisao-diferente", revAtual: atual.rev };
+    // Z44 (SPEC-005 R1 v1.7): medidas estimadas por fotos e não conferidas na obra não viram arquivo a partir do projeto,
+    // nem de produção nem comercial (proposta e WhatsApp levam preço: "confirmar antes de orçar"). Ordem de produção e
+    // orçamento emitido (acima) já passaram pela conferência, porque a emissão a exige.
+    if (atual.projeto.room?.medidasEstimadas === true) return { ok: false, erro: "medidas-estimadas" };
 
     // Catálogo efetivo da empresa (F2.4): itens próprios corrigem os do base com a mesma referência.
     const catalogo = catalogoEfetivo((await deps.fonte.catalogo(p.authorization)).map(itemDeCentavos));

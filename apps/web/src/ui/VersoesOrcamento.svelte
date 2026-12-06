@@ -3,11 +3,14 @@
   import type { Sincronizador } from "../lib/sincronizador.svelte";
   import { ROTULO_STATUS, criarOrcamentos, type ResumoOrcamento } from "../lib/orcamentos";
   import { brl } from "../lib/formato";
+  import { MENSAGEM_MEDIDAS_ESTIMADAS } from "../lib/medidas-estimadas";
 
-  let { projetoId, conta, sync, avisar = () => {}, orcamentos = criarOrcamentos(), bloqueado = false }: {
+  let { projetoId, conta, sync, avisar = () => {}, orcamentos = criarOrcamentos(), bloqueado = false, medidasEstimadas = false }: {
     projetoId: string; conta: Conta; sync: Sincronizador; avisar?: (m: string) => void; orcamentos?: ReturnType<typeof criarOrcamentos>;
     /** Plano com peça maior que a chapa: o servidor recusaria (ORC_PLANO_COM_SOBRA). */
     bloqueado?: boolean;
+    /** F5.7 (SPEC-003 R13, Z44): medidas estimadas por fotos e ainda não conferidas: o servidor recusaria (PROJETO_MEDIDAS_ESTIMADAS). */
+    medidasEstimadas?: boolean;
   } = $props();
 
   let versoes = $state<ResumoOrcamento[]>([]);
@@ -31,6 +34,7 @@
   $effect(() => { const id = projetoId; if (comercial) void carregar(id); else versoes = []; });
 
   async function emitir() {
+    if (medidasEstimadas) { erro = { mensagem: MENSAGEM_MEDIDAS_ESTIMADAS }; return; }
     erro = null; emitindo = true;
     try {
       const r = await orcamentos.emitir(() => sync.prepararExportacao());
@@ -88,7 +92,8 @@
   <div class="topo">
     <h3 id="tituloVersoes" class="sub">Orçamentos emitidos</h3>
     {#if comercial}
-      <button class="btn pri sm" type="button" disabled={emitindo || bloqueado} title={bloqueado ? "Há peças maiores que a chapa" : undefined} onclick={emitir}>{emitindo ? "Emitindo…" : "Emitir orçamento"}</button>
+      <button class="btn pri sm" type="button" disabled={emitindo || bloqueado || medidasEstimadas} title={bloqueado ? "Há peças maiores que a chapa" : undefined}
+        aria-describedby={medidasEstimadas ? "orc-medidas-estimadas" : undefined} onclick={emitir}>{emitindo ? "Emitindo…" : "Emitir orçamento"}</button>
     {/if}
   </div>
   {#if conta.estado === "carregando"}
@@ -99,6 +104,7 @@
     <p class="hint">Orçamentos ficam com o dono e os projetistas.</p>
   {:else}
     <p class="hint">Emitir congela os preços e as condições de agora numa versão que não muda mais. Alterou o projeto? Emita uma nova versão.</p>
+    {#if medidasEstimadas}<p class="aviso" role="note" id="orc-medidas-estimadas" data-testid="orc-medidas-estimadas">{MENSAGEM_MEDIDAS_ESTIMADAS}</p>{/if}
     {#if erro}<p class="erro" role="alert">{erro.mensagem}{#if erro.refs?.length}<br><small>{erro.refs.join(", ")}</small>{/if}</p>{/if}
     {#if carregando && !versoes.length}
       <p class="hint">Carregando versões…</p>
@@ -150,4 +156,5 @@
   .status.aprovado { border-color: var(--ok); color: var(--ok); font-weight: 700; }
   .status.ajuste_pedido { border-color: var(--pencil); }
   .erro { color: var(--danger); }
+  .aviso { margin: 6px 0 0; padding: 8px 12px; border: 1px solid var(--pencil); border-radius: 6px; }
 </style>

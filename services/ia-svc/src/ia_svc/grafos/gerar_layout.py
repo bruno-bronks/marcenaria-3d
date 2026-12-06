@@ -9,6 +9,10 @@
   depois, numa mensagem nova do usuário. Nenhuma mensagem anterior é editada.
 - Falhas viram `FalhaGeracao(codigo)`; quem chama estorna o crédito. Proposta com violação bloqueante NUNCA sai.
 - O texto do cliente só aparece delimitado como dado (`<descricao_do_cliente>`), escapado, e nunca vai para log.
+
+As peças de chamada com reparo, validação no core e montagem do resultado (`chamar_estruturado`, `bloqueantes_de`,
+`falha_apos_correcoes`, `validacao_proposta`, `avisos_finais`, `acrescentar`) são reaproveitadas pelo grafo
+`rascunho_fotos` (ADR-0028 §1).
 """
 
 from __future__ import annotations
@@ -18,14 +22,15 @@ import json
 import re
 import unicodedata
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, TypedDict, cast
+from typing import Any, Literal, Protocol, TypedDict, cast
 
 from anthropic.types.beta import BetaMessageParam
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
+from pydantic import BaseModel
 
 from ..esquemas import (
     Ambiente,
@@ -120,14 +125,110 @@ def _texto_aviso(aviso: dict[str, Any], nomes: dict[str, str]) -> str | None:
     return (texto + ".")[:MAX_AVISO]
 
 
-def avisos_finais(saida: SaidaGerarLayout, validacao: RespostaValidacao) -> list[str]:
-    """Avisos do modelo + avisos estruturais do core (não bloqueiam), sem repetição, no limite do contrato."""
+class SaidaComModulos(Protocol):
+    """O que `avisos_finais` lê da saída do modelo (`SaidaGerarLayout`, `SaidaRascunhoFotos`)."""
+
+    @property
+    def modulos(self) -> Sequence[ModuloIa]: ...
+
+    @property
+    def avisos(self) -> Sequence[str]: ...
+
+
+def avisos_finais(saida: SaidaComModulos, validacao: RespostaValidacao, do_servico: Sequence[str] = ()) -> list[str]:
+    """Avisos do serviço (primeiro, nunca cortados) + do modelo + estruturais do core (não bloqueiam), sem repetição, no
+    limite do contrato."""
     nomes = {id_do_modulo(i): m.nome for i, m in enumerate(saida.modulos)}
     avisos: list[str] = []
-    for texto in [*saida.avisos, *(_texto_aviso(a, nomes) for a in validacao.avisosEstruturais)]:
+    for texto in [*do_servico, *saida.avisos, *(_texto_aviso(a, nomes) for a in validacao.avisosEstruturais)]:
         if texto and texto not in avisos:
             avisos.append(texto[:MAX_AVISO])
     return avisos[:MAX_AVISOS]
+
+
+def acrescentar(
+    mensagens: Sequence[BetaMessageParam], conteudo: list[dict[str, Any]] | None, feedback: str
+) -> list[BetaMessageParam]:
+    """Append-only: resposta anterior intacta (se houve conteúdo) + feedback numa mensagem nova."""
+    novas = list(mensagens)
+    if conteudo:
+        novas.append(cast(BetaMessageParam, {"role": "assistant", "content": conteudo}))
+    novas.append({"role": "user", "content": feedback})
+    return novas
+
+
+def bloqueantes_de(
+    validacao: RespostaValidacao, ambiente: Ambiente, modulos: Sequence[ModuloIa], atuais: Sequence[ModuloProposto] = ()
+) -> list[Violacao]:
+    """Violações do core + de posição (geometria local); core inválido sem violação vira uma violação global."""
+    bloqueantes = [*validacao.violacoes, *verificar_layout(ambiente, modulos, atuais)]
+    if not validacao.valido and not validacao.violacoes:
+        bloqueantes.append(Violacao(modulo=None, codigo="PROJETO_INVALIDO", mensagem="O core recusou o conjunto."))
+    return bloqueantes
+
+
+def falha_apos_correcoes(bloqueantes: Sequence[Violacao]) -> FalhaGeracao:
+    codigos = sorted({v.codigo for v in bloqueantes})
+    return _falha(
+        "IA_PROPOSTA_INVALIDA",
+        f"violações após as correções: {', '.join(codigos)}",
+        DETALHES["IA_PROPOSTA_INVALIDA"] + f" Problemas restantes: {', '.join(codigos)}.",
+    )
+
+
+def validacao_proposta(validacao: RespostaValidacao) -> ValidacaoProposta:
+    return ValidacaoProposta(
+        valido=validacao.valido,
+        violacoes=[ViolacaoProposta(modulo=v.modulo, codigo=v.codigo, mensagem=v.mensagem) for v in validacao.violacoes],
+        resumo=ResumoProposta(
+            modulos=validacao.resumo.modulos,
+            pecas=validacao.resumo.pecas,
+            chapas=validacao.resumo.chapas,
+            totalCentavos=validacao.resumo.totalCentavos,
+        ),
+    )
+
+
+class _ComConsumo(Protocol):
+    consumos: list[Consumo]
+
+
+async def chamar_estruturado[T: BaseModel](
+    modelo: ClienteModelo,
+    esquema: type[T],
+    sistema: str,
+    mensagens: Sequence[BetaMessageParam],
+    max_tokens: int,
+    rotulos: Mapping[str, str],
+    ctx: _ComConsumo,
+    reparos: int,
+) -> tuple[T | None, str | None, list[dict[str, Any]]]:
+    """Uma chamada com saída estruturada. Devolve `(dados, None, conteudo)` ou, fora do schema e com reparo disponível,
+    `(None, erro, conteudo)`. Toda chamada respondida entra em `ctx.consumos`. Falhas viram `FalhaGeracao`."""
+    try:
+        r = await modelo.gerar(esquema, sistema, mensagens, max_tokens, rotulos)
+    except SaidaInvalida as e:
+        _somar(ctx, e)
+        if reparos >= MAX_REPAROS:
+            raise _falha("IA_SAIDA_INVALIDA", "saída fora do schema após os reparos") from None
+        return None, e.erro, e.conteudo or []
+    except RecusaDoModelo as e:
+        _somar(ctx, e)
+        raise _falha("IA_RECUSADA", f"recusa ({e.categoria or 'sem categoria'})") from None
+    except LimiteDeTokens as e:
+        _somar(ctx, e)
+        raise _falha("IA_SAIDA_INVALIDA", "saída cortada (limite de tokens)") from None
+    except ErroDoModelo as e:  # sem chave, provedor fora, circuito aberto, 400 do provedor
+        _somar(ctx, e)
+        raise _falha("IA_INDISPONIVEL", type(e).__name__) from None
+    if r.consumo is not None:
+        ctx.consumos.append(r.consumo)
+    return r.dados, None, r.conteudo
+
+
+def _somar(ctx: _ComConsumo, e: ErroDoModelo) -> None:
+    if e.consumo is not None:
+        ctx.consumos.append(e.consumo)
 
 
 # ---------- estado e contexto ----------
@@ -215,45 +316,22 @@ class GrafoGerarLayout:
             await ctx.emitir("gerando", 1)
         ctx.chamadas += 1
         rotulos = {"ia.prompt.versao": self.prompt.rotulo, "ia.execucao": str(ctx.execucao_id)}
-        try:
-            r = await self.modelo.gerar(SaidaGerarLayout, self.prompt.texto, estado["mensagens"], MAX_TOKENS, rotulos)
-        except SaidaInvalida as e:
-            self._somar(ctx, e)
-            if estado["reparos"] >= MAX_REPAROS:
-                raise _falha("IA_SAIDA_INVALIDA", "saída fora do schema após os reparos") from None
-            return {"saida": None, "erro_schema": e.erro, "conteudo": e.conteudo or []}
-        except RecusaDoModelo as e:
-            self._somar(ctx, e)
-            raise _falha("IA_RECUSADA", f"recusa ({e.categoria or 'sem categoria'})") from None
-        except LimiteDeTokens as e:
-            self._somar(ctx, e)
-            raise _falha("IA_SAIDA_INVALIDA", "saída cortada (limite de tokens)") from None
-        except ErroDoModelo as e:  # sem chave, provedor fora, circuito aberto, 400 do provedor
-            self._somar(ctx, e)
-            raise _falha("IA_INDISPONIVEL", type(e).__name__) from None
-        if r.consumo is not None:
-            ctx.consumos.append(r.consumo)
-        if r.dados.foraDoDominio:
+        dados, erro, conteudo = await chamar_estruturado(
+            self.modelo, SaidaGerarLayout, self.prompt.texto, estado["mensagens"], MAX_TOKENS, rotulos, ctx, estado["reparos"]
+        )
+        if dados is None:
+            return {"saida": None, "erro_schema": erro, "conteudo": conteudo}
+        if dados.foraDoDominio:
             raise _falha(
                 "IA_RECUSADA",
                 "fora do domínio",
                 "Só consigo ajudar com móveis planejados. Descreva os móveis do ambiente (ex.: balcão, aéreo, roupeiro).",
             )
-        return {"saida": r.dados, "erro_schema": None, "conteudo": r.conteudo}
-
-    @staticmethod
-    def _somar(ctx: Contexto, e: ErroDoModelo) -> None:
-        if e.consumo is not None:
-            ctx.consumos.append(e.consumo)
+        return {"saida": dados, "erro_schema": None, "conteudo": conteudo}
 
     @staticmethod
     def _acrescentar(estado: Estado, feedback: str) -> list[BetaMessageParam]:
-        """Append-only: resposta anterior intacta (se houve conteúdo) + feedback numa mensagem nova."""
-        mensagens = list(estado["mensagens"])
-        if estado.get("conteudo"):
-            mensagens.append(cast(BetaMessageParam, {"role": "assistant", "content": estado["conteudo"]}))
-        mensagens.append({"role": "user", "content": feedback})
-        return mensagens
+        return acrescentar(estado["mensagens"], estado.get("conteudo"), feedback)
 
     async def _reparar(self, state: Estado, *, runtime: Runtime[Contexto]) -> Estado:
         estado = state
@@ -276,16 +354,9 @@ class GrafoGerarLayout:
             validacao = await self.validador.validar(ctx.authorization, ctx.ambiente, saida.modulos)
         except ValidacaoIndisponivel as e:
             raise _falha("IA_INDISPONIVEL", f"validação no core indisponível ({e})") from None
-        bloqueantes = [*validacao.violacoes, *verificar_layout(ctx.ambiente, saida.modulos, ctx.atuais)]
-        if not validacao.valido and not validacao.violacoes:
-            bloqueantes.append(Violacao(modulo=None, codigo="PROJETO_INVALIDO", mensagem="O core recusou o conjunto."))
+        bloqueantes = bloqueantes_de(validacao, ctx.ambiente, saida.modulos, ctx.atuais)
         if bloqueantes and estado["correcoes"] >= MAX_CORRECOES:
-            codigos = sorted({v.codigo for v in bloqueantes})
-            raise _falha(
-                "IA_PROPOSTA_INVALIDA",
-                f"violações após as correções: {', '.join(codigos)}",
-                DETALHES["IA_PROPOSTA_INVALIDA"] + f" Problemas restantes: {', '.join(codigos)}.",
-            )
+            raise falha_apos_correcoes(bloqueantes)
         return {"validacao": validacao, "bloqueantes": bloqueantes}
 
     async def _corrigir(self, state: Estado, *, runtime: Runtime[Contexto]) -> Estado:
@@ -311,16 +382,7 @@ class GrafoGerarLayout:
             modulos=list(saida.modulos),
             observacoes=saida.observacoes,
             avisos=avisos_finais(saida, validacao),
-            validacao=ValidacaoProposta(
-                valido=validacao.valido,
-                violacoes=[ViolacaoProposta(modulo=v.modulo, codigo=v.codigo, mensagem=v.mensagem) for v in validacao.violacoes],
-                resumo=ResumoProposta(
-                    modulos=validacao.resumo.modulos,
-                    pecas=validacao.resumo.pecas,
-                    chapas=validacao.resumo.chapas,
-                    totalCentavos=validacao.resumo.totalCentavos,
-                ),
-            ),
+            validacao=validacao_proposta(validacao),
             modelo=modelo,
         )
         return {"proposta": proposta}

@@ -42,6 +42,10 @@ function problema(reply: FastifyReply, status: number, codigo: string, title: st
 /** Espera padrão por um serviço; a IA (F5.1: geração com progresso por SSE) leva dezenas de segundos. */
 export const TIMEOUT_UPSTREAM_MS = 25_000;
 export const TIMEOUT_IA_MS = 90_000;
+/** Corpo máximo de qualquer rota (2 MB). */
+export const LIMITE_CORPO_PADRAO = 2 * 1024 * 1024;
+/** Corpo máximo de `POST /v1/ia/rascunho-fotos` (4,5 MB; SPEC-006 R27): até 6 imagens de 700 000 caracteres em base64. */
+export const LIMITE_CORPO_RASCUNHO_FOTOS = 4_718_592;
 
 type Upstreams = Pick<Config, "upstreamProjeto" | "upstreamProducao" | "upstreamCadastro" | "upstreamIa">;
 
@@ -67,7 +71,7 @@ export function destinoUpstream(url: string, config: Upstreams): { base: string;
 export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now }: Dependencias): FastifyInstance {
   const [chaveAtual] = config.chavesSessao as [Buffer, ...Buffer[]];
   const app = Fastify({
-    bodyLimit: 2 * 1024 * 1024,
+    bodyLimit: LIMITE_CORPO_PADRAO,
     trustProxy: "127.0.0.1,10.42.0.1",
     logger: {
       level: config.nivelLog,
@@ -201,7 +205,7 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
     escopo.removeAllContentTypeParsers();
     escopo.addContentTypeParser("*", { parseAs: "buffer" }, (_req, corpo, feito) => feito(null, corpo));
 
-    escopo.all("/v1/*", async (req, reply) => {
+    const repassar = async (req: FastifyRequest, reply: FastifyReply) => {
       // SPEC-006 R17: o fetch normaliza o caminho (WHATWG URL: "..", "%2e%2e", "\\"), então "/v1/../interno/x" sairia
       // daqui como "/interno/x". Caminho que mudaria na normalização não é repassado (nem roteado).
       if (!caminhoCanonico(req.url)) return problema(reply, 404, "RECURSO_NAO_ENCONTRADO", "Recurso não encontrado");
@@ -248,13 +252,18 @@ export function criarApp({ config, oidc, fetchUpstream = fetch, agora = Date.now
       }
       // Proxy: bytes do serviço interno com o content-type dele (JSON/problem+json), não HTML montado com entrada do usuário.
       return reply.send(Buffer.from(await r.arrayBuffer()));   // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
-    });
+    };
+    escopo.all("/v1/*", repassar);
+    // Rascunho por fotos (SPEC-006 R27, ADR-0028): só esta rota aceita até 4,5 MB (até 6 imagens preparadas no navegador),
+    // abaixo do client_max_body_size de 5 MB do nginx. A rota estática tem precedência sobre o curinga; o resto fica em 2 MB.
+    escopo.post("/v1/ia/rascunho-fotos", { bodyLimit: LIMITE_CORPO_RASCUNHO_FOTOS }, repassar);
   });
 
   app.setNotFoundHandler((_req, reply) => problema(reply, 404, "RECURSO_NAO_ENCONTRADO", "Recurso não encontrado"));
   app.setErrorHandler((err: { statusCode?: number; message: string }, req, reply) => {
     const status = err.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
     if (status === 500) req.log.error({ err }, "erro inesperado");
+    if (status === 413) return problema(reply, 413, "CORPO_GRANDE_DEMAIS", "O corpo da requisição é maior que o limite aceito");
     return problema(reply, status, status === 500 ? "ERRO_INTERNO" : "REQUISICAO_INVALIDA", status === 500 ? "Erro interno" : "Requisição inválida");
   });
 

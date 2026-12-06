@@ -1,6 +1,7 @@
 """ia-svc (SPEC-006, ADR-0023, ADR-0024): FastAPI. Saúde, `GET /v1/ia/estado` (F5.0), `POST /v1/ia/gerar` (F5.1, SSE),
 `POST /v1/ia/revisar` (F5.2, SSE), `POST /v1/ia/perguntar` (F5.3, SSE), o servidor MCP em `/mcp` com a PRM em
-`/.well-known/oauth-protected-resource/mcp` (F5.5, ADR-0026) e `POST /v1/ia/sugerir-item` (F5.6, SSE, ADR-0027).
+`/.well-known/oauth-protected-resource/mcp` (F5.5, ADR-0026), `POST /v1/ia/sugerir-item` (F5.6, SSE, ADR-0027) e
+`POST /v1/ia/rascunho-fotos` (F5.7, SSE, ADR-0028).
 
 Uvicorn: `uvicorn ia_svc.main:app` — `app` é criado sob demanda (PEP 562) a partir das variáveis de ambiente,
 para que importar este módulo nos testes não exija configuração.
@@ -38,6 +39,7 @@ from .fontes_mcp import ClienteFontes
 from .gerar import RotaGerar
 from .grafos.gerar_layout import GrafoGerarLayout
 from .grafos.perguntar import GrafoPerguntar
+from .grafos.rascunho_fotos import GrafoRascunhoFotos
 from .grafos.revisar_projeto import GrafoRevisarProjeto
 from .grafos.sugerir_item import GrafoSugerirItem
 from .identidade import Autenticador, Identidade, JwksIndisponivel, TokenInvalido, autenticador_oidc
@@ -46,6 +48,7 @@ from .modelo import ClienteModelo
 from .perguntar import RotaPerguntar
 from .problemas import nao_autenticado, problema
 from .prompts import Prompt, carregar_prompt
+from .rascunho import RotaRascunhoFotos
 from .revisao_core import ClienteRevisao, Revisor
 from .revisar import RotaRevisar
 from .servidor_mcp import montar_mcp
@@ -142,12 +145,11 @@ def criar_app(
     ferramentas_mcp: Ferramentas | None = None,
     prompt_sugerir: Prompt | None = None,
     catalogo_empresa: CatalogoDaEmpresa | None = None,
+    prompt_rascunho: Prompt | None = None,
 ) -> FastAPI:
-    grafo = GrafoGerarLayout(
-        modelo,
-        validador or ClienteValidacao(config.upstream_producao, creditos.http),
-        prompt or carregar_prompt("gerar_layout"),
-    )
+    validador = validador or ClienteValidacao(config.upstream_producao, creditos.http)
+    grafo = GrafoGerarLayout(modelo, validador, prompt or carregar_prompt("gerar_layout"))
+    grafo_rascunho = GrafoRascunhoFotos(modelo, validador, prompt_rascunho or carregar_prompt("rascunho_fotos"))
     grafo_revisar = GrafoRevisarProjeto(
         modelo,
         revisor or ClienteRevisao(config.upstream_producao, creditos.http),
@@ -171,6 +173,7 @@ def criar_app(
                 "ia.prompt.versao.revisar": grafo_revisar.prompt.rotulo,
                 "ia.prompt.versao.perguntar": grafo_perguntar.prompt.rotulo,
                 "ia.prompt.versao.sugerir": grafo_sugerir.prompt.rotulo,
+                "ia.prompt.versao.rascunho": grafo_rascunho.prompt.rotulo,
             },
         )
         async with AsyncExitStack() as pilha:
@@ -187,6 +190,7 @@ def criar_app(
     app.state.grafo_revisar = grafo_revisar
     app.state.grafo_perguntar = grafo_perguntar
     app.state.grafo_sugerir = grafo_sugerir
+    app.state.grafo_rascunho = grafo_rascunho
     # MCP (R13): reaproveita o autenticador OIDC do serviço (mesmas chaves em cache); sem IA, sem créditos.
     ciclo_mcp = montar_mcp(
         app,
@@ -238,6 +242,8 @@ def criar_app(
     app.add_api_route("/v1/ia/perguntar", rota_perguntar, methods=["POST"], response_model=None)
     rota_sugerir = RotaSugerirItem(autenticar, creditos, modelo, grafo_sugerir, catalogo_empresa or fontes)
     app.add_api_route("/v1/ia/sugerir-item", rota_sugerir, methods=["POST"], response_model=None)
+    rota_rascunho = RotaRascunhoFotos(autenticar, creditos, modelo, grafo_rascunho)
+    app.add_api_route("/v1/ia/rascunho-fotos", rota_rascunho, methods=["POST"], response_model=None)
 
     @app.exception_handler(StarletteHTTPException)
     async def erro_http(request: Request, exc: StarletteHTTPException) -> Response:

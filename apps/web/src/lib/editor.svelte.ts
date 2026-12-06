@@ -186,6 +186,39 @@ export function criarEditor(deps: DependenciasEditor) {
       trocarHistorico(h);
       return { ok: true, adicionados: propostos.length };
     },
+    /**
+     * Aplica um rascunho por fotos (F5.7, SPEC-006 R27; Z44) pelo caminho normal de comandos: um `ambiente.alterar` com as
+     * medidas estimadas e `medidasEstimadas: true`, depois um `modulo.adicionar` por módulo. Tudo ou nada, como a proposta.
+     * Desfazer usa o inverso do `editor-estado`, que leva `medidasEstimadas: false` quando a marca estava ausente.
+     */
+    aplicarRascunho(ambiente: Pick<Ambiente, "w" | "d" | "h">, propostos: readonly ModuloProposto[]): { ok: true; adicionados: number; passos: number } | { ok: false; erro: string } {
+      let h = historico;
+      let passos = 0;
+      const ra = executarH(h, { t: "ambiente.alterar", campos: { w: ambiente.w, d: ambiente.d, h: ambiente.h, medidasEstimadas: true } });
+      if (!ra.ok) {
+        const erro = `O ambiente do rascunho não é válido: ${ra.violacoes[0]?.mensagem ?? "alteração inválida"}. Nada foi alterado no projeto.`;
+        ultimoErro = erro;
+        return { ok: false, erro };
+      }
+      h = ra.historico; passos++;
+      const nomes = new Set(h.projeto.modules.map((m) => m.nome));
+      for (const p of propostos) {
+        const m = moduloPropostoParaEditor(p, gerarId, nomes);
+        nomes.add(m.nome);
+        const r = executarH(h, { t: "modulo.adicionar", modulo: m });
+        if (!r.ok) {
+          const erro = `O módulo "${m.nome}" do rascunho não é válido: ${r.violacoes[0]?.mensagem ?? "alteração inválida"}. Nada foi alterado no projeto.`;
+          ultimoErro = erro;
+          return { ok: false, erro };
+        }
+        h = r.historico; passos++;
+      }
+      ultimoErro = null;
+      trocarHistorico(h);
+      return { ok: true, adicionados: propostos.length, passos };
+    },
+    /** "Conferi as medidas na obra" (Z44): o único caminho que desliga a marca é este `ambiente.alterar` comum, feito por uma pessoa. */
+    conferirMedidas: () => executar({ t: "ambiente.alterar", campos: { medidasEstimadas: false } }),
     /** Desfaz os últimos `n` passos (ex.: a aplicação de uma proposta da IA inteira). */
     desfazerUltimos(n: number) { for (let i = 0; i < n && historico.podeDesfazer; i++) trocarHistorico(desfazerH(historico)); },
     alterarModulo: (id: string, campos: CamposModulo) => executar({ t: "modulo.alterar", id, campos }),

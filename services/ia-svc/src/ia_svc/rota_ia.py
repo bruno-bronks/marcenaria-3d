@@ -68,6 +68,9 @@ _MENSAGENS_422 = {
     "less_than_equal": "Valor acima do máximo.",
     "literal_error": "Valor não permitido.",
     "json_invalid": "JSON inválido.",
+    # Rascunho por fotos (R27): erros próprios, sem ecoar o conteúdo da imagem.
+    "imagem_base64": "Imagem fora do formato base64.",
+    "imagem_tipo": "O conteúdo da imagem não corresponde ao tipo informado.",
 }
 
 
@@ -138,6 +141,8 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
     etapa_inicial: str
     # Campos extras do log quando a execução termina sem resultado (ex.: {"ia.modulos": 0}).
     log_sem_resultado: Mapping[str, Any] = MappingProxyType({})
+    # Corpo máximo em bytes (413 acima disso). O rascunho por fotos aceita mais (R27: 4,5 MB).
+    limite_corpo: int = LIMITE_CORPO
 
     def __init__(
         self, autenticar: Autenticar, creditos: ClienteCreditos, modelo: ClienteModelo, esquema: type[P], prompt_rotulo: str
@@ -192,13 +197,17 @@ class RotaIaSSE[P: BaseModel, C: Execucao](ABC):
         if not self.permitido(identidade):
             return problema(request, 403, "SEM_PERMISSAO", "Seu papel não permite usar a IA")
 
+        # Content-Length declarado acima do limite: 413 sem ler o corpo. Sem ele (ou mentindo), o limite vale na leitura.
+        declarado = request.headers.get("content-length", "")
+        if declarado.isdecimal() and int(declarado) > self.limite_corpo:
+            return problema(request, 413, "CORPO_GRANDE_DEMAIS", "O corpo da requisição é maior que o limite aceito")
         corpo = bytearray()
         async for parte in request.stream():
             corpo += parte
-            if len(corpo) > LIMITE_CORPO:
+            if len(corpo) > self.limite_corpo:
                 return problema(request, 413, "CORPO_GRANDE_DEMAIS", "O corpo da requisição é maior que o limite aceito")
         try:
-            pedido = self.esquema.model_validate_json(bytes(corpo))
+            pedido = self.esquema.model_validate_json(corpo)  # sem cópia: o rascunho chega a 4,5 MB
         except ValidationError as e:
             return problema(request, 422, "REQUISICAO_INVALIDA", "Requisição inválida", extras={"erros": erros_422(e)})
 

@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance, LightMyRequestResponse } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer, request as http, type ServerResponse } from "node:http";
-import { TIMEOUT_IA_MS, TIMEOUT_UPSTREAM_MS, caminhoCanonico, criarApp, destinoUpstream, retornoSeguro } from "../src/app";
+import { LIMITE_CORPO_PADRAO, LIMITE_CORPO_RASCUNHO_FOTOS, TIMEOUT_IA_MS, TIMEOUT_UPSTREAM_MS, caminhoCanonico, criarApp, destinoUpstream, retornoSeguro } from "../src/app";
 import { lerConfig } from "../src/config";
 import { criarClienteOidc } from "../src/oidc";
 import { COOKIE_LOGIN, COOKIE_SESSAO, abrir, selar, type Sessao } from "../src/sessao";
@@ -479,6 +479,99 @@ describe("IA em fluxo (SSE de /v1/ia/gerar, F5.1)", () => {
       expect(r.headers["cache-control"]).toBe("no-store");
       expect(r.json().codigo).toBe("IA_LIMITE_PLANO");
     } finally { await bff.close(); await new Promise<void>((ok) => ia429.close(() => ok())); }
+  });
+});
+
+describe("limite de corpo do rascunho por fotos (SPEC-006 R27, ADR-0028)", () => {
+  const MB = 1024 * 1024;
+  /** ia-svc falso: conta os bytes recebidos por chamada e responde em SSE, como o rascunho por fotos. */
+  async function subirIaContador() {
+    const recebidos: { url: string; bytes: number; authorization?: string }[] = [];
+    const servidor = createServer((req, res) => {
+      let bytes = 0;
+      req.on("data", (d: Buffer) => { bytes += d.length; });
+      req.on("end", () => {
+        recebidos.push({ url: req.url ?? "", bytes, ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) });
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(`event: rascunho
+data: {"bytes":${bytes}}
+
+`);
+      });
+    });
+    await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
+    return { url: `http://127.0.0.1:${(servidor.address() as { port: number }).port}`, recebidos,
+      fechar: () => new Promise<void>((ok) => { servidor.closeAllConnections(); servidor.close(() => ok()); }) };
+  }
+  /** Corpo JSON com exatamente `n` bytes (imagem em base64 de mentira). */
+  const corpo = (n: number) => { const ini = '{"imagens":[{"tipo":"image/jpeg","dados":"', fim = '"}]}'; return ini + "A".repeat(n - ini.length - fim.length) + fim; };
+  let iaFalso: Awaited<ReturnType<typeof subirIaContador>>;
+  let bff: FastifyInstance;
+  let sessao: string;
+  beforeAll(async () => {
+    iaFalso = await subirIaContador();
+    const cfg = lerConfig(env({ UPSTREAM_IA: iaFalso.url }));
+    bff = criarApp({ config: cfg, oidc: criarClienteOidc({ ...cfg.oidc, redirectUri: `${APP}/auth/callback` }), agora: () => relogio });
+    sessao = (await entrar()).sessao!;
+  });
+  afterAll(async () => { await bff.close(); await iaFalso.fechar(); });
+  const enviar = (url: string, n: number, origin = APP) => bff.inject({ method: "POST", url,
+    headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin, "content-type": "application/json" }, payload: corpo(n) });
+
+  it("os limites: 4,5 MB (4 718 592 bytes) só no rascunho; 2 MB no resto", () => {
+    expect(LIMITE_CORPO_RASCUNHO_FOTOS).toBe(4_718_592);
+    expect(LIMITE_CORPO_PADRAO).toBe(2 * MB);
+  });
+
+  it("4 MB no rascunho passa inteiro ao ia-svc, com o token da sessão, e a resposta SSE volta em fluxo", async () => {
+    iaFalso.recebidos.length = 0;
+    const r = await enviar("/v1/ia/rascunho-fotos", 4 * MB);
+    expect(r.statusCode, r.body.slice(0, 200)).toBe(200);
+    expect(r.headers["content-type"]).toBe("text/event-stream");
+    expect(r.headers["cache-control"]).toBe("no-cache");
+    expect(r.headers["x-accel-buffering"]).toBe("no");
+    expect(r.body).toBe(`event: rascunho
+data: {"bytes":${4 * MB}}
+
+`);
+    expect(iaFalso.recebidos).toEqual([{ url: "/v1/ia/rascunho-fotos", bytes: 4 * MB, authorization: expect.stringMatching(/^Bearer eyJ/) }]);
+  });
+
+  it("no limite exato passa; um byte acima, ou 5 MB → 413 CORPO_GRANDE_DEMAIS sem chegar ao ia-svc", async () => {
+    iaFalso.recebidos.length = 0;
+    expect((await enviar("/v1/ia/rascunho-fotos", LIMITE_CORPO_RASCUNHO_FOTOS)).statusCode).toBe(200);
+    expect((await enviar("/v1/ia/rascunho-fotos?x=1", LIMITE_CORPO_RASCUNHO_FOTOS)).statusCode).toBe(200);   // query não muda a rota
+    for (const n of [LIMITE_CORPO_RASCUNHO_FOTOS + 1, 5 * MB]) {
+      const r = await enviar("/v1/ia/rascunho-fotos", n);
+      expect(r.statusCode).toBe(413);
+      expect(r.headers["content-type"]).toContain("application/problem+json");
+      expect(r.json()).toMatchObject({ status: 413, codigo: "CORPO_GRANDE_DEMAIS", title: "O corpo da requisição é maior que o limite aceito" });
+    }
+    expect(iaFalso.recebidos).toHaveLength(2);
+  });
+
+  it("2,5 MB em qualquer outra rota /v1 (inclusive as outras da IA e variações do caminho) → 413; 2 MB passa", async () => {
+    iaFalso.recebidos.length = 0;
+    for (const url of ["/v1/ia/gerar", "/v1/ia/sugerir-item", "/v1/projetos", "/v1/ia/rascunho-fotos/", "/v1/ia/rascunho-fotosx", "/v1/ia/RASCUNHO-FOTOS"]) {
+      const r = await enviar(url, 2.5 * MB);
+      expect(r.statusCode, url).toBe(413);
+      expect(r.json().codigo).toBe("CORPO_GRANDE_DEMAIS");
+    }
+    expect(iaFalso.recebidos).toHaveLength(0);
+    expect((await enviar("/v1/ia/gerar", LIMITE_CORPO_PADRAO)).statusCode).toBe(200);
+    // PUT no mesmo caminho não herda o limite maior (só o POST do rascunho).
+    const put = await bff.inject({ method: "PUT", url: "/v1/ia/rascunho-fotos",
+      headers: { cookie: `${COOKIE_SESSAO}=${sessao}`, origin: APP, "content-type": "application/json" }, payload: corpo(2.5 * MB) });
+    expect(put.statusCode).toBe(413);
+  });
+
+  it("a rota do rascunho segue as mesmas proteções do proxy: outra origem → 403 sem chegar ao ia-svc; sem sessão, nenhum token segue", async () => {
+    iaFalso.recebidos.length = 0;
+    expect((await enviar("/v1/ia/rascunho-fotos", 1024, "https://malicioso.com")).statusCode).toBe(403);
+    expect(iaFalso.recebidos).toHaveLength(0);
+    // Sem sessão o BFF repassa sem Authorization (o ia-svc responde 401); um Authorization forjado do navegador nunca segue.
+    await bff.inject({ method: "POST", url: "/v1/ia/rascunho-fotos", headers: { origin: APP, authorization: "Bearer forjado", "content-type": "application/json" }, payload: corpo(1024) });
+    expect(iaFalso.recebidos).toEqual([{ url: "/v1/ia/rascunho-fotos", bytes: 1024 }]);
   });
 });
 

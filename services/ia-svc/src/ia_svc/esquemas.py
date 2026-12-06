@@ -1,4 +1,5 @@
-"""Esquemas Pydantic do contrato 1.21.0 (`/v1/ia/gerar`, `ModuloProposto`, `PropostaLayout`, `Ambiente`).
+"""Esquemas Pydantic do contrato (`/v1/ia/gerar`, `/v1/ia/revisar`, `/v1/ia/perguntar`, `/v1/ia/sugerir-item`,
+`/v1/ia/rascunho-fotos`; `ModuloProposto`, `PropostaLayout`, `Ambiente`, `RascunhoFotos`).
 
 Três famílias, com papéis diferentes:
 - `PedidoGerar` (entrada do usuário, validada antes de debitar o crédito);
@@ -10,11 +11,14 @@ Três famílias, com papéis diferentes:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 import uuid
 from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
 
 TipoModulo = Literal["balcao", "aereo", "gaveteiro", "torre", "estante", "nicho", "painel", "tampo"]
 TIPOS_MODULO: tuple[str, ...] = get_args(TipoModulo)
@@ -602,3 +606,198 @@ class SugestaoItem(BaseModel):
         if self.identificado != (self.item is not None):
             raise ValueError("identificado é verdadeiro se e só se há item")
         return self
+
+
+# =====================================================================================================================
+# Rascunho por fotos (contrato 1.26.0: `/v1/ia/rascunho-fotos`, `ImagemAmbiente`, `MedidaReferencia`,
+# `AberturaEstimada`, `PontoEstimado`, `RascunhoFotos`; SPEC-006 R27; Z44; ADR-0028)
+#
+# Privacidade (R27.2): `dados`, `legenda` e `descricao` têm `repr=False` — nenhum `repr` (exceção, depuração) mostra o
+# conteúdo. Os erros de validação usam tipos próprios (`imagem_base64`, `imagem_tipo`) e são devolvidos sem o `input`.
+# =====================================================================================================================
+TipoImagem = Literal["image/jpeg", "image/png", "image/webp"]
+TipoReferencia = Literal["largura-parede", "pe-direito", "altura-porta", "outro"]
+TipoAbertura = Literal["porta", "janela", "passagem"]
+TipoPonto = Literal["agua", "esgoto", "eletrica", "gas"]
+Parede = Literal["fundo", "esquerda", "direita", "frente"]
+TIPOS_ABERTURA: tuple[str, ...] = get_args(TipoAbertura)
+TIPOS_PONTO: tuple[str, ...] = get_args(TipoPonto)
+PAREDES: tuple[str, ...] = get_args(Parede)
+CONFIANCAS: tuple[str, ...] = get_args(Confianca)
+IMAGENS_MAX = 6
+IMAGEM_DADOS_MAX = 700_000  # caracteres de base64 (~512 KB de imagem)
+LEGENDA_MAX = 120
+DESCRICAO_RASCUNHO_MAX = 2000
+ABERTURAS_MAX = 20
+PONTOS_MAX = 30
+# O que o modelo pode devolver antes do corte do serviço (o excesso é cortado com aviso, sem gastar um reparo).
+ABERTURAS_IA_MAX = 60
+PONTOS_IA_MAX = 60
+
+
+def tipo_pelos_bytes(inicio: bytes) -> TipoImagem | None:
+    """Tipo real pelos bytes iniciais (*magic bytes*): JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`, WebP `RIFF....WEBP`."""
+    if inicio.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if inicio.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(inicio) >= 12 and inicio[:4] == b"RIFF" and inicio[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def bytes_do_base64(dados: str) -> int:
+    """Tamanho decodificado de um base64 válido (com preenchimento), sem decodificar de novo."""
+    return len(dados) // 4 * 3 - (len(dados) - len(dados.rstrip("=")))
+
+
+class ImagemAmbiente(BaseModel):
+    """Schema `ImagemAmbiente` (additionalProperties: false). O tipo é conferido pelos bytes, não só pelo campo."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    tipo: TipoImagem
+    dados: str = Field(max_length=IMAGEM_DADOS_MAX, repr=False)
+    legenda: str | None = Field(default=None, max_length=LEGENDA_MAX, repr=False)
+
+    @field_validator("dados")
+    @classmethod
+    def _base64_valido(cls, valor: str) -> str:
+        # Alfabeto estrito, com preenchimento, sem espaços nem prefixo `data:` (o editor manda só o base64).
+        try:
+            base64.b64decode(valor, validate=True)
+        except (binascii.Error, ValueError):
+            raise PydanticCustomError("imagem_base64", "imagem fora do formato base64") from None
+        return valor
+
+    @model_validator(mode="after")
+    def _tipo_pelos_bytes(self) -> Self:
+        inicio = base64.b64decode(self.dados[:24])  # 24 caracteres = 18 bytes; o base64 inteiro já foi conferido
+        if tipo_pelos_bytes(inicio) != self.tipo:
+            raise PydanticCustomError("imagem_tipo", "o conteúdo da imagem não corresponde ao tipo informado")
+        return self
+
+    @property
+    def tamanho_bytes(self) -> int:
+        return bytes_do_base64(self.dados)
+
+
+class MedidaReferencia(BaseModel):
+    """Schema `MedidaReferencia`: uma medida conhecida, para dar escala às fotos."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    tipo: TipoReferencia
+    mm: int = Field(ge=300, le=20000)
+    descricao: str | None = Field(default=None, max_length=LEGENDA_MAX, repr=False)
+
+
+class PedidoRascunhoFotos(BaseModel):
+    """Corpo de `POST /v1/ia/rascunho-fotos` (additionalProperties: false)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    imagens: list[ImagemAmbiente] = Field(min_length=1, max_length=IMAGENS_MAX, repr=False)
+    referencia: MedidaReferencia | None = None
+    descricao: str = Field(default="", max_length=DESCRICAO_RASCUNHO_MAX, repr=False)
+
+
+# ---------- saída do modelo (saída estruturada) ----------
+class AmbienteIa(BaseModel):
+    """O ambiente estimado pelo modelo (todos os campos obrigatórios no schema estrito)."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    w: int = Field(ge=800, le=20000, description="Largura da parede do fundo, em mm.")
+    d: int = Field(ge=800, le=20000, description="Profundidade (largura das paredes esquerda e direita), em mm.")
+    h: int = Field(ge=2000, le=6000, description="Pé-direito, em mm.")
+    wallR: bool = Field(description="true se existe parede à direita.")  # noqa: N815 — nome do contrato
+    floor: str = Field(min_length=1, max_length=40, description="Piso, em uma palavra (ex.: madeira, porcelanato).")
+
+
+class AberturaIa(BaseModel):
+    """Porta, janela ou passagem vista nas fotos.
+
+    Tipos, paredes e medidas NÃO são impostos aqui: abertura fora da parede é descartada pelo serviço (Z44), sem gastar
+    uma chamada de reparo."""
+
+    model_config = ConfigDict(extra="ignore", strict=True)
+    tipo: str = Field(max_length=40, description="porta, janela ou passagem.")
+    parede: str = Field(max_length=40, description="fundo, esquerda, direita ou frente.")
+    x: int = Field(description="mm do canto esquerdo da parede (olhando para ela) ao início da abertura.")
+    largura: int = Field(description="Largura da abertura em mm.")
+    altura: int = Field(description="Altura da abertura em mm (do chão, para porta e passagem).")
+    peitoril: int | None = Field(description="Só janela: mm do chão até a base da janela; null nos demais.")
+
+
+class PontoIa(BaseModel):
+    """Ponto de água, esgoto, elétrica ou gás visto nas fotos (as mesmas regras de descarte da abertura)."""
+
+    model_config = ConfigDict(extra="ignore", strict=True)
+    tipo: str = Field(max_length=40, description="agua, esgoto, eletrica ou gas.")
+    parede: str = Field(max_length=40, description="fundo, esquerda, direita ou frente.")
+    x: int = Field(description="mm do canto esquerdo da parede (olhando para ela) ao ponto.")
+    altura: int = Field(description="mm do chão ao ponto.")
+
+
+class SaidaRascunhoFotos(BaseModel):
+    """Rascunho do ambiente e dos móveis a partir das fotos. Todas as medidas são estimativas em mm."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    foraDoDominio: bool = Field(  # noqa: N815
+        description="true só se as fotos não mostram um ambiente onde caibam móveis planejados."
+    )
+    ambiente: AmbienteIa
+    modulos: list[ModuloIa] = Field(max_length=MODULOS_MAX)
+    aberturas: list[AberturaIa] = Field(max_length=ABERTURAS_IA_MAX)
+    pontos: list[PontoIa] = Field(max_length=PONTOS_IA_MAX)
+    confianca: str = Field(max_length=20, description="alta, media ou baixa: o quanto as fotos permitem estimar as medidas.")
+    observacoes: str = Field(max_length=2000, description="Explicação curta do rascunho para o marceneiro (pt-BR).")
+    avisos: list[Annotated[str, Field(max_length=300)]] = Field(max_length=20)
+
+    @model_validator(mode="after")
+    def _modulos_conforme_dominio(self) -> Self:
+        if self.foraDoDominio and self.modulos:
+            raise ValueError("com foraDoDominio = true, a lista de módulos deve ficar vazia")
+        if not self.foraDoDominio and not self.modulos:
+            raise ValueError("o rascunho precisa de pelo menos 1 módulo (ou foraDoDominio = true)")
+        return self
+
+
+# ---------- evento final ----------
+class AmbienteEstimado(Ambiente):
+    """`Ambiente` do rascunho: SEMPRE com `medidasEstimadas = true` (Z44). Não há como construí-lo com `false`."""
+
+    medidasEstimadas: Literal[True] = True  # noqa: N815 — nome do contrato
+
+
+class AberturaEstimada(BaseModel):
+    """Schema `AberturaEstimada` (additionalProperties: false; `peitoril` ausente fora de janela)."""
+
+    model_config = ConfigDict(extra="forbid")
+    tipo: TipoAbertura
+    parede: Parede
+    x: int = Field(ge=0)
+    largura: int = Field(ge=100)
+    altura: int = Field(ge=100)
+    peitoril: int | None = Field(default=None, ge=0, exclude_if=lambda v: v is None)
+
+
+class PontoEstimado(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tipo: TipoPonto
+    parede: Parede
+    x: int = Field(ge=0)
+    altura: int = Field(ge=0)
+
+
+class RascunhoFotos(BaseModel):
+    """Schema `RascunhoFotos`. Montado só pelo serviço, depois da validação no core e da Z44."""
+
+    model_config = ConfigDict(extra="forbid")
+    execucaoId: str  # noqa: N815
+    ambiente: AmbienteEstimado
+    modulos: list[ModuloIa] = Field(min_length=1, max_length=MODULOS_MAX)
+    aberturas: list[AberturaEstimada] = Field(max_length=ABERTURAS_MAX)
+    pontos: list[PontoEstimado] = Field(max_length=PONTOS_MAX)
+    confianca: Confianca
+    observacoes: str = Field(max_length=2000)
+    avisos: list[Annotated[str, Field(max_length=300)]] = Field(max_length=20)
+    validacao: ValidacaoProposta
+    modelo: str

@@ -185,9 +185,9 @@ describe("créditos de IA (SPEC-006 R6, Z38)", () => {
     ]);
   });
 
-  it("custos em décimos inteiros: geração e revisão 1 crédito; pergunta e sugestão de item 0,2", () => {
-    expect(CUSTO_IA_DECIMOS).toEqual({ geracao: 10, revisao: 10, pergunta: 2, sugestao: 2 });
-    expect([...TIPOS_USO_IA].sort()).toEqual(["geracao", "pergunta", "revisao", "sugestao"]);
+  it("custos em décimos inteiros: geração e revisão 1 crédito; pergunta e sugestão de item 0,2; rascunho por fotos 2", () => {
+    expect(CUSTO_IA_DECIMOS).toEqual({ geracao: 10, revisao: 10, pergunta: 2, sugestao: 2, rascunho: 20 });
+    expect([...TIPOS_USO_IA].sort()).toEqual(["geracao", "pergunta", "rascunho", "revisao", "sugestao"]);
   });
 
   it("virada do mês às 03:00Z do dia 1 (00:00 em Brasília)", () => {

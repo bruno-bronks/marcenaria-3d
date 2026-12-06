@@ -11,6 +11,7 @@
   import PainelRevisaoIa from "./PainelRevisaoIa.svelte";
   import PainelPerguntar from "./PainelPerguntar.svelte";
   import PainelFichas from "./PainelFichas.svelte";
+  import PainelRascunhoFotos from "./PainelRascunhoFotos.svelte";
 
   let { editor, conta, avisar, f }: { editor: Editor; conta?: Conta; avisar?: (m: string) => void; f?: typeof fetch } = $props();
 
@@ -27,6 +28,7 @@
   let campo = $state<HTMLTextAreaElement>();
   let titulo = $state<HTMLElement>();
   let revisando = $state(false);   // revisão pela IA em andamento (PainelRevisaoIa): não gera ao mesmo tempo
+  let rascunhando = $state(false); // rascunho por fotos (F5.7) preparando imagens ou em andamento: idem
 
   const estadoConta = $derived(conta?.estado ?? null);
   const papeis = $derived(papeisDaConta(estadoConta));
@@ -35,7 +37,7 @@
   const podePerguntar = $derived(!!conta && conta.autenticado && podePerguntarComIa(papeis));
   const creditos = $derived(estado !== "carregando" && estado ? estado.creditos : null);
   const tamanho = $derived(descricao.trim().length);
-  const podeGerar = $derived(fase === "form" && !revisando && tamanho >= DESCRICAO_MIN && descricao.length <= DESCRICAO_MAX);
+  const podeGerar = $derived(fase === "form" && !revisando && !rascunhando && tamanho >= DESCRICAO_MIN && descricao.length <= DESCRICAO_MAX);
   const ambienteIgual = $derived(!proposta || !ambienteMudou(proposta.ambiente, editor.projeto.room));
   const colisoes = $derived(proposta ? sobreposicoes(proposta.modulos, editor.projeto.modules) : []);
   const colisoesExistentes = $derived(colisoes.filter((c) => c.existente));
@@ -235,7 +237,9 @@
     {#if erro}<p class="msg erro" role="alert" data-testid="ia-erro">{erro}</p>{/if}
     {#if info}<p class="msg" role="status" data-testid="ia-info">{info}</p>{/if}
     {#if estado !== "carregando"}
-      <PainelRevisaoIa {editor} {creditos} disponivel={!!estado?.disponivel} bloqueado={fase === "gerando"} bind:ocupado={revisando} aoTerminar={() => void carregarEstado()} {f} />
+      <!-- F5.7: rascunho por fotos e vídeo, ao lado do "Gerar com IA" (dono e projetista; R12: desabilitado sem IA). -->
+      <PainelRascunhoFotos {editor} {creditos} disponivel={!!estado?.disponivel} bloqueado={fase === "gerando" || revisando} bind:ocupado={rascunhando} aoTerminar={() => void carregarEstado()} {avisar} {f} />
+      <PainelRevisaoIa {editor} {creditos} disponivel={!!estado?.disponivel} bloqueado={fase === "gerando" || rascunhando} bind:ocupado={revisando} aoTerminar={() => void carregarEstado()} {f} />
     {/if}
   {/if}
   <!-- F5.3: perguntar às fontes (precisa da IA) e as fichas técnicas (só do projeto-svc: funcionam com a IA fora do ar, R12). -->

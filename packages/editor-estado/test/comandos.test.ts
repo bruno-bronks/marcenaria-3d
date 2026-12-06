@@ -94,6 +94,28 @@ describe("comandos e inversos", () => {
     expect([p.room.w, p.room.wallR, p.room.d]).toEqual([4200, true, 2600]);
   });
 
+  it("ambiente.alterar com medidasEstimadas (SPEC-006 R27, Z44): só booleano; o inverso de um projeto sem a marca é false", () => {
+    const base = projetoBase();
+    expect("medidasEstimadas" in base.room).toBe(false);
+    const r = aplicar(base, { t: "ambiente.alterar", campos: { medidasEstimadas: true, w: 3900 } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.projeto.room).toMatchObject({ medidasEstimadas: true, w: 3900 });
+    // O inverso passa pelo JSON (fila de sincronização) sem perder a chave.
+    const inverso = JSON.parse(JSON.stringify(r.inverso));
+    expect(inverso).toEqual({ t: "ambiente.alterar", campos: { medidasEstimadas: false, w: base.room.w } });
+    const desfeito = aplicar(r.projeto, inverso, { validar: false });
+    expect(desfeito.ok && desfeito.projeto.room.medidasEstimadas).toBe(false);
+    // Conferência na obra: desliga a marca; o inverso religa.
+    const conferido = aplicar(r.projeto, { t: "ambiente.alterar", campos: { medidasEstimadas: false } });
+    expect(conferido.ok && conferido.projeto.room.medidasEstimadas).toBe(false);
+    expect(conferido.ok && conferido.inverso).toEqual({ t: "ambiente.alterar", campos: { medidasEstimadas: true } });
+    for (const ruim of ["true", 1, null, {}]) {
+      const x = aplicar(base, { t: "ambiente.alterar", campos: { medidasEstimadas: ruim as unknown as boolean } });
+      expect(x.ok === false && x.violacoes[0]).toMatchObject({ campo: "medidasEstimadas", codigo: "VALOR_INVALIDO" });
+    }
+  });
+
   it("cliente.alterar", () => {
     expect(aplicarEDesfazer(projetoBase(), { t: "cliente.alterar", campos: { name: "Marina" } }).client.name).toBe("Marina");
   });

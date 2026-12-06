@@ -9,6 +9,7 @@
 
   import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
   import PainelIa from "./PainelIa.svelte";
+  import { temMedidasEstimadas } from "../lib/medidas-estimadas";
 
   let { editor, conta, sync, avisar, empresa }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void; empresa?: EmpresaSessao } = $props();
   const todasAbas = [["orc", "Orçamento"], ["mat", "Lista de material"], ["corte", "Plano de corte"], ["arq", "Arquivos e etiquetas"], ["ia", "Assistente IA"]] as const;
@@ -29,7 +30,7 @@
     {#if aba === "orc"}<Orcamento {editor} {conta} {sync} {avisar} {empresa} />
     {:else if aba === "mat"}<ListaMaterial {editor} />
     {:else if aba === "corte"}<PlanoCorte {editor} />
-    {:else if aba === "arq"}{#if conta && sync}<Arquivos {conta} {sync} />{:else}<p class="hint">Os arquivos de produção são gerados no servidor.</p>{/if}
+    {:else if aba === "arq"}{#if conta && sync}<Arquivos {conta} {sync} medidasEstimadas={temMedidasEstimadas(editor.projeto.room)} />{:else}<p class="hint">Os arquivos de produção são gerados no servidor.</p>{/if}
     {:else}<PainelIa {editor} {conta} {avisar} />
     {/if}
   </div>

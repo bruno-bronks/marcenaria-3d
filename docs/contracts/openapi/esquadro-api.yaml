@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.25.0
+  version: 1.26.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -681,7 +681,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problema'
         '422':
-          description: Item sem preço no catálogo (ORC_ITEM_SEM_PRECO, com as referências em refs) — SPEC-003 R5.
+          description: >-
+            Item sem preço no catálogo (ORC_ITEM_SEM_PRECO, com as referências em refs) — SPEC-003 R5; ou medidas
+            estimadas por fotos ainda não conferidas (PROJETO_MEDIDAS_ESTIMADAS) — SPEC-003 R13, Z44.
           content:
             application/problem+json:
               schema:
@@ -1724,7 +1726,8 @@ paths:
                 $ref: '#/components/schemas/Problema'
         '422':
           description: >-
-            Plano de corte com peça maior que a chapa (PRODUCAO_PLANO_COM_SOBRA, SPEC-005 R2), ou origem inválida
+            Plano de corte com peça maior que a chapa (PRODUCAO_PLANO_COM_SOBRA, SPEC-005 R2), qualquer arquivo a partir
+            de projeto com medidas estimadas por fotos (PROJETO_MEDIDAS_ESTIMADAS, SPEC-005 R1, Z44), ou origem inválida
             (REQUISICAO_INVALIDA: nenhuma ou mais de uma origem; orcamentoId fora de proposta/whatsapp; ordemId fora de csv/dxf/dxf-pecas/etiquetas/book/cortecloud).
           content:
             application/problem+json:
@@ -1949,6 +1952,65 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '403':
           $ref: '#/components/responses/Proibido'
+        '422':
+          $ref: '#/components/responses/Invalido'
+        '429':
+          description: Sem créditos de IA no mês (IA_LIMITE_PLANO). O modelo não é chamado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '503':
+          $ref: '#/components/responses/Indisponivel'
+
+  /v1/ia/rascunho-fotos:
+    post:
+      tags: [ia]
+      operationId: rascunhoFotosIa
+      summary: Rascunho de ambiente e módulos a partir de fotos ou quadros de vídeo (SSE; SPEC-006 R27; F5.7)
+      description: >-
+        Dono e projetista. 2 créditos (tipo rascunho, provisório), estornados em qualquer falha. As imagens são
+        preparadas no navegador (até 1280 px, JPEG, sem EXIF) e não são guardadas. O rascunho NUNCA altera o projeto;
+        aplicado pelo usuário, grava room.medidasEstimadas = true (Z44). Corpo até 4,5 MB.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [imagens]
+              properties:
+                imagens:
+                  type: array
+                  minItems: 1
+                  maxItems: 6
+                  items:
+                    $ref: '#/components/schemas/ImagemAmbiente'
+                referencia:
+                  $ref: '#/components/schemas/MedidaReferencia'
+                descricao:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '200':
+          description: |
+            Fluxo SSE: `progresso` (`{"etapa":"analisando|gerando|validando","tentativa":n}`), `rascunho` (`RascunhoFotos`,
+            final) ou `erro` (`Problema`: `IA_SAIDA_INVALIDA`, `IA_RECUSADA`, `IA_INDISPONIVEL`), com estorno do crédito.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/Proibido'
+        '413':
+          description: Corpo acima de 4,5 MiB (4 718 592 bytes) — CORPO_GRANDE_DEMAIS.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
         '422':
           $ref: '#/components/responses/Invalido'
         '429':
@@ -2427,6 +2489,12 @@ components:
         floor:
           type: string
           default: madeira
+        medidasEstimadas:
+          type: boolean
+          default: false
+          description: >-
+            true quando o ambiente veio de um rascunho por fotos e ainda não foi conferido na obra (SPEC-006 R27, Z44).
+            Bloqueia a emissão de orçamento e a exportação de produção a partir do projeto.
 
     Modulo:
       type: object
@@ -3693,6 +3761,124 @@ components:
           type: integer
           minimum: 0
           maximum: 6
+    ImagemAmbiente:
+      type: object
+      additionalProperties: false
+      required: [tipo, dados]
+      properties:
+        tipo:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+          description: Conferido também pelos bytes iniciais.
+        dados:
+          type: string
+          contentEncoding: base64
+          maxLength: 700000
+        legenda:
+          type: string
+          maxLength: 120
+          description: 'Por exemplo "parede da pia" ou "vista da porta".'
+    MedidaReferencia:
+      type: object
+      additionalProperties: false
+      required: [tipo, mm]
+      properties:
+        tipo:
+          type: string
+          enum: [largura-parede, pe-direito, altura-porta, outro]
+        mm:
+          type: integer
+          minimum: 300
+          maximum: 20000
+        descricao:
+          type: string
+          maxLength: 120
+    AberturaEstimada:
+      type: object
+      additionalProperties: false
+      required: [tipo, parede, x, largura, altura]
+      properties:
+        tipo:
+          type: string
+          enum: [porta, janela, passagem]
+        parede:
+          type: string
+          enum: [fundo, esquerda, direita, frente]
+        x:
+          type: integer
+          minimum: 0
+          description: Distância do canto esquerdo da parede (olhando para ela) ao início da abertura, em mm.
+        largura:
+          type: integer
+          minimum: 100
+        altura:
+          type: integer
+          minimum: 100
+        peitoril:
+          type: integer
+          minimum: 0
+          description: Só janela.
+    PontoEstimado:
+      type: object
+      additionalProperties: false
+      required: [tipo, parede, x, altura]
+      properties:
+        tipo:
+          type: string
+          enum: [agua, esgoto, eletrica, gas]
+        parede:
+          type: string
+          enum: [fundo, esquerda, direita, frente]
+        x:
+          type: integer
+          minimum: 0
+        altura:
+          type: integer
+          minimum: 0
+    RascunhoFotos:
+      type: object
+      required: [execucaoId, ambiente, modulos, aberturas, pontos, confianca, observacoes, avisos, validacao, modelo]
+      properties:
+        execucaoId:
+          type: string
+          format: uuid
+        ambiente:
+          $ref: '#/components/schemas/Ambiente'
+          description: Estimado; sempre com medidasEstimadas = true (Z44).
+        modulos:
+          type: array
+          minItems: 1
+          maxItems: 40
+          items:
+            $ref: '#/components/schemas/ModuloProposto'
+        aberturas:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AberturaEstimada'
+        pontos:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/PontoEstimado'
+        confianca:
+          type: string
+          enum: [alta, media, baixa]
+          description: Sem medida de referência, no máximo baixa.
+        observacoes:
+          type: string
+          maxLength: 2000
+        avisos:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 300
+        validacao:
+          type: object
+          description: O mesmo resultado do core de PropostaLayout.validacao (SPEC-006 R3).
+        modelo:
+          type: string
     PropostaLayout:
       type: object
       required: [execucaoId, ambiente, modulos, observacoes, avisos, validacao, modelo]

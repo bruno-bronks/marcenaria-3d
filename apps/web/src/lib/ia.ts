@@ -52,7 +52,7 @@ export function dataRenovacao(iso: string | null | undefined): string | null {
   return Number.isNaN(d.getTime()) ? null : fmtData.format(d);
 }
 
-export type AcaoIa = "gerar" | "revisar" | "perguntar" | "sugerir";
+export type AcaoIa = "gerar" | "revisar" | "perguntar" | "sugerir" | "rascunho";
 
 const MENSAGEM_PADRAO = "Não foi possível gerar a proposta agora. Tente de novo em instantes.";
 const MENSAGEM_PADRAO_REVISAO = "Não foi possível revisar o projeto agora. Tente de novo em instantes.";
@@ -76,6 +76,15 @@ const MENSAGEM_POR_CODIGO_SUGESTAO: Record<string, string> = {
   IA_RECUSADA: "O assistente recusou este pedido. O crédito foi devolvido. Descreva o item falando só do material ou da ferragem.",
   IA_INDISPONIVEL: MENSAGEM_POR_CODIGO.IA_INDISPONIVEL!,
 };
+// F5.7 (R27): rascunho por fotos e vídeo.
+const MENSAGEM_PADRAO_RASCUNHO = "Não foi possível montar o rascunho agora. Tente de novo em instantes.";
+const MENSAGEM_POR_CODIGO_RASCUNHO: Record<string, string> = {
+  IA_SAIDA_INVALIDA: "O assistente não conseguiu montar um rascunho válido desta vez. Os créditos foram devolvidos. Tente com outras fotos ou informe uma medida de referência.",
+  IA_RECUSADA: "O assistente recusou estas imagens. Os créditos foram devolvidos. Use fotos só do ambiente, sem pessoas nem documentos.",
+  IA_INDISPONIVEL: "O assistente de IA está indisponível no momento. Os créditos foram devolvidos. O editor continua funcionando; tente de novo em alguns minutos.",
+  CORPO_GRANDE_DEMAIS: "As fotos ficaram grandes demais para o envio (4,5 MB no total). Use menos fotos e tente de novo.",
+  IA_PROPOSTA_INVALIDA: "O rascunho não passou na validação de engenharia, então não foi mostrado. Os créditos foram devolvidos. Tente com outras fotos.",
+};
 const MENSAGEM_POR_CODIGO_REVISAO: Record<string, string> = {
   IA_SAIDA_INVALIDA: "O assistente não conseguiu concluir a revisão desta vez. O crédito foi devolvido. Tente de novo em instantes; a revisão técnica gratuita continua valendo.",
   IA_RECUSADA: "O assistente recusou revisar este projeto. O crédito foi devolvido. A revisão técnica gratuita continua valendo.",
@@ -83,7 +92,8 @@ const MENSAGEM_POR_CODIGO_REVISAO: Record<string, string> = {
 };
 
 const mensagemPadrao = (acao: AcaoIa) =>
-  acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : acao === "perguntar" ? MENSAGEM_PADRAO_PERGUNTA : acao === "sugerir" ? MENSAGEM_PADRAO_SUGESTAO : MENSAGEM_PADRAO;
+  acao === "revisar" ? MENSAGEM_PADRAO_REVISAO : acao === "perguntar" ? MENSAGEM_PADRAO_PERGUNTA : acao === "sugerir" ? MENSAGEM_PADRAO_SUGESTAO
+    : acao === "rascunho" ? MENSAGEM_PADRAO_RASCUNHO : MENSAGEM_PADRAO;
 
 export interface ProblemaIa { codigo?: string; detail?: string; renovaEm?: string }
 
@@ -91,10 +101,11 @@ export interface ProblemaIa { codigo?: string; detail?: string; renovaEm?: strin
 export function mensagemDeErro(status: number | null, problema: ProblemaIa | null | undefined, renovaEm?: string | null, acao: AcaoIa = "gerar"): { mensagem: string; codigo?: string } {
   const codigo = problema?.codigo;
   const porCodigo = acao === "revisar" ? MENSAGEM_POR_CODIGO_REVISAO : acao === "perguntar" ? MENSAGEM_POR_CODIGO_PERGUNTA
-    : acao === "sugerir" ? MENSAGEM_POR_CODIGO_SUGESTAO : MENSAGEM_POR_CODIGO;
+    : acao === "sugerir" ? MENSAGEM_POR_CODIGO_SUGESTAO : acao === "rascunho" ? MENSAGEM_POR_CODIGO_RASCUNHO : MENSAGEM_POR_CODIGO;
   if (codigo && porCodigo[codigo]) return { mensagem: porCodigo[codigo]!, codigo };
   if (status === 401) return { mensagem: "Sua sessão expirou. Entre de novo para usar o assistente de IA.", codigo };
   if (status === 403) {
+    if (acao === "rascunho") return { mensagem: "Seu papel não permite gerar rascunho por fotos com IA. Isso é do dono e dos projetistas.", codigo };
     return { mensagem: acao === "perguntar"
       ? "Seu papel não permite perguntar ao assistente. Isso é do dono, dos projetistas e da produção."
       : acao === "sugerir"
@@ -106,8 +117,10 @@ export function mensagemDeErro(status: number | null, problema: ProblemaIa | nul
     return { mensagem: `Os créditos de IA deste mês acabaram.${quando ? ` Eles renovam em ${quando}.` : " Eles renovam no início do próximo mês."}`, codigo: codigo ?? "IA_LIMITE_PLANO" };
   }
   if (status === 409 && acao === "sugerir") return { mensagem: MENSAGEM_POR_CODIGO_SUGESTAO.CATALOGO_REF_EXISTENTE!, codigo: codigo ?? "CATALOGO_REF_EXISTENTE" };
+  if (status === 413 && acao === "rascunho") return { mensagem: MENSAGEM_POR_CODIGO_RASCUNHO.CORPO_GRANDE_DEMAIS!, codigo: codigo ?? "CORPO_GRANDE_DEMAIS" };
   if (status === 503) return { mensagem: "O assistente de IA está indisponível no momento. O editor continua funcionando; tente de novo em alguns minutos.", codigo };
   if (status === 422) {
+    if (acao === "rascunho") return { mensagem: "As imagens não foram aceitas. Envie de 1 a 6 fotos (JPEG, PNG ou WebP) e, se informar, uma medida de referência entre 300 e 20.000 mm.", codigo };
     return { mensagem: acao === "revisar"
       ? `O projeto não foi aceito para revisão. Ele precisa ter de 1 a ${MAX_MODULOS} módulos.`
       : acao === "perguntar"

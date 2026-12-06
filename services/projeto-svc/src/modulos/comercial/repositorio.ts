@@ -1,6 +1,7 @@
 // Módulo comercial (F3.1): emissão de orçamentos imutáveis. Esquema `comercial`, RLS por tenant.
 // A emissão roda numa transação só: trava por projeto (versões sem buraco), confere a revisão, lê o catálogo
-// da empresa, congela com o @esquadro/core e grava a foto + o evento "emitido".
+// da empresa, congela com o @esquadro/core e grava a foto + o evento "emitido". Projeto com medidas estimadas por
+// fotos não é emitido (SPEC-003 R13 v1.3, Z44).
 import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import {
@@ -23,6 +24,7 @@ export type ResultadoEmissao =
   | { ok: true; orcamento: ResumoOrcamento }
   | { ok: false; erro: "projeto-nao-encontrado" }
   | { ok: false; erro: "revisao-diferente"; revAtual: number }
+  | { ok: false; erro: "medidas-estimadas" }
   | { ok: false; erro: "item-sem-preco"; refs: string[] }
   | { ok: false; erro: "plano-com-sobra"; pecas: string[] };
 
@@ -66,6 +68,8 @@ export function criarRepositorioComercial(pool: pg.Pool): RepositorioComercial {
       const proj = p.rows[0];
       if (!proj) return { ok: false, erro: "projeto-nao-encontrado" };
       if (proj.rev !== rev) return { ok: false, erro: "revisao-diferente", revAtual: proj.rev };
+      // Z44: medidas estimadas por fotos e não conferidas na obra não viram orçamento (nada é gravado).
+      if (proj.documento.room?.medidasEstimadas === true) return { ok: false, erro: "medidas-estimadas" };
 
       const itens = (await c.query<{ item: ItemCatalogoCentavos }>("SELECT item FROM catalogo.item")).rows.map((x) => itemDeCentavos(x.item));
       const r = congelarOrcamento({ ...proj.documento, id: projetoId }, rev, catalogoEfetivo(itens), agoraMs);

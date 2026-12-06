@@ -1,9 +1,14 @@
 <script lang="ts">
   import { exportar, type OpcoesExportacao, type TipoExportacao } from "../lib/exportacoes";
+  import { MENSAGEM_MEDIDAS_ESTIMADAS } from "../lib/medidas-estimadas";
   import type { Conta } from "../lib/conta.svelte";
   import type { Sincronizador } from "../lib/sincronizador.svelte";
 
-  let { conta, sync, f }: { conta: Conta; sync: Sincronizador; f?: typeof fetch } = $props();
+  let { conta, sync, f, medidasEstimadas = false }: {
+    conta: Conta; sync: Sincronizador; f?: typeof fetch;
+    /** F5.7 (SPEC-005 R1 v1.7, Z44): medidas estimadas por fotos e ainda não conferidas: todos os arquivos a partir do projeto ficam desabilitados. */
+    medidasEstimadas?: boolean;
+  } = $props();
 
   let ocupado = $state<TipoExportacao | null>(null);
   let erro = $state<{ mensagem: string; pecas?: string[] } | null>(null);
@@ -18,6 +23,8 @@
   const producao = $derived(comercial || papeis.includes("producao"));
 
   async function gerar(tipo: TipoExportacao, o: OpcoesExportacao = {}) {
+    // SPEC-005 R1 v1.7 (Z44): o servidor recusa toda exportação a partir do projeto com a marca (produção, proposta e WhatsApp).
+    if (medidasEstimadas) { erro = { mensagem: MENSAGEM_MEDIDAS_ESTIMADAS }; return; }
     erro = null; feito = null; whatsapp = null; cortecloud = null;
     // Páginas para imprimir: a aba abre JÁ no clique (senão o navegador bloqueia como pop-up).
     const aba = tipo === "etiquetas" || tipo === "book" || tipo === "proposta" ? window.open("", "_blank") : null;
@@ -60,44 +67,46 @@
       <section aria-labelledby="t-producao">
         <h3 id="t-producao">Produção</h3>
         {#if producao}
+          {#if medidasEstimadas}<p class="msg aviso" role="note" id="arquivos-estimadas" data-testid="arquivos-medidas-estimadas">{MENSAGEM_MEDIDAS_ESTIMADAS}</p>{/if}
           <div class="item">
             <div><b>Lista de corte</b><small>CSV para planilha ou otimizador de corte</small>
               <label class="op"><input type="checkbox" bind:checked={agrupar} /> agrupar peças iguais</label></div>
-            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("csv", { agrupar })}>{ocupado === "csv" ? "Gerando…" : "Baixar CSV"}</button>
+            <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas" : undefined} onclick={() => gerar("csv", { agrupar })}>{ocupado === "csv" ? "Gerando…" : "Baixar CSV"}</button>
           </div>
           <div class="item">
             <div><b>Plano de corte</b><small>DXF para CNC, em milímetros</small></div>
-            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("dxf")}>{ocupado === "dxf" ? "Gerando…" : "Baixar DXF"}</button>
+            <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas" : undefined} onclick={() => gerar("dxf")}>{ocupado === "dxf" ? "Gerando…" : "Baixar DXF"}</button>
           </div>
           <div class="item">
             <div><b>Peças para CNC</b><small>Um DXF por peça, com camadas por ferramenta e profundidade e os furos de topo (ZIP)</small></div>
-            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("dxf-pecas")}>{ocupado === "dxf-pecas" ? "Gerando…" : "Baixar ZIP"}</button>
+            <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas" : undefined} onclick={() => gerar("dxf-pecas")}>{ocupado === "dxf-pecas" ? "Gerando…" : "Baixar ZIP"}</button>
           </div>
           <div class="item">
             <div><b>Etiquetas</b><small>Com QR code para cada peça</small>
               <label class="op">Papel <select bind:value={formato}><option value="a4">A4 (3 × 8)</option><option value="termica">Térmica 100 × 50 mm</option></select></label></div>
-            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("etiquetas", { formato })}>{ocupado === "etiquetas" ? "Gerando…" : "Abrir para imprimir"}</button>
+            <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas" : undefined} onclick={() => gerar("etiquetas", { formato })}>{ocupado === "etiquetas" ? "Gerando…" : "Abrir para imprimir"}</button>
           </div>
           <div class="item">
             <div><b>CorteCloud</b><small>Copia as peças no formato do modelo de importação do CorteCloud, para colar em "Importar peças"</small></div>
-            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("cortecloud")}>{ocupado === "cortecloud" ? "Gerando…" : "Copiar peças"}</button>
+            <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas" : undefined} onclick={() => gerar("cortecloud")}>{ocupado === "cortecloud" ? "Gerando…" : "Copiar peças"}</button>
           </div>
           <div class="item">
             <div><b>Book técnico</b><small>Croqui com cotas de cada módulo, peças, ferragens e planos de corte, para a fábrica</small></div>
-            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("book")}>{ocupado === "book" ? "Gerando…" : "Abrir para imprimir"}</button>
+            <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas" : undefined} onclick={() => gerar("book")}>{ocupado === "book" ? "Gerando…" : "Abrir para imprimir"}</button>
           </div>
         {:else}<p class="hint">Seu papel não inclui arquivos de produção.</p>{/if}
       </section>
       <section aria-labelledby="t-comercial">
         <h3 id="t-comercial">Cliente</h3>
         {#if comercial}
+          {#if medidasEstimadas}<p class="msg aviso" role="note" id="arquivos-estimadas-cliente" data-testid="arquivos-medidas-estimadas-cliente">{MENSAGEM_MEDIDAS_ESTIMADAS}</p>{/if}
           <div class="item">
             <div><b>Proposta comercial</b><small>Para imprimir ou salvar como PDF</small></div>
-            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("proposta")}>{ocupado === "proposta" ? "Gerando…" : "Abrir proposta"}</button>
+            <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas-cliente" : undefined} onclick={() => gerar("proposta")}>{ocupado === "proposta" ? "Gerando…" : "Abrir proposta"}</button>
           </div>
           <div class="item">
             <div><b>Resumo para WhatsApp</b><small>Módulos, total e condições</small></div>
-            <button class="btn" type="button" disabled={!!ocupado} onclick={() => gerar("whatsapp")}>{ocupado === "whatsapp" ? "Gerando…" : "Copiar resumo"}</button>
+            <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas-cliente" : undefined} onclick={() => gerar("whatsapp")}>{ocupado === "whatsapp" ? "Gerando…" : "Copiar resumo"}</button>
           </div>
         {:else}<p class="hint">A proposta tem dados do cliente e fica com o dono e os projetistas.</p>{/if}
       </section>
@@ -131,4 +140,5 @@
   .msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); }
   .erro { border-color: var(--danger); color: var(--danger); }
   .ok { border-color: var(--ok); }
+  .aviso { border-color: var(--pencil); margin: 0 0 4px; }
 </style>

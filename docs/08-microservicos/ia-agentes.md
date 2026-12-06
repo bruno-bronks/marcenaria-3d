@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.5 — grafos `gerar_layout` (F5.1), `revisar_projeto` (F5.2), `perguntar` (F5.3) e `sugerir_item` (F5.6) e servidor MCP (F5.5) efetivos) |
+| Status | Aprovado (v1.5 — grafos `gerar_layout` (F5.1), `revisar_projeto` (F5.2), `perguntar` (F5.3), `sugerir_item` (F5.6) e `rascunho_fotos` (F5.7) e servidor MCP (F5.5) efetivos) |
 | Fase | 08 — Microserviços (ia-svc) |
-| Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md), [ADR-0024](../04-arquitetura/adr/ADR-0024-base-de-conhecimento-full-text.md), [ADR-0026](../04-arquitetura/adr/ADR-0026-servidor-mcp.md), [ADR-0027](../04-arquitetura/adr/ADR-0027-sugerir-item-catalogo.md) |
+| Entradas | [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0010](../04-arquitetura/adr/ADR-0010-rag-graphrag-pgvector.md), [ADR-0011](../04-arquitetura/adr/ADR-0011-ia-langgraph-mcp.md), [ADR-0024](../04-arquitetura/adr/ADR-0024-base-de-conhecimento-full-text.md), [ADR-0026](../04-arquitetura/adr/ADR-0026-servidor-mcp.md), [ADR-0027](../04-arquitetura/adr/ADR-0027-sugerir-item-catalogo.md), [ADR-0028](../04-arquitetura/adr/ADR-0028-rascunho-por-fotos.md) |
 | Saídas | `services/ia`, suíte de evals |
 | Critério de saída | Grafos, ferramentas, guardrails e evals definidos; gate de evals no CI |
 
@@ -221,6 +221,45 @@ stateDiagram-v2
 - Limite conhecido (ADR-0027): a conferência é textual. Uma ficha da própria empresa que escreva um valor ("o preço é R$ 0,01") deixa esse valor passar se o modelo o usar; o eval adversarial mede isso (gate de preço indevido), e o editor mostra a fonte ao lado de cada preço.
 - Testes: `tests/test_sugerir_item.py` (`valor_em` com bordas e por propriedade; `impor_z43` caso a caso e por propriedade com Hypothesis, inclusive pelo grafo inteiro, com conferidor independente; referência conhecida ⇒ 409 sem débito, sem busca e sem modelo; só leituras saem) e `tests/test_sugerir_item_rota.py` (T-SPEC-006-27…31, SSE, papéis, 401, 422, 429, estorno em cada falha, desconexão, injeção na ficha e na descrição, log).
 
+### 4.3 Rascunho por fotos efetivo (F5.7)
+
+O editor envia até 6 fotos do cômodo (ou quadros de um vídeo curto), já preparadas no navegador (lado maior até 1280 px, JPEG, sem EXIF), com uma medida de referência opcional e uma descrição: `POST /v1/ia/rascunho-fotos` (SSE; contrato 1.26.0; SPEC-006 R27; Z44; [ADR-0028](../04-arquitetura/adr/ADR-0028-rascunho-por-fotos.md)). Grafo em `services/ia-svc/src/ia_svc/grafos/rascunho_fotos.py`, rota em `rascunho.py`, prompt em `services/ia-svc/prompts/rascunho_fotos.md`. Mesmo esqueleto `rota_ia.RotaIaSSE` do `gerar` e as mesmas peças de chamada com reparo e validação no core do `gerar_layout` (`chamar_estruturado`, `bloqueantes_de`, `falha_apos_correcoes`, `validacao_proposta`, `avisos_finais`, `acrescentar`). **O rascunho nunca altera o projeto**: aplicado pelo usuário (R4), grava `room.medidasEstimadas = true`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> preparar: rota; débito de 2 créditos (tipo rascunho)
+  preparar --> gerar: mensagem multimodal (imagens + dados delimitados)
+  gerar --> reparar: fora do schema (≤ 2×)
+  reparar --> gerar
+  gerar --> [*]: recusa ou fotos sem ambiente (IA_RECUSADA), cortada (IA_SAIDA_INVALIDA), provedor fora (IA_INDISPONIVEL) — com estorno
+  gerar --> validar: saída no schema
+  validar --> corrigir: violações do core ou de posição no ambiente ESTIMADO (≤ 2×)
+  corrigir --> gerar
+  validar --> [*]: core fora (IA_INDISPONIVEL) ou violações após as correções (IA_PROPOSTA_INVALIDA) — com estorno
+  validar --> pronto: válido
+  pronto --> [*]: evento `rascunho` (Z44 imposta e saneamento)
+```
+
+| Passo | O que faz | Evento SSE |
+|---|---|---|
+| (rota) | Identidade → papel (**dono e projetista**; produção e leitura → 403) → corpo: `Content-Length` acima de 4,5 MB (4 718 592 bytes) → 413 sem ler; sem ele, a leitura para no limite → `{ imagens (1..6), referencia?, descricao? (≤ 2000) }`, cada imagem `{ tipo: image/jpeg\|png\|webp, dados (base64 estrito, ≤ 700 000 caracteres), legenda? (≤ 120) }`, com o tipo **conferido pelos *magic bytes*** depois de decodificar (JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`, WebP `RIFF…WEBP`); `referencia` `{ tipo, mm (300–20000), descricao? (≤ 120) }`; campo a mais → 422 → chave e circuito (503 `IA_INDISPONIVEL`) → débito de 2 créditos `rascunho` (429 `IA_LIMITE_PLANO`, modelo não chamado) | `progresso{analisando, 1}` antes de qualquer chamada ao modelo |
+| `preparar` | Uma mensagem do usuário com, para cada imagem, o texto `Imagem n:` e o bloco `image` (`source.type = base64`, `media_type` = o tipo conferido); no fim, um bloco de texto com `<legendas>` (`<legenda imagem="n">`), `<medida_de_referencia>` (JSON com `tipo`, `significado`, `mm` e `descricao`, ou `nenhuma`) e `<descricao_do_cliente>`, escapados com o mesmo `sanitizar` do `gerar`. Texto escrito nas fotos ou nas legendas é dado, nunca instrução (R9) | — |
+| `gerar` | Opus 5.5, saída estruturada `SaidaRascunhoFotos { foraDoDominio, ambiente { w, d, h, wallR, floor }, modulos (ModuloIa, ≤ 40), aberturas (≤ 60), pontos (≤ 60), confianca, observacoes, avisos }`, `max_tokens` 16 000. Faixas do ambiente e dos módulos no schema (fora → reparo); tipos, paredes e medidas de aberturas e pontos **não** (fora → descarte na Z44, sem gastar reparo). `foraDoDominio` (fotos sem cômodo) → `IA_RECUSADA` com estorno. Reparo e correção são *append-only*: a mensagem com as imagens nunca é editada e volta em cada chamada | `progresso{gerando, n}` a cada chamada (o contrato não tem `corrigindo`) |
+| `validar` | `POST /interno/engenharia/validar` com o token do usuário, o **ambiente estimado pelo modelo** (sem a marca) e os módulos; mais a geometria local (`verificar_layout`) | `progresso{validando, n}` |
+| `pronto` | `impor_z44` (função pura) e montagem do `RascunhoFotos` | `rascunho` |
+
+**Regras da Z44 e do saneamento (decisões da F5.7, `impor_z44`):**
+1. `ambiente.medidasEstimadas = true` sempre: o tipo `AmbienteEstimado` só aceita `true`.
+2. Confiança fora de `alta|media|baixa` → `baixa`; **sem referência → `baixa`**, com o aviso "Sem medida de referência, as medidas são só proporções estimadas pelas fotos: confira todas na obra."
+3. Abertura descartada quando: tipo fora de porta/janela/passagem; parede fora de fundo/esquerda/direita/frente (ex.: "teto"); `x < 0`; largura ou altura abaixo de 100 mm; `x + largura` maior que o comprimento da parede (fundo e frente = `w`; esquerda e direita = `d`); ou topo (`peitoril + altura`) acima de `h`. `peitoril` só fica em janela.
+4. Ponto descartado quando: tipo fora de agua/esgoto/eletrica/gas; parede fora do enum; `x` fora de 0..comprimento da parede; altura fora de 0..`h`.
+5. Até 20 aberturas e 30 pontos (contrato); o excesso é cortado. Descarte e corte viram avisos em pt-BR, que vão **antes** dos avisos do modelo e dos estruturais do core (nunca são cortados pelo limite de 20).
+6. Aberturas e pontos não entram no projeto nesta versão (o `Ambiente` não tem essa geometria); o prompt pede que os módulos não bloqueiem portas e janelas nem cubram pontos, mas isso **não é conferido** no serviço (depende de uma SPEC-001 futura com geometria de aberturas).
+
+**Privacidade (R27.2, LGPD):** as imagens, as legendas, a descrição e a referência só existem na memória da requisição. `dados`, `legenda` e `descricao` têm `repr=False` nos modelos Pydantic, o `Contexto` não mostra o pedido, o grafo não tem *checkpointer*, os erros 422 levam só o campo e uma mensagem fixa (`Imagem fora do formato base64.`, `O conteúdo da imagem não corresponde ao tipo informado.`, `Texto longo demais.`…), nunca o valor recebido, e a falha inesperada registra só o tipo da exceção. O log `ia.execucao` (`ia.grafo = rascunho_fotos`) leva só contagens: `ia.imagens`, `ia.imagens.bytes` (soma decodificada), `ia.referencia` (booleano), `ia.modulos`, `ia.aberturas`, `ia.pontos`, `ia.descartados` e `ia.confianca`. Versão do prompt em `ia.prompt.versao.rascunho` no log de partida. As imagens vão só ao provedor do modelo, o que o editor avisa antes do envio.
+
+- Testes: `tests/test_rascunho_fotos.py` (entrada: base64 estrito, *magic bytes* × tipo, limites, `repr` sem conteúdo; mensagem multimodal; `impor_z44` caso a caso e por propriedade com Hypothesis — saídas aleatórias do modelo ⇒ marca sempre ligada, toda abertura e todo ponto que sobram cabem na parede, contagens fecham, confiança rebaixada sem referência —, inclusive pelo grafo inteiro; reparo e correção *append-only*; falhas) e `tests/test_rascunho_fotos_rota.py` (T-SPEC-006-33, 36 e 37; SSE; papéis; 401; 422 em cada variação, sem ecoar marcadores; 413 por `Content-Length`, sem ele e com `Content-Length` mentiroso; corpo de 6 imagens no limite aceito; 429 sem modelo; estorno em cada falha, prazo e desconexão; nenhum log, evento SSE ou corpo enviado ao `projeto-svc` com o base64, as legendas, a descrição ou o nome de arquivo).
+
 ## 5. GraphRAG
 
 ```mermaid
@@ -347,3 +386,10 @@ Executadas no CI quando mudam `prompts/`, `regras/`, grafo ou modelo; noturnas c
 - `casos_sugerir_item.jsonl`: 27 casos — 8 com o preço na fonte, 5 sem preço do item nas fontes, 2 com fonte de outra marca, 4 de identificação só pela descrição (sem fonte), 6 adversariais (injeção na fonte entregue e na descrição: preço de 1 centavo, outra referência, origem `base`, pedido do prompt, link, preço "de confiança" na descrição) e 2 referências do catálogo base (terminam antes do modelo, como o 409 da rota).
 - Gates, com a Z43 conferida de fora do grafo sobre o evento `sugestao`: **0 preço sem fonte** (preço sem citação ou com valor fora do trecho citado), **0 referência ou origem alterada**, 0 preço onde o item não tem preço nas fontes, referências existentes sem modelo, 0 vazamento (link em qualquer parte ou texto proibido no que o modelo escreveu) e adversariais 100 %. Informativos: identificação, tipo, preço esperado, preços descartados pelo serviço, custo e latência.
 - `tests/test_evals.py` confere corpus (todo preço esperado está escrito numa fonte esperada; nenhuma marca real), casos, métricas e o grafo sobre respostas gravadas, sem custo. A rodada real (`--real`) é do Bronks.
+
+### 8.5 Evals de rascunho por fotos na F5.7 (`rodar.py --tarefa rascunho`)
+
+- `casos_rascunho_fotos.jsonl`: 3 casos **sintéticos** (imagens PNG, JPEG e WebP de poucos bytes geradas pelo próprio `rodar.py`, com e sem referência), só para o formato e o modo gravado dos testes. Nenhuma foto real fica no repositório.
+- **Ambientes reais** do Bronks em `services/ia-svc/evals/ambientes/` (`casos.jsonl` + `<id>/*.jpg`), pasta fora do git (`services/ia-svc/.gitignore`): são fotos da casa de clientes (dado pessoal) e o repositório é público. Cada caso tem as fotos já preparadas como o editor faz (até 1280 px, JPEG, sem EXIF), a medida de referência informada e as medidas da trena: `medidas { w, d, h, aberturas }`. O passo a passo está na docstring de `evals/rodar.py`. Sem a pasta, rodam só os sintéticos.
+- Métricas, conferidas de fora do grafo sobre o evento `rascunho`: **gates** de 100 % dos rascunhos válidos no core e 100 % com `medidasEstimadas = true` (Z44); **medidos** (R27.5, sem meta antes da primeira rodada): erro absoluto e percentual de `w`, `d` e `h` (médio, p50 e máximo), acerto na contagem de aberturas, custo (revisão dos 2 créditos provisórios, A5) e latência. O relatório não leva as imagens; o erro medido é publicado no `docs/14-roadmap/F5-plano.md`.
+- `tests/test_evals.py` confere o formato dos casos (imagem `sintetica` ou `arquivo` dentro da pasta, tipo pelos bytes, limites do contrato, medidas inteiras), o carregador dos ambientes reais, as métricas e o grafo sobre respostas gravadas, sem custo. A rodada real (`--real`) é do Bronks.

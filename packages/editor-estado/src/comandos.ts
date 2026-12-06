@@ -77,8 +77,14 @@ export function aplicar(p: ProjetoEditor, c: Comando, opts: OpcoesAplicar = {}):
     }
     case "ambiente.alterar": {
       const v = validar ? numerosValidos(c.campos, true) : [];
+      // Medidas estimadas por fotos (SPEC-006 R27, Z44): só booleano; "true" em texto não pode escapar do bloqueio.
+      if (validar && "medidasEstimadas" in c.campos && typeof c.campos.medidasEstimadas !== "boolean")
+        v.push({ campo: "medidasEstimadas", codigo: "VALOR_INVALIDO", mensagem: "O valor de medidasEstimadas precisa ser verdadeiro ou falso." });
       if (v.length) return { ok: false, violacoes: v };
-      return { ok: true, projeto: { ...p, room: { ...p.room, ...c.campos } }, inverso: { t: "ambiente.alterar", campos: anteriores(p.room, c.campos) } };
+      const inverso = anteriores(p.room, c.campos);
+      // Ausente vale false; o inverso leva false (e não undefined, que some no JSON e deixaria a marca ligada no servidor).
+      if ("medidasEstimadas" in c.campos && inverso.medidasEstimadas === undefined) inverso.medidasEstimadas = false;
+      return { ok: true, projeto: { ...p, room: { ...p.room, ...c.campos } }, inverso: { t: "ambiente.alterar", campos: inverso } };
     }
     case "cliente.alterar":
       return { ok: true, projeto: { ...p, client: { ...p.client, ...c.campos } }, inverso: { t: "cliente.alterar", campos: anteriores(p.client, c.campos) } };

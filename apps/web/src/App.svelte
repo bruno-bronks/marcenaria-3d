@@ -19,6 +19,7 @@
   import PainelAmbiente from "./ui/PainelAmbiente.svelte";
   import PainelCatalogo from "./ui/PainelCatalogo.svelte";
   import PainelModulos from "./ui/PainelModulos.svelte";
+  import FaixaMedidasEstimadas from "./ui/FaixaMedidasEstimadas.svelte";
 
   let { editor, conta, sync, catalogoNuvem, compatibilidadeApi, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao(), assinaturaApi = criarAssinaturaApi() }: {
     editor: Editor; conta: Conta; sync: Sincronizador; catalogoNuvem?: CatalogoNuvem; compatibilidadeApi?: CompatibilidadeApi; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
@@ -113,6 +114,7 @@
 
 <BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} aoAbrirEquipe={abrirEquipe} aoAbrirPlano={abrirPlano} {empresa} {assinaturaApi} />
 {#if avisoPlano}<div class="faixa-plano" role="status"><span>{avisoPlano}</span> <button class="btn sm" type="button" onclick={abrirPlano}>Ver plano</button></div>{/if}
+<FaixaMedidasEstimadas {editor} {conta} {avisar} />
 <main class="ws">
   <aside class="panel left" aria-label="Montagem do projeto">
     <div class="ptabs" role="tablist" aria-label="Painéis">

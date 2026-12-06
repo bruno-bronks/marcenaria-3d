@@ -15,7 +15,8 @@ const esquemaDocumento = {
     id: { type: "string", pattern: ID },
     name: { type: "string", minLength: 1, maxLength: 120 },
     modules: { type: "array", maxItems: 200, items: { type: "object", required: ["id", "type"], properties: { id: { type: "string", pattern: ID }, type: { type: "string" } } } },
-    room: { type: "object" }, settings: { type: "object" }, client: { type: "object" },
+    // medidasEstimadas (SPEC-006 R27, Z44): só booleano; a emissão e a exportação conferem a marca.
+    room: { type: "object", properties: { medidasEstimadas: { type: "boolean" } } }, settings: { type: "object" }, client: { type: "object" },
   },
 } as const;
 const corpoProjeto = { type: "object", required: ["projeto"], properties: { projeto: esquemaDocumento } } as const;

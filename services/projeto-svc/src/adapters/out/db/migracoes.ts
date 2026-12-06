@@ -560,4 +560,14 @@ ALTER TABLE assinatura.consumo_ia ADD CONSTRAINT consumo_ia_tipo_check
   CHECK (tipo IN ('geracao', 'revisao', 'pergunta', 'sugestao'));
 `,
   },
+  {
+    versao: 13,
+    nome: "créditos de IA: tipo rascunho (rascunho por fotos; SPEC-006 R6, R27, ADR-0028)",
+    sql: `
+-- A migração 12 deu nome fixo ao CHECK do tipo; aqui ele é recriado com o tipo rascunho (2 créditos, F5.7).
+ALTER TABLE assinatura.consumo_ia DROP CONSTRAINT consumo_ia_tipo_check;
+ALTER TABLE assinatura.consumo_ia ADD CONSTRAINT consumo_ia_tipo_check
+  CHECK (tipo IN ('geracao', 'revisao', 'pergunta', 'sugestao', 'rascunho'));
+`,
+  },
 ];

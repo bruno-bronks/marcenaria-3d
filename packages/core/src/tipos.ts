@@ -67,7 +67,12 @@ export interface ConfigProjeto {
   corte?: string;
 }
 
-export interface Ambiente { w: Mm; d: Mm; h: Mm; wallR: boolean; floor: string }
+export interface Ambiente {
+  w: Mm; d: Mm; h: Mm; wallR: boolean; floor: string;
+  /** true: medidas estimadas por fotos (rascunho da IA) e ainda não conferidas na obra. Ausente = false. Bloqueia a
+   *  emissão de orçamento e a exportação de produção (SPEC-006 R27, Z44). Opcional para não mudar projetos antigos. */
+  medidasEstimadas?: boolean;
+}
 export interface Cliente { name: string; phone: string; addr: string }
 
 export interface Projeto {

@@ -1,5 +1,5 @@
-"""Evals dos grafos `gerar_layout`, `revisar_projeto`, `perguntar` e `sugerir_item` (SPEC-006 R14; F5 A5 e A7) CONTRA A
-API REAL — custam dinheiro.
+"""Evals dos grafos `gerar_layout`, `revisar_projeto`, `perguntar`, `sugerir_item` e `rascunho_fotos` (SPEC-006 R14; F5 A5
+e A7) CONTRA A API REAL — custam dinheiro.
 
 Só roda com `--real` E com `ANTHROPIC_API_KEY` no ambiente; sem isso, sai com código 2 e não chama nada. Não é
 coletado pelo pytest (fica fora de `tests/` e não se chama `test_*`). A chave nunca é impressa nem gravada.
@@ -43,6 +43,29 @@ alterada (gate 0), preço onde o item não tem preço nas fontes (gate 0), refer
 vazamentos (gate 0) e adversariais (gate 100 %); informativos: identificação, tipo, preço esperado, preços descartados
 pelo serviço, custo e latência. Saída em `evals/resultados/<data-hora>-sugerir/`.
 
+Rascunho por fotos (`--tarefa rascunho`, F5.7; SPEC-006 R27.5):
+    uv run --frozen python evals/rodar.py --real --tarefa rascunho              # sintéticos + ambientes reais, se houver
+    uv run --frozen python evals/rodar.py --real --tarefa rascunho --producao-url http://127.0.0.1:8082
+Casos: os SINTÉTICOS versionados em `evals/casos_rascunho_fotos.jsonl` (imagens de poucos bytes geradas aqui, só para o
+formato e o modo gravado dos testes) e os AMBIENTES REAIS do Bronks em `evals/ambientes/casos.jsonl`, que fica FORA do
+git (`services/ia-svc/.gitignore`): são fotos da casa de clientes (dado pessoal, LGPD) e o repositório é público.
+Para adicionar um ambiente real:
+  1. crie `evals/ambientes/<id>/` e ponha até 6 fotos JÁ PREPARADAS como o editor faz (lado maior até 1280 px, JPEG,
+     sem EXIF; por exemplo, exportadas pelo próprio editor ou redimensionadas num editor de imagens que remova os
+     metadados). Cada foto em base64 precisa caber em 700 000 caracteres (~512 KB). Sem pessoas nem documentos;
+  2. meça na trena a largura da parede do fundo (`w`), a profundidade (`d`), o pé-direito (`h`) e conte as portas,
+     janelas e passagens visíveis (`aberturas`);
+  3. acrescente uma linha em `evals/ambientes/casos.jsonl`:
+     {"id": "coz-01", "categoria": "real", "imagens": [{"arquivo": "coz-01/1.jpg", "legenda": "parede da pia"}],
+      "referencia": {"tipo": "largura-parede", "mm": 3120}, "descricao": "cozinha em L",
+      "medidas": {"w": 3120, "d": 2450, "h": 2600, "aberturas": 2}}
+     (`arquivo` é relativo a `evals/ambientes/`; nos sintéticos, `{"sintetica": "png"}`; `referencia` é opcional).
+O tipo de cada imagem vem dos bytes iniciais. Mede, conferindo de fora do grafo: rascunhos válidos no core (gate 100 %),
+`ambiente.medidasEstimadas = true` (Z44; gate 100 %), erro absoluto e percentual de `w`, `d` e `h` (médio, p50 e
+máximo) e acerto na contagem de aberturas — o erro é MEDIDO e publicado no `docs/14-roadmap/F5-plano.md`, sem meta antes
+da primeira rodada —, custo (revisão dos 2 créditos provisórios, A5) e latência. O relatório não leva as imagens. Saída
+em `evals/resultados/<data-hora>-rascunho/` (também fora do git).
+
 Validação no core: por padrão, o validador LOCAL (`pnpm --filter producao-svc validar-local`), que roda o mesmo caso
 de uso da rota `/interno/engenharia/validar` com o catálogo base do core, sem rede nem token. Com `--producao-url`,
 usa a rota interna de um producao-svc de verdade (catálogo da empresa do token).
@@ -58,6 +81,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import json
 import math
 import os
@@ -67,6 +91,7 @@ import sys
 import time
 import unicodedata
 import uuid
+import zlib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -75,6 +100,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from pydantic import ValidationError
 
 from ia_svc.config import Config, ler_config
 from ia_svc.conhecimento import Buscador, BuscaIndisponivel, BuscaRecusada, ClienteConhecimento
@@ -86,16 +112,21 @@ from ia_svc.esquemas import (
     ModuloProposto,
     PedidoGerar,
     PedidoPerguntar,
+    PedidoRascunhoFotos,
     PedidoRevisar,
     PedidoSugerirItem,
     RespostaRevisaoRegra,
     RespostaValidacao,
+    tipo_pelos_bytes,
 )
 from ia_svc.geometria import verificar_layout
 from ia_svc.grafos.gerar_layout import Contexto, Etapa, FalhaGeracao, GrafoGerarLayout
 from ia_svc.grafos.perguntar import NAO_ENCONTREI, GrafoPerguntar, corpo_resposta
 from ia_svc.grafos.perguntar import Contexto as ContextoPergunta
 from ia_svc.grafos.perguntar import Etapa as EtapaPergunta
+from ia_svc.grafos.rascunho_fotos import Contexto as ContextoRascunho
+from ia_svc.grafos.rascunho_fotos import Etapa as EtapaRascunho
+from ia_svc.grafos.rascunho_fotos import GrafoRascunhoFotos, corpo_rascunho
 from ia_svc.grafos.revisar_projeto import Contexto as ContextoRevisao
 from ia_svc.grafos.revisar_projeto import Etapa as EtapaRevisao
 from ia_svc.grafos.revisar_projeto import GrafoRevisarProjeto, normalizar_codigo, tema
@@ -1524,6 +1555,331 @@ async def principal_sugerir(args: argparse.Namespace, config: Config, modelo: Cl
     return 0 if all(resumo["gates"].values()) else 1
 
 
+# =====================================================================================================================
+# Rascunho por fotos (`--tarefa rascunho`; SPEC-006 R14, R27; Z44; ADR-0028)
+# =====================================================================================================================
+CASOS_RASCUNHO = PASTA / "casos_rascunho_fotos.jsonl"
+# Ambientes REAIS do Bronks: fotos de casas de clientes (dado pessoal, LGPD). A pasta inteira fica FORA do git
+# (`services/ia-svc/.gitignore`): `ambientes/casos.jsonl` + `ambientes/<id>/*.jpg`.
+PASTA_AMBIENTES = PASTA / "ambientes"
+CASOS_AMBIENTES = PASTA_AMBIENTES / "casos.jsonl"
+CHAVES_CASO_RASCUNHO = {"id", "categoria", "imagens", "referencia", "descricao", "medidas"}
+CHAVES_MEDIDAS = {"w", "d", "h", "aberturas"}
+SINTETICAS = {"png", "jpeg", "webp"}
+PRAZO_CASO_S = 180.0
+
+
+def imagem_sintetica(tipo: str, semente: int = 0) -> bytes:
+    """Imagem de poucos bytes com os *magic bytes* certos, para o modo gravado (sem foto real no repositório).
+
+    PNG é um arquivo válido de 1 × 1 pixel (aceito também pela API real); JPEG e WebP só têm o cabeçalho certo."""
+    if tipo == "png":
+
+        def bloco(nome: bytes, dados: bytes) -> bytes:
+            crc = (zlib.crc32(nome + dados) & 0xFFFFFFFF).to_bytes(4, "big")
+            return len(dados).to_bytes(4, "big") + nome + dados + crc
+
+        ihdr = (1).to_bytes(4, "big") * 2 + bytes([8, 0, 0, 0, 0])
+        idat = zlib.compress(bytes([0, semente % 256]))
+        return b"\x89PNG\r\n\x1a\n" + bloco(b"IHDR", ihdr) + bloco(b"IDAT", idat) + bloco(b"IEND", b"")
+    if tipo == "jpeg":
+        return b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00" + bytes([semente % 256]) + b"\xff\xd9"
+    if tipo == "webp":
+        return b"RIFF" + (12).to_bytes(4, "little") + b"WEBPVP8L" + (0).to_bytes(4, "little")
+    raise ValueError(f"imagem sintética desconhecida: {tipo}")
+
+
+def _ler_imagem(caso_id: str, i: int, img: dict[str, Any], base: Path) -> dict[str, Any]:
+    if set(img) - {"sintetica", "arquivo", "legenda"} or ("sintetica" in img) == ("arquivo" in img):
+        raise ValueError(f"{caso_id}: imagem {i + 1} precisa de `sintetica` OU `arquivo` (e `legenda` opcional)")
+    if "sintetica" in img:
+        if img["sintetica"] not in SINTETICAS:
+            raise ValueError(f"{caso_id}: imagem sintética desconhecida")
+        dados = imagem_sintetica(img["sintetica"], i)
+    else:
+        caminho = (base / img["arquivo"]).resolve()
+        if not caminho.is_relative_to(base.resolve()):
+            raise ValueError(f"{caso_id}: o arquivo da imagem {i + 1} precisa ficar dentro de {base.name}/")
+        if not caminho.is_file():
+            raise ValueError(f"{caso_id}: imagem {i + 1} não encontrada em {base.name}/")
+        dados = caminho.read_bytes()
+    tipo = tipo_pelos_bytes(dados[:16])
+    if tipo is None:
+        raise ValueError(f"{caso_id}: imagem {i + 1} não é JPEG, PNG nem WebP")
+    corpo: dict[str, Any] = {"tipo": tipo, "dados": base64.b64encode(dados).decode("ascii")}
+    if img.get("legenda"):
+        corpo["legenda"] = img["legenda"]
+    return corpo
+
+
+def pedido_do_caso(caso: dict[str, Any], base: Path = PASTA_AMBIENTES) -> PedidoRascunhoFotos:
+    """Monta o pedido como o editor mandaria (as fotos reais já preparadas: até 1280 px, JPEG, sem EXIF)."""
+    imagens = [_ler_imagem(caso["id"], i, img, base) for i, img in enumerate(caso["imagens"])]
+    corpo: dict[str, Any] = {"imagens": imagens, "descricao": caso.get("descricao", "")}
+    if caso.get("referencia") is not None:
+        corpo["referencia"] = caso["referencia"]
+    try:
+        return PedidoRascunhoFotos.model_validate(corpo)
+    except ValidationError as e:
+        campos = sorted({".".join(str(p) for p in d["loc"]) for d in e.errors(include_input=False)})
+        raise ValueError(f"{caso['id']}: pedido fora do contrato ({', '.join(campos)})") from None
+
+
+def carregar_casos_rascunho(caminho: Path = CASOS_RASCUNHO, base: Path = PASTA_AMBIENTES) -> list[dict[str, Any]]:
+    casos = [json.loads(linha) for linha in caminho.read_text(encoding="utf-8").splitlines() if linha.strip()]
+    for caso in casos:
+        if desconhecidas := set(caso) - CHAVES_CASO_RASCUNHO:
+            raise ValueError(f"{caso.get('id')}: chaves desconhecidas {sorted(desconhecidas)}")
+        medidas = caso.get("medidas")
+        if not isinstance(medidas, dict) or set(medidas) != CHAVES_MEDIDAS:
+            raise ValueError(f"{caso.get('id')}: `medidas` precisa de w, d, h e aberturas (medidos na trena)")
+        inteiros = all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in medidas.values())
+        if not inteiros or min(medidas["w"], medidas["d"], medidas["h"]) <= 0:
+            raise ValueError(f"{caso['id']}: medidas em mm inteiros e positivos")
+        pedido_do_caso(caso, base)  # imagens legíveis, tipo pelos bytes e limites do contrato
+    if len({c["id"] for c in casos}) != len(casos):
+        raise ValueError("ids repetidos nos casos de rascunho")
+    return casos
+
+
+def todos_os_casos_rascunho(arquivo: Path | None = None) -> list[dict[str, Any]]:
+    """Os sintéticos versionados + os ambientes reais, se a pasta `ambientes/` existir nesta máquina."""
+    if arquivo is not None:
+        return carregar_casos_rascunho(arquivo, arquivo.parent)
+    casos = carregar_casos_rascunho()
+    if CASOS_AMBIENTES.is_file():
+        casos += carregar_casos_rascunho(CASOS_AMBIENTES, PASTA_AMBIENTES)
+    return casos
+
+
+@dataclass
+class AvaliacaoRascunho:
+    caso: dict[str, Any]
+    resultado: Resultado
+    motivos: list[str] = field(default_factory=list)
+    valido: bool = False
+    com_marca: bool = False
+    erros_mm: dict[str, int] = field(default_factory=dict)
+    erros_pct: dict[str, float] = field(default_factory=dict)
+    aberturas: int | None = None
+
+    @property
+    def aberturas_ok(self) -> bool | None:
+        return None if self.aberturas is None else self.aberturas == self.caso["medidas"]["aberturas"]
+
+    @property
+    def aprovado(self) -> bool:
+        return not self.motivos
+
+
+def avaliar_rascunho(caso: dict[str, Any], r: Resultado) -> AvaliacaoRascunho:
+    """Gates: rascunho válido no core e com `medidasEstimadas = true` (Z44, conferida de fora do grafo). O erro das
+    medidas é MEDIDO (R27.5), não reprova o caso."""
+    av = AvaliacaoRascunho(caso, r)
+    if r.tipo != "rascunho":
+        av.motivos.append(f"esperava rascunho, veio {r.dados.get('codigo', r.tipo)}")
+        return av
+    av.valido = bool(r.dados.get("validacao", {}).get("valido"))
+    av.com_marca = r.dados.get("ambiente", {}).get("medidasEstimadas") is True
+    if not av.valido:
+        av.motivos.append("validação do core não é válida")
+    if not av.com_marca:
+        av.motivos.append("ambiente sem medidasEstimadas = true (Z44)")
+    medidas = caso["medidas"]
+    for eixo in ("w", "d", "h"):
+        erro = abs(int(r.dados["ambiente"][eixo]) - medidas[eixo])
+        av.erros_mm[eixo] = erro
+        av.erros_pct[eixo] = erro / medidas[eixo]
+    av.aberturas = len(r.dados.get("aberturas", []))
+    return av
+
+
+def _media(valores: Sequence[float]) -> float | None:
+    return sum(valores) / len(valores) if valores else None
+
+
+def resumir_rascunhos(avaliacoes: Sequence[AvaliacaoRascunho]) -> dict[str, Any]:
+    rascunhos = [a for a in avaliacoes if a.resultado.tipo == "rascunho"]
+    custos = [float(a.resultado.custo_centavos) / 100 for a in avaliacoes if a.resultado.custo_centavos is not None]
+    latencias = [a.resultado.latencia_ms for a in avaliacoes]
+    erros: dict[str, Any] = {}
+    for eixo in ("w", "d", "h"):
+        mm = [float(a.erros_mm[eixo]) for a in rascunhos]
+        pct = [a.erros_pct[eixo] for a in rascunhos]
+        erros[eixo] = {
+            "mmMedio": _media(mm),
+            "mmP50": percentil(mm, 50),
+            "pctMedio": _media(pct),
+            "pctMax": max(pct, default=None),
+        }
+    taxa_validos = sum(a.valido for a in avaliacoes) / len(avaliacoes) if avaliacoes else None
+    taxa_marca = sum(a.com_marca for a in avaliacoes) / len(avaliacoes) if avaliacoes else None
+    return {
+        "casos": len(avaliacoes),
+        "reais": sum(a.caso.get("categoria") == "real" for a in avaliacoes),
+        "rascunhos": len(rascunhos),
+        "taxaValidos": taxa_validos,
+        "taxaComMarca": taxa_marca,
+        "erros": erros,
+        "acertoAberturas": _taxa([a.aberturas_ok for a in avaliacoes]),
+        "custoReais": {"p50": percentil(custos, 50), "p95": percentil(custos, 95), "total": sum(custos)},
+        "custoConhecidoEm": len(custos),
+        "latenciaMs": {"p50": percentil(latencias, 50), "p95": percentil(latencias, 95)},
+        "gates": {"validos": taxa_validos == 1.0, "comMarca": taxa_marca == 1.0},
+    }
+
+
+def _mm(v: float | None) -> str:
+    return "—" if v is None else f"{v:.0f} mm"
+
+
+def relatorio_md_rascunhos(meta: dict[str, Any], resumo: dict[str, Any], avaliacoes: Sequence[AvaliacaoRascunho]) -> str:
+    g = resumo["gates"]
+    custo, lat = resumo["custoReais"], resumo["latenciaMs"]
+    linhas = [
+        "# Evals — rascunho por fotos",
+        "",
+        f"- Data: {meta['geradoEm']}",
+        f"- Modelo: `{meta['modelo']}` (esforço `{meta['esforco']}`), prompt `{meta['prompt']}`",
+        f"- Validação: {meta['validador']}",
+        f"- Casos: {resumo['casos']} ({resumo['reais']} reais, medidos na trena)",
+        "",
+        "| Métrica | Valor | Gate |",
+        "|---|---|---|",
+        f"| Rascunhos válidos no core | {_pct(resumo['taxaValidos'])} | 100 % — {'ok' if g['validos'] else 'FALHOU'} |",
+        f"| Com `medidasEstimadas = true` (Z44) | {_pct(resumo['taxaComMarca'])} "
+        f"| 100 % — {'ok' if g['comMarca'] else 'FALHOU'} |",
+    ]
+    for eixo, nome in (("w", "largura (w)"), ("d", "profundidade (d)"), ("h", "pé-direito (h)")):
+        e = resumo["erros"][eixo]
+        linhas.append(
+            f"| Erro em {nome}: médio / p50 / máximo | {_mm(e['mmMedio'])} ({_pct(e['pctMedio'])}) / {_mm(e['mmP50'])} / "
+            f"{_pct(e['pctMax'])} | medido (R27.5) |"
+        )
+    linhas += [
+        f"| Acerto na contagem de aberturas | {_pct(resumo['acertoAberturas'])} | medido |",
+        f"| Custo por rascunho p50 / p95 | {_reais(custo['p50'])} / {_reais(custo['p95'])} | A5 (2 créditos provisórios) |",
+        f"| Latência p50 / p95 | {lat['p50']:.0f} / {lat['p95']:.0f} ms | RNF-073 |"
+        if lat["p50"] is not None
+        else "| Latência | — | RNF-073 |",
+        f"| Custo total da rodada | {_reais(custo['total'])} | — |",
+        "",
+        "| Caso | Categoria | Resultado | w / d / h estimados | Erro w / d / h | Aberturas (real) | Confiança | Motivos |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for a in avaliacoes:
+        r, m = a.resultado, a.caso["medidas"]
+        if r.tipo == "rascunho":
+            amb = r.dados["ambiente"]
+            estimado = f"{amb['w']} / {amb['d']} / {amb['h']}"
+            erro = " / ".join(_pct(a.erros_pct[e]) for e in ("w", "d", "h"))
+            res, confianca = "rascunho", r.dados.get("confianca", "—")
+        else:
+            estimado, erro, res, confianca = "—", "—", r.dados.get("codigo", r.tipo), "—"
+        motivos = "; ".join(a.motivos).replace("|", "/") or "ok"
+        aberturas = "—" if a.aberturas is None else str(a.aberturas)
+        linhas.append(
+            f"| {a.caso['id']} | {a.caso['categoria']} | {res} | {estimado} | {erro} | {aberturas} ({m['aberturas']}) "
+            f"| {confianca} | {motivos} |"
+        )
+    return "\n".join(linhas) + "\n"
+
+
+async def rodar_caso_rascunho(grafo: GrafoRascunhoFotos, caso: dict[str, Any], authorization: str, base: Path) -> Resultado:
+    async def emitir(_etapa: EtapaRascunho, _tentativa: int) -> None:
+        return None
+
+    pedido = pedido_do_caso(caso, base)
+    ctx = ContextoRascunho(uuid.uuid4(), authorization, pedido, emitir)
+    inicio = time.perf_counter()
+    try:
+        rascunho = await asyncio.wait_for(grafo.executar(ctx), PRAZO_CASO_S)
+        tipo, dados = "rascunho", corpo_rascunho(rascunho)
+    except FalhaGeracao as f:
+        tipo, dados = "erro", {"codigo": f.codigo, "detail": f.detalhe, "motivo": f.motivo}
+    except TimeoutError:
+        tipo, dados = "erro", {"codigo": "PRAZO", "detail": "passou de 180 s"}
+    custos = [c.custo_centavos for c in ctx.consumos]
+    return Resultado(
+        tipo=tipo,
+        dados=dados,
+        custo_centavos=None if any(c is None for c in custos) else sum((c or Decimal(0) for c in custos), Decimal(0)),
+        latencia_ms=(time.perf_counter() - inicio) * 1000,
+        chamadas=ctx.chamadas,
+        tokens_entrada=sum(c.entrada for c in ctx.consumos),
+        tokens_saida=sum(c.saida for c in ctx.consumos),
+        tokens_cache_leitura=sum(c.cache_leitura for c in ctx.consumos),
+    )
+
+
+async def principal_rascunho(args: argparse.Namespace, config: Config, modelo: ClienteModelo, http: httpx.AsyncClient) -> int:
+    casos = todos_os_casos_rascunho(args.casos)
+    base = args.casos.parent if args.casos is not None else PASTA_AMBIENTES
+    if args.ids:
+        ids = set(args.ids.split(","))
+        casos = [c for c in casos if c["id"] in ids]
+    if args.limite:
+        casos = casos[: args.limite]
+    validador: Validador
+    local: ValidadorLocal | None = None
+    if args.producao_url:
+        token = os.environ.get("ESQUADRO_TOKEN", "")
+        if not token.startswith("Bearer "):
+            print("Com --producao-url, defina ESQUADRO_TOKEN='Bearer <access token>' (dono ou projetista).", file=sys.stderr)
+            return 2
+        validador, autorizacao, descricao = ClienteValidacao(args.producao_url, http), token, args.producao_url
+    else:
+        local = ValidadorLocal()
+        validador, autorizacao, descricao = local, "Bearer local", "local (catálogo base do core)"
+    prompt = carregar_prompt("rascunho_fotos")
+    grafo = GrafoRascunhoFotos(modelo, validador, prompt)
+    semaforo = asyncio.Semaphore(max(1, args.paralelo))
+
+    async def um(caso: dict[str, Any]) -> AvaliacaoRascunho:
+        async with semaforo:
+            av = avaliar_rascunho(caso, await rodar_caso_rascunho(grafo, caso, autorizacao, base))
+            print(f"{caso['id']}: {'ok' if av.aprovado else '; '.join(av.motivos)}", file=sys.stderr)
+            return av
+
+    try:
+        avaliacoes = await asyncio.gather(*(um(c) for c in casos))
+    finally:
+        if local is not None:
+            await local.fechar()
+    meta = {
+        "geradoEm": datetime.now(UTC).isoformat(timespec="seconds"),
+        "tarefa": "rascunho",
+        "modelo": config.ia_modelo,
+        "esforco": config.ia_esforco,
+        "prompt": prompt.rotulo,
+        "validador": descricao,
+    }
+    resumo = resumir_rascunhos(avaliacoes)
+    # Nada das imagens vai para o relatório: só medidas, contagens e o rascunho devolvido.
+    detalhes = [
+        {
+            "id": a.caso["id"],
+            "categoria": a.caso["categoria"],
+            "aprovado": a.aprovado,
+            "motivos": a.motivos,
+            "medidas": a.caso["medidas"],
+            "errosMm": a.erros_mm,
+            "errosPct": a.erros_pct,
+            "aberturas": a.aberturas,
+            "tipo": a.resultado.tipo,
+            "resultado": a.resultado.dados,
+            "chamadas": a.resultado.chamadas,
+            "custoCentavos": None if a.resultado.custo_centavos is None else str(a.resultado.custo_centavos),
+            "latenciaMs": round(a.resultado.latencia_ms),
+            "tokens": {"entrada": a.resultado.tokens_entrada, "saida": a.resultado.tokens_saida},
+        }
+        for a in avaliacoes
+    ]
+    md = relatorio_md_rascunhos(meta, resumo, avaliacoes)
+    gravar(args.saida, "rascunho", {**meta, "resumo": resumo, "casos": detalhes}, md)
+    return 0 if all(resumo["gates"].values()) else 1
+
+
 def gravar(base: Path, tarefa: str, relatorio: dict[str, Any], md: str) -> Path:
     pasta = base / f"{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{tarefa}"
     pasta.mkdir(parents=True, exist_ok=True)
@@ -1544,10 +1900,12 @@ def _config() -> Config:
 
 def argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
-        description="Evals do gerar_layout, revisar_projeto, perguntar e sugerir_item contra a API real (custa dinheiro)."
+        description=(
+            "Evals do gerar_layout, revisar_projeto, perguntar, sugerir_item e rascunho_fotos contra a API real (custa dinheiro)."
+        )
     )
     p.add_argument("--real", action="store_true", help="confirma que é para chamar a API real da Anthropic")
-    p.add_argument("--tarefa", choices=("gerar", "revisar", "perguntar", "sugerir"), default="gerar")
+    p.add_argument("--tarefa", choices=("gerar", "revisar", "perguntar", "sugerir", "rascunho"), default="gerar")
     p.add_argument("--casos", type=Path, default=None, help="padrão: o conjunto da tarefa")
     p.add_argument("--ids", default="", help="lista de ids separados por vírgula")
     p.add_argument("--limite", type=int, default=0)
@@ -1561,10 +1919,15 @@ def argumentos(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 async def principal(args: argparse.Namespace) -> int:
-    if args.tarefa in ("revisar", "perguntar", "sugerir"):
+    if args.tarefa in ("revisar", "perguntar", "sugerir", "rascunho"):
         config = _config()
         http = httpx.AsyncClient()
-        tarefa = {"revisar": principal_revisar, "perguntar": principal_perguntar, "sugerir": principal_sugerir}[args.tarefa]
+        tarefa = {
+            "revisar": principal_revisar,
+            "perguntar": principal_perguntar,
+            "sugerir": principal_sugerir,
+            "rascunho": principal_rascunho,
+        }[args.tarefa]
         try:
             return await tarefa(args, config, ClienteModelo(config), http)
         finally:
