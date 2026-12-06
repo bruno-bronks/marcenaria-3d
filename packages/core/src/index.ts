@@ -59,3 +59,11 @@ export {
   type TipoAresta, type RequisitoFerragem, type NovaAresta, type Aresta, type CampoTroca, type Substituto, type TrocaSugerida,
   type ResultadoAresta, type GrafoDerivado, type FuroExigido, type UsoEfetivo, type ContextoSubstitutos,
 } from "./compatibilidade/mapa";
+export { layoutModulo, poseDaPeca, type Vec3, type LayoutPeca, type LayoutModulo } from "./ar/layout";
+export {
+  cenaAr, caixaDoModuloAr, LIMITE_MODULOS_AR, INDICES_CAIXA, COR_SEM_ITEM, COR_PE, COR_PUXADOR,
+  type CenaAr, type MalhaAr, type MaterialAr, type CaixaAr, type EntradaAr, type OpcoesAr, type TipoMalhaAr,
+  type CodigoErroAr, type ResultadoCenaAr,
+} from "./ar/cena-ar";
+export { escreverGlb } from "./ar/glb";
+export { escreverUsdz, escreverUsda, NOME_ARQUIVO_USDZ } from "./ar/usdz";

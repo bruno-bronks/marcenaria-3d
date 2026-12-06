@@ -20,7 +20,7 @@ flowchart LR
 |---|---|---|
 | 00 | Governança | [processo-e-gates](00-governanca/processo-e-gates.md) · [glossário](00-governanca/glossario.md) · [convenções](00-governanca/convencoes.md) |
 | 01 | Requisitos | [visão do produto](01-requisitos/visao-produto.md) · [funcionais](01-requisitos/requisitos-funcionais.md) · [não funcionais](01-requisitos/requisitos-nao-funcionais.md) · [casos de uso e BDD](01-requisitos/casos-de-uso-e-bdd.md) |
-| 02 | Spec-Driven Development | [método](02-spec-driven/sdd-metodo.md) · [SPEC-001](02-spec-driven/specs/SPEC-001-modulo-parametrico.md) · [SPEC-002](02-spec-driven/specs/SPEC-002-plano-de-corte.md) · [SPEC-003](02-spec-driven/specs/SPEC-003-orcamento-custos.md) · [SPEC-004](02-spec-driven/specs/SPEC-004-catalogo-e-conectores.md) · [SPEC-005](02-spec-driven/specs/SPEC-005-exportacoes-producao.md) · [SPEC-006](02-spec-driven/specs/SPEC-006-assistente-ia.md) · [SPEC-007](02-spec-driven/specs/SPEC-007-identidade-tenancy.md) |
+| 02 | Spec-Driven Development | [método](02-spec-driven/sdd-metodo.md) · [SPEC-001](02-spec-driven/specs/SPEC-001-modulo-parametrico.md) · [SPEC-002](02-spec-driven/specs/SPEC-002-plano-de-corte.md) · [SPEC-003](02-spec-driven/specs/SPEC-003-orcamento-custos.md) · [SPEC-004](02-spec-driven/specs/SPEC-004-catalogo-e-conectores.md) · [SPEC-005](02-spec-driven/specs/SPEC-005-exportacoes-producao.md) · [SPEC-006](02-spec-driven/specs/SPEC-006-assistente-ia.md) · [SPEC-007](02-spec-driven/specs/SPEC-007-identidade-tenancy.md) · [SPEC-008](02-spec-driven/specs/SPEC-008-realidade-aumentada.md) |
 | 03 | Notação Z | [especificação formal](03-notacao-z/especificacao-formal.md) |
 | 04 | Arquitetura | [visão arquitetural](04-arquitetura/visao-arquitetural.md) · [bounded contexts](04-arquitetura/bounded-contexts.md) · [ADRs 0001–0012](04-arquitetura/adr/README.md) |
 | 05 | C4 Model | [C1 contexto](05-c4/c1-contexto.md) · [C2 containers](05-c4/c2-containers.md) · [C3 componentes](05-c4/c3-componentes.md) · [C4 código](05-c4/c4-codigo.md) |
@@ -63,6 +63,7 @@ Cada requisito "Must" percorre a cadeia **RF/RNF → SPEC → Z → ADR → cont
 | RF-050…056 | 005 | pré-condição `sobra = ∅` | 0004 | `solicitarExportacao`, `obterJob` / `arquivoGerado`, `ordemCriada`, `ordemBloqueada` | T-SPEC-005-01…06, golden de arquivos | SLO exportação |
 | RF-060…064 | 006 | — | 0010, 0011 | `gerarLayoutIa`, MCP / `propostaIaGerada` | T-SPEC-006-01…06, evals | SLO IA validade e latência; custo |
 | RF-070…074 | 007 | Z22 | 0009, 0003 | `cookieAuth`/`bearerAuth`, link público / `orcamentoAprovado` | T-SPEC-007-01…06, isolamento de tenant, DAST | Disponibilidade |
+| RF-090…091 | 008 | Z45 | 0005, 0029 | — (gerado no navegador; usa a `cena` do link público) | T-SPEC-008-01…07, validador glTF da Khronos, conferência com trena | — |
 | RF-080…081 | 001 | determinismo | 0005, 0006 | `salvarProjeto` (op-log) | Playwright offline, importação `esquadro:v1:*` | RUM |
 | RNF-001…004 | 001, 002 | — | 0005, 0006 | — | k6, Vitest bench, Lighthouse | SLOs de latência e corte |
 | RNF-010…014 | — | — | 0002, 0003, 0012 | — | DR trimestral, caos | Disponibilidade, sonda externa |

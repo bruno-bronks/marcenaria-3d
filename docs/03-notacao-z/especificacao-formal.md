@@ -349,6 +349,25 @@ visivel t = { f : FONTE | f.tenant = t ∨ f.tenant = global }
     (E = ∅ ⇒ r.texto = NAO_ENCONTREI ∧ ¬ chamouModelo q ∧ ¬ debitou q)
 ```
 
+### Modelo de realidade aumentada (SPEC-008)
+
+```
+caixaDe : CenaAr × ID_MODULO → Caixa     -- caixa envolvente das malhas do módulo, sem puxadores, em metros
+prof : Modulo → ℕ                        -- t se painel; d + t se há portas ou gavetas; d nos demais
+largX, largZ : Modulo → ℕ                -- (w, prof) se rot ∈ {0, 180}; (prof, w) se rot ∈ {90, 270}
+
+-- (Z45) o modelo tem as medidas do projeto (±1 mm), fica centrado em X e Z sem sair do piso,
+--       e a mesma entrada gera os mesmos bytes
+∀ e : EntradaAr; m : e.modulos • let c == cenaAr e; b == caixaDe (c, m.id) •
+    |1000 · (b.max.x − b.min.x) − largX m| ≤ 1 ∧
+    |1000 · (b.max.z − b.min.z) − largZ m| ≤ 1 ∧
+    |1000 · b.max.y − (m.y + m.h)| ≤ 1 ∧
+    |1000 · b.min.y − (if m.feet then 0 else m.y)| ≤ 1
+∀ e : EntradaAr • let c == cenaAr e •
+    |c.caixa.min.x + c.caixa.max.x| ≤ 0,001 ∧ |c.caixa.min.z + c.caixa.max.z| ≤ 0,001
+∀ e : EntradaAr • escreverGlb (cenaAr e) = escreverGlb (cenaAr e) ∧ escreverUsdz (cenaAr e) = escreverUsdz (cenaAr e)
+```
+
 ### Rascunho por fotos (SPEC-006 R27)
 
 ```
@@ -596,6 +615,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z39 | projetos aleatórios × respostas aleatórias do modelo (falso): achados de regra preservados; IA nunca repete id de regra; módulo citado existe | `services/ia-svc/tests/test_revisar.py` |
 | Z40 | conjuntos de fontes aleatórios × respostas aleatórias do modelo (falso, com citações e marcadores inventados): citações ⊆ fontes entregues; marcadores ⊆ citações; sem citação ⇔ frase fixa; sem fonte ⇒ modelo e débito não chamados | `services/ia-svc/tests/test_perguntar.py` |
 | Z40 (RLS) | duas empresas com fichas distintas: a busca de uma nunca devolve trecho da outra; trechos globais aparecem para ambas | `services/projeto-svc/test/conhecimento.test.ts` |
+| Z45 | módulos aleatórios válidos × rotações 0/90/180/270 × com e sem pés: caixa de cada módulo = medidas ±1 mm; conjunto centrado em X e Z; duas execuções com bytes iguais; GLB sem erros no validador da Khronos | `packages/core/test/ar.prop.test.ts`, `packages/core/test/ar-glb.test.ts` |
 | Z44 | projetos aleatórios com e sem `medidasEstimadas` × emissão e exportação de produção: recusa ⇔ marca ligada; rascunho falso sempre com a marca | `services/projeto-svc/test/medidas-estimadas.test.ts`, `services/producao-svc/test/medidas-estimadas.test.ts`, `services/ia-svc/tests/test_rascunho_fotos.py` |
 | Z43 | fontes aleatórias × respostas aleatórias do modelo (falso, com preços, citações e refs inventados): ref = a pedida; `source = ia-nao-verificado`; todo preço que sobra está no trecho da fonte citada; citações ⊆ fontes; ref conhecida ⇒ modelo e débito não chamados; o cliente HTTP falso nunca recebe escrita | `services/ia-svc/tests/test_sugerir_item.py` |
 | Z42 | toda ferramenta MCP × entradas aleatórias: o cliente HTTP falso só recebe chamadas da lista permitida (método + caminho), sempre com o token do usuário; token de outro cliente → 401 | `services/ia-svc/tests/test_mcp.py` |
