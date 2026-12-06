@@ -1,0 +1,10 @@
+{
+  "name": "esquadro-status",
+  "private": true,
+  "description": "Página de status (F6.3): sonda externa, agregação e página estática. Sem dependências; fora do workspace pnpm.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

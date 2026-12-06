@@ -1,0 +1,152 @@
+# Página de status (F6.3 — docs/14-roadmap/F6-plano.md, achado A5; status/README.md).
+# Sonda externa a cada 5 min, de máquinas do GitHub (fora da Hostinger). Histórico em JSON no ramo órfão `status`;
+# página estática no GitHub Pages; issue "Fora do ar: <componente>" após 2 verificações seguidas com falha.
+# Gatilhos só de agendamento e manual: nenhuma entrada externa chega aos comandos.
+# Actions fixadas por SHA de commit (tag conferida com `gh api` em 2026-12-06).
+name: status
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: status
+  cancel-in-progress: false   # uma rodada por vez; a seguinte espera (nunca dois pushes no ramo status ao mesmo tempo)
+
+jobs:
+  sondar:
+    name: sonda · agregação · avisos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write   # commit dos JSON no ramo status (e criá-lo na primeira execução)
+      issues: write     # abrir e fechar "Fora do ar: <componente>"
+      pages: read       # saber se o GitHub Pages já foi ligado (sem Pages, não publica)
+    outputs:
+      publicar: ${{ steps.agregar.outputs.publicar }}
+      commit: ${{ steps.gravar.outputs.commit }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: codigo
+          sparse-checkout: status
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: codigo/.nvmrc
+
+      - name: Ramo status (órfão, só com os JSON) — cria na primeira execução
+        run: |
+          if gh api "repos/${REPO}/branches/status" --silent 2>/dev/null; then exit 0; fi
+          leia_me='Dados da página de status (status/README.md no ramo main). Gravado pelo workflow status.yml; não edite à mão.'
+          arvore=$(jq -n --arg c "$leia_me" '{tree: [{path: "LEIA-ME.md", mode: "100644", type: "blob", content: ($c + "\n")}]}' \
+            | gh api "repos/${REPO}/git/trees" --input - --jq .sha)
+          commit=$(jq -n --arg t "$arvore" '{message: "status: cria o ramo de dados da página de status", tree: $t, parents: []}' \
+            | gh api "repos/${REPO}/git/commits" --input - --jq .sha)
+          gh api "repos/${REPO}/git/refs" -f ref=refs/heads/status -f sha="$commit" --silent
+          echo "::notice::Ramo status criado (commit órfão ${commit})."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: status
+          path: dados
+          fetch-depth: 0   # contar os commits para a compactação abaixo (o ramo nunca passa de ~288)
+          # credenciais mantidas: este job faz push no ramo status
+
+      - name: GitHub Pages ligado?
+        id: pages
+        run: |
+          tipo=$(gh api "repos/${REPO}/pages" --jq .build_type 2>/dev/null || true)
+          if [ "$tipo" = "workflow" ]; then
+            echo "ativo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ativo=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub Pages ainda não está ligado com a origem GitHub Actions: os dados são gravados, a página não é publicada."
+          fi
+
+      - name: Sonda (só GETs leves, sem login, 10 s por alvo, 1 nova tentativa após 20 s)
+        run: node codigo/status/sonda.mjs "${RUNNER_TEMP}/amostra.json" > /dev/null
+
+      - name: Agregação (48 h de amostras, 90 dias por dia em UTC-3)
+        id: agregar
+        env:
+          PAGES_ATIVO: ${{ steps.pages.outputs.ativo }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: node codigo/status/agregar.mjs --amostra "${RUNNER_TEMP}/amostra.json" --dados dados --pages "$PAGES_ATIVO" --forcar "$MANUAL"
+
+      - name: Gravar no ramo status
+        id: gravar
+        working-directory: dados
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          anterior=$(git rev-parse HEAD)
+          git add -A
+          if [ "$(git rev-list --count HEAD)" -ge 288 ]; then
+            # Compactação (cerca de 1 vez por dia): um único commit órfão com o estado atual. O histórico que importa
+            # já está nos JSON; sem isso o ramo cresceria ~100 mil commits por ano e incharia todo clone do repositório.
+            git checkout -q --orphan compactado
+            git commit -q -m "status: compactado em $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push -q --force-with-lease="status:${anterior}" origin HEAD:status
+          elif ! git diff --cached --quiet; then
+            git commit -q -m "status: $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push -q origin HEAD:status
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Avisos por issue (abre após 2 verificações fora; fecha quando volta)
+        env:
+          EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue list --repo "$REPO" --state open --limit 200 --json number,title > "${RUNNER_TEMP}/abertas.json"
+          node codigo/status/avisos.mjs --diario dados/diario.json --abertas "${RUNNER_TEMP}/abertas.json" --execucao "$EXECUCAO" > "${RUNNER_TEMP}/avisos.json"
+          jq -c '.abrir[]' "${RUNNER_TEMP}/avisos.json" | while read -r aviso; do
+            gh issue create --repo "$REPO" --title "$(jq -r .titulo <<< "$aviso")" --body "$(jq -r .corpo <<< "$aviso")"
+          done
+          jq -c '.fechar[]' "${RUNNER_TEMP}/avisos.json" | while read -r aviso; do
+            gh issue close "$(jq -r .numero <<< "$aviso")" --repo "$REPO" --comment "$(jq -r .comentario <<< "$aviso")"
+          done
+
+  publicar:
+    # Regra (status/agregar.mjs, decidirPublicacao): Pages ligado E (execução manual OU primeira publicação OU algum
+    # componente mudou de estado OU 55 min ou mais desde a última publicação). Entre publicações, a página lê os
+    # dados ao vivo do ramo status (raw.githubusercontent.com), então o estado exibido não fica 1 h atrasado.
+    needs: sondar
+    if: needs.sondar.outputs.publicar == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write      # publicar no GitHub Pages
+      id-token: write   # o deploy-pages prova a origem do artefato por OIDC
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: codigo
+          sparse-checkout: status/pagina
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.sondar.outputs.commit }}
+          path: dados
+          persist-credentials: false
+      - name: Montar o site (página + diario.json)
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir _site
+          cp codigo/status/pagina/index.html codigo/status/pagina/estilo.css codigo/status/pagina/status.js _site/
+          cp dados/diario.json _site/
+          sed -i "s|<meta name=\"status-ao-vivo\" content=\"\">|<meta name=\"status-ao-vivo\" content=\"https://raw.githubusercontent.com/${REPO}/status/diario.json\">|" _site/index.html
+          grep -q "raw.githubusercontent.com/${REPO}/status/diario.json" _site/index.html
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

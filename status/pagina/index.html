@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Sem rastreadores e sem origem externa além dos dados ao vivo no próprio GitHub (ramo status). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <!-- Preenchido no deploy (.github/workflows/status.yml): diario.json do ramo status, atualizado a cada 5 min. -->
+  <meta name="status-ao-vivo" content="">
+  <meta name="description" content="Estado atual e disponibilidade dos últimos 90 dias do Esquadro 3D.">
+  <title>Status — Esquadro 3D</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="status.js"></script>
+</head>
+<body>
+  <header class="topo">
+    <h1>Esquadro 3D <span class="sub">Status</span></h1>
+  </header>
+
+  <main>
+    <p id="resumo" class="resumo" role="status" aria-live="polite">Carregando o estado atual…</p>
+    <p id="atraso" class="aviso" role="alert" hidden>A sonda está atrasada: a última verificação tem mais de 20 minutos. O estado abaixo pode estar desatualizado.</p>
+    <noscript><p class="aviso">Ative o JavaScript para ver o estado atual. Os dados brutos estão em <a href="diario.json">diario.json</a>.</p></noscript>
+
+    <section aria-labelledby="t-componentes">
+      <h2 id="t-componentes" class="visualmente-oculto">Componentes</h2>
+      <ul id="componentes" class="componentes"></ul>
+    </section>
+
+    <section class="legenda" aria-labelledby="t-legenda">
+      <h2 id="t-legenda">Como ler</h2>
+      <ul>
+        <li><span class="dia nivel-ok" aria-hidden="true"></span> 99,5% ou mais das verificações do dia passaram (meta do serviço)</li>
+        <li><span class="dia nivel-alerta" aria-hidden="true"></span> de 95% a 99,5%</li>
+        <li><span class="dia nivel-ruim" aria-hidden="true"></span> menos de 95%</li>
+        <li><span class="dia nivel-vazio" aria-hidden="true"></span> sem verificações nesse dia</li>
+      </ul>
+      <p>O dia vai da meia-noite à meia-noite no horário de Brasília. Uma falha só conta depois de uma nova tentativa, 20 segundos depois.</p>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <p id="ultima">Última verificação: —</p>
+    <p>Verificado a cada 5 minutos por máquinas do GitHub, fora da hospedagem do Esquadro 3D. Esta página não usa cookies nem rastreadores.</p>
+  </footer>
+</body>
+</html>

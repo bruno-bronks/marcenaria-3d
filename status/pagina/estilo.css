@@ -1,0 +1,115 @@
+/* Página de status do Esquadro 3D — fontes do sistema, sem recursos externos; tema claro/escuro pelo sistema. */
+:root {
+  --fundo: #f6f7f9;
+  --cartao: #ffffff;
+  --texto: #1d2330;
+  --suave: #5b6475;
+  --borda: #dde1e8;
+  --ok: #1a7a43;
+  --alerta: #975a16;
+  --ruim: #c53030;
+  --vazio: #c9ced8;
+  --ok-fundo: #e6f4ec;
+  --alerta-fundo: #fdf3e1;
+  --ruim-fundo: #fde8e8;
+  --foco: #2b6cb0;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #12151c;
+    --cartao: #1b2029;
+    --texto: #e8ebf1;
+    --suave: #a3abba;
+    --borda: #2e3542;
+    --ok: #48bb78;
+    --alerta: #ecc94b;
+    --ruim: #fc8181;
+    --vazio: #3a4251;
+    --ok-fundo: #173726;
+    --alerta-fundo: #3a3115;
+    --ruim-fundo: #3d1b1b;
+    --foco: #90cdf4;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--fundo);
+  color: var(--texto);
+}
+
+.topo, main, .rodape { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+.topo { padding-top: 32px; }
+h1 { font-size: 1.6rem; margin: 0 0 16px; }
+h1 .sub { color: var(--suave); font-weight: 400; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+h3 { font-size: 1rem; margin: 0; }
+
+a { color: var(--foco); }
+:focus-visible { outline: 3px solid var(--foco); outline-offset: 2px; }
+
+.visualmente-oculto {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+
+.resumo, .aviso {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--borda);
+  background: var(--cartao);
+  font-weight: 600;
+}
+.resumo-ok { background: var(--ok-fundo); border-color: var(--ok); }
+.resumo-alerta, .aviso { background: var(--alerta-fundo); border-color: var(--alerta); }
+.resumo-ruim { background: var(--ruim-fundo); border-color: var(--ruim); }
+.aviso[hidden] { display: none; }
+
+.componentes { list-style: none; margin: 0; padding: 0; }
+.componente {
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.linha { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+
+.estado { font-size: 0.9rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; }
+.estado::before { content: "● "; }
+.estado-ok { color: var(--ok); }
+.estado-alerta { color: var(--alerta); }
+.estado-ruim { color: var(--ruim); }
+.estado-ruim::before { content: "▲ "; }
+.estado-vazio { color: var(--suave); }
+
+.barra { list-style: none; margin: 0; padding: 0; display: flex; gap: 2px; height: 34px; }
+.barra .dia { flex: 1 1 0; min-width: 0; height: 100%; border-radius: 2px; }
+.dia { display: inline-block; width: 10px; height: 18px; border-radius: 2px; vertical-align: middle; }
+.nivel-ok { background: var(--ok); }
+.nivel-alerta { background: var(--alerta); }
+.nivel-ruim { background: var(--ruim); }
+.nivel-vazio { background: var(--vazio); }
+
+.eixo { display: flex; justify-content: space-between; color: var(--suave); font-size: 0.8rem; margin-top: 6px; }
+.detalhe { margin: 10px 0 0; color: var(--suave); font-size: 0.9rem; }
+.detalhe ul { margin: 6px 0 0; padding-left: 20px; }
+summary { cursor: pointer; }
+
+.legenda { margin: 24px 0; color: var(--suave); font-size: 0.9rem; }
+.legenda h2 { color: var(--texto); }
+.legenda ul { list-style: none; padding: 0; margin: 0 0 8px; }
+.legenda li { margin: 4px 0; }
+.legenda .dia { margin-right: 8px; }
+
+.rodape { color: var(--suave); font-size: 0.85rem; padding-bottom: 32px; border-top: 1px solid var(--borda); }
+
+@media (max-width: 480px) {
+  .barra { gap: 1px; height: 28px; }
+}

@@ -1,0 +1,1759 @@
+{
+ "versao": 1,
+ "corteDoDia": "UTC-3",
+ "atualizadoEm": "2026-12-06T21:00:00.000Z",
+ "componentes": [
+  {
+   "id": "site",
+   "nome": "Site"
+  },
+  {
+   "id": "api",
+   "nome": "API"
+  },
+  {
+   "id": "login",
+   "nome": "Login"
+  },
+  {
+   "id": "mcp",
+   "nome": "Conector do Claude"
+  }
+ ],
+ "dias": {
+  "2026-09-08": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-09": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-10": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-09-11": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-12": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-09-13": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-09-14": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-15": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-16": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-09-17": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 4
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-18": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-19": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-09-20": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-21": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   }
+  },
+  "2026-09-22": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-23": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-24": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-25": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-26": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-09-27": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-28": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-09-29": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-09-30": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-01": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-02": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-03": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-04": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-05": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-06": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-07": {
+   "api": {
+    "total": 288,
+    "ok": 279,
+    "novaTentativa": 9
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-10-08": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-09": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-10": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   }
+  },
+  "2026-10-11": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-12": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-13": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-10-14": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-10-15": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-10-16": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-17": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-18": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   }
+  },
+  "2026-10-19": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-20": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-21": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-22": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-23": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-24": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-25": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-26": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 248,
+    "novaTentativa": 40
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-10-27": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-28": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-29": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-30": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-10-31": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-01": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-02": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   }
+  },
+  "2026-11-03": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-04": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-05": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-06": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 72,
+    "ok": 72,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-11-07": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-11-08": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-09": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-10": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-11": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-12": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-13": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-14": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-15": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-16": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-11-17": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-18": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-11-19": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-20": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-21": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-22": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-23": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-24": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 285,
+    "novaTentativa": 4
+   }
+  },
+  "2026-11-25": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-26": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-27": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-11-28": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 3
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   }
+  },
+  "2026-11-29": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-11-30": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-12-01": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-12-02": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-12-03": {
+   "api": {
+    "total": 288,
+    "ok": 286,
+    "novaTentativa": 5
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-12-04": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 5
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   }
+  },
+  "2026-12-05": {
+   "api": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   },
+   "login": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "mcp": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 0
+   },
+   "site": {
+    "total": 288,
+    "ok": 288,
+    "novaTentativa": 2
+   }
+  },
+  "2026-12-06": {
+   "api": {
+    "total": 217,
+    "ok": 217,
+    "novaTentativa": 1
+   },
+   "login": {
+    "total": 217,
+    "ok": 217,
+    "novaTentativa": 1
+   },
+   "mcp": {
+    "total": 217,
+    "ok": 215,
+    "novaTentativa": 2
+   },
+   "site": {
+    "total": 217,
+    "ok": 217,
+    "novaTentativa": 0
+   }
+  }
+ },
+ "atual": {
+  "em": "2026-12-06T21:00:00.000Z",
+  "componentes": {
+   "site": {
+    "ok": true,
+    "ms": 532,
+    "tentativas": 1,
+    "falhasSeguidas": 0,
+    "ultimaFalha": {
+     "inicio": "2026-11-24T21:00:00.000Z",
+     "fim": "2026-11-24T21:15:00.000Z"
+    },
+    "disponibilidade90": 0.999884
+   },
+   "api": {
+    "ok": true,
+    "ms": 305,
+    "tentativas": 1,
+    "falhasSeguidas": 0,
+    "ultimaFalha": {
+     "inicio": "2026-12-03T19:20:00.000Z",
+     "fim": "2026-12-03T19:30:00.000Z"
+    },
+    "disponibilidade90": 0.999574
+   },
+   "login": {
+    "ok": true,
+    "ms": 228,
+    "tentativas": 1,
+    "falhasSeguidas": 0,
+    "ultimaFalha": {
+     "inicio": "2026-10-26T12:40:00.000Z",
+     "fim": "2026-10-26T16:00:00.000Z"
+    },
+    "disponibilidade90": 0.998453
+   },
+   "mcp": {
+    "ok": true,
+    "ms": 206,
+    "tentativas": 1,
+    "falhasSeguidas": 0,
+    "ultimaFalha": {
+     "inicio": "2026-12-06T20:50:00.000Z",
+     "fim": "2026-12-06T21:00:00.000Z"
+    },
+    "disponibilidade90": 0.999769
+   }
+  }
+ }
+}
