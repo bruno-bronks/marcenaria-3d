@@ -527,9 +527,9 @@ A pré-condição de `AlterarPapeis` e de `Remover` inclui, por cálculo, **pres
 ### Assinatura e cobrança (SPEC-007 R9–R11, ADR-0021)
 
 ```
-PLANO ::= inicial | oficina | industria
+PLANO ::= bronze | prata | ouro                      -- v1.5 (2026-12-06)
 CICLO ::= mensal | anual
-SITUACAO ::= cortesia | ativa | carencia | teste | gratuita
+SITUACAO ::= cortesia | ativa | carencia | teste | expirada
 [COBRANCA, TRANSACAO]
 CARENCIA == 7 dias
 
@@ -538,18 +538,18 @@ CARENCIA == 7 dias
 │ fimTeste : INSTANTE
 │ planoPago : PLANO;  fimPago : INSTANTE ∪ {⊥}
 │ creditadas : COBRANCA ⇸ TRANSACAO               -- cobranças já creditadas e a transação de cada uma
+│ excluirAoFimDoTeste : 𝔹                          -- gravado no cadastro (Termos v2026-12); nunca muda depois
 ├──────────────────────────────────────────────────────
 │ creditadas ∈ COBRANCA ⤔ TRANSACAO                -- (Z30) injetiva: cada transação credita uma vez, cada cobrança uma vez
-│ fimPago ≠ ⊥ ⇒ planoPago ≠ inicial
 └──────────────────────────────────────────────────────
 
-efetivo : Assinatura × INSTANTE → PLANO × SITUACAO     -- (Z29) função total de (estado, agora)
+efetivo : Assinatura × INSTANTE → (PLANO ∪ {⊥}) × SITUACAO     -- (Z29) função total de (estado, agora)
 efetivo(a, t) =
-  (industria, cortesia)  se a.cortesia
+  (ouro, cortesia)       se a.cortesia
   (a.planoPago, ativa)   senão, se a.fimPago ≠ ⊥ ∧ t ≤ a.fimPago
   (a.planoPago, carencia) senão, se a.fimPago ≠ ⊥ ∧ t ≤ a.fimPago + CARENCIA
-  (oficina, teste)       senão, se t < a.fimTeste
-  (inicial, gratuita)    senão
+  (bronze, teste)        senão, se t < a.fimTeste
+  (⊥, expirada)          senão
 
 ┌─ Creditar ───────────────────────────────────────────
 │ Δ Assinatura
@@ -566,15 +566,33 @@ efetivo(a, t) =
 
 ┌─ PodeCrescer ────────────────────────────────────────
 │ Ξ Assinatura
-│ recurso? : {projetos, usuarios}; emUso? : ℕ; agora? : INSTANTE
+│ recurso? : {projetosNoMes, usuarios, consultasIa}; emUso? : ℕ; agora? : INSTANTE
 ├──────────────────────────────────────────────────────
-│ emUso? < limite(first(efetivo(θAssinatura, agora?)), recurso?)   -- senão PLANO_LIMITE_* (R9c); limite ilimitado = ∞
+│ first(efetivo(θAssinatura, agora?)) ≠ ⊥                            -- senão PLANO_EXPIRADO
+│ emUso? < limite(first(efetivo(θAssinatura, agora?)), recurso?)   -- senão PLANO_LIMITE_* (R9c)
+│ -- (Z48) projetosNoMes = projetos criados no mês de agora? (fuso de Brasília); arquivar não devolve a vaga
 └──────────────────────────────────────────────────────
 ```
 
 - Z29 torna o plano efetivo uma **função pura** do estado e do relógio: nenhum job muda status. O mesmo cálculo roda no servidor e mostra o aviso no app.
 - Z30 é garantido no banco por `UNIQUE (cobranca)` e `UNIQUE (transacao)` na tabela de créditos, na mesma transação que estende `fimPago`.
 - Z31 vale também na troca de plano: os dias convertidos são ≥ 0, então o fim nunca fica antes de `agora + ciclo`.
+
+```
+EXCLUSAO_ESPERA == 24 h
+nuncaPagou a == dom a.creditadas = ∅
+excluivel : Assinatura × INSTANTE → 𝔹
+excluivel(a, t) = a.excluirAoFimDoTeste ∧ ¬ a.cortesia ∧ nuncaPagou a ∧ t ≥ a.fimTeste + EXCLUSAO_ESPERA
+
+-- (Z47) só é excluída a empresa de teste que nunca pagou, 24 h depois do fim do teste; a exclusão
+--       é idempotente, apaga tudo da empresa (e só dela) e um pagamento confirmado antes a impede
+∀ e : Empresa; t : INSTANTE • excluir (e, t) ≠ ∅ ⇒ excluivel (assinatura e, t)
+∀ e : Empresa; t : INSTANTE | excluivel (assinatura e, t) •
+    let s' == excluir (e, t) • dadosDe (s', e) = ∅ ∧ (∀ o : Empresa | o ≠ e • dadosDe (s', o) = dadosDe (s, o))
+∀ e : Empresa; t : INSTANTE • excluir (excluir (e, t), t) = excluir (e, t)
+```
+
+- Z47 é testado com empresas aleatórias (cortesia, pagas, antigas sem a marca, em teste, com o teste vencido há menos e há mais de 24 h): só as excluíveis somem, as vizinhas ficam intactas e rodar duas vezes dá o mesmo estado.
 
 ### Flecha de prateleira (SPEC-001 R20–R25)
 
@@ -645,6 +663,8 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z41 (RLS) | duas empresas com mapas distintos: uma nunca lê nem apaga a aresta da outra | `services/projeto-svc/test/compatibilidade.test.ts` |
 | Z38 | débitos concorrentes e repetidos em ordem aleatória: soma do mês ≤ limite; mesmo `execucaoId` debita uma vez | `services/projeto-svc/test/creditos-ia.test.ts` |
 | Z37 | módulos válidos: cotas externas = medidas do módulo; cadeias somam largura e altura com valores positivos; furos da vista lateral = furos A/B da lateral esquerda | `packages/core/test/croqui.prop.test.ts` |
+| Z47 | empresas aleatórias (cortesia, pagas, antigas sem a marca, em teste, vencidas há menos e há mais de 24 h) × rotina de exclusão repetida e concorrente: só as excluíveis somem, vizinhas intactas, idempotente | `services/projeto-svc/test/exclusao-teste.test.ts`, `packages/core/test/assinatura.prop.test.ts` |
+| Z48 | projetos criados em instantes aleatórios em volta da virada do mês (fuso de Brasília): a vaga zera no dia 1; arquivar não devolve; desarquivar não gasta | `services/projeto-svc/test/limite-projetos.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
 | Z30 | webhook e retorno repetidos, em ordem aleatória e concorrentes: um crédito por cobrança e por transação | `services/projeto-svc/test/assinatura.test.ts` |
 | Z23–Z25 | teste baseado em modelo da equipe (convidar, alterar, remover, em ordem aleatória e concorrente): sempre ≥ 1 dono ativo | `services/cadastro-svc/test/equipe.prop.test.ts` |
