@@ -47,12 +47,24 @@ describe("CSP por rota (nginx.conf)", () => {
       for (const [nome, valor] of editor) if (nome !== "script-src") expect(d.get(nome), nome).toBe(valor);
       expect([...d.keys()].filter((k) => !editor.has(k))).toEqual(["frame-src"]);
       expect(d.get("frame-ancestors")).toBe("'none'");
-      expect(d.get("connect-src")).toBe("'self'");
+      expect(d.get("connect-src")).toBe("'self' blob:");
       expect(corpo).toContain("try_files /cadastro.html =404");
       expect(cabecalho(corpo, "X-Content-Type-Options")).toBe("nosniff");
       expect(cabecalho(corpo, "Cache-Control")).toBe("no-cache");
     });
   }
+
+  it("F7.2: todo location que define CSP libera blob: em connect-src (o <model-viewer> lê o GLB por fetch) e nada mais além de 'self'", () => {
+    const todas = [...conf.matchAll(/location\s+([^{]+?)\s*\{/g)].map((m) => m[1]!.trim());
+    const comCsp = todas.filter((ref) => csp(bloco(ref)) !== undefined);
+    expect(comCsp).toHaveLength(4);   // cadastro, cadastro.html, termos/privacidade e o fallback; o nível do servidor tem a sua, conferida abaixo
+    for (const ref of comCsp) expect(diretivas(csp(bloco(ref))).get("connect-src"), `location ${ref}`).toBe("'self' blob:");
+    expect(diretivas(csp(conf.slice(conf.indexOf("server {"), conf.indexOf("location = /healthz")))).get("connect-src")).toBe("'self' blob:");
+    // sem origem externa de dados e sem worker blob: (Draco/KTX2/Meshopt não são usados pelo modelo do Esquadro)
+    expect(editor.get("worker-src")).toBe("'self'");
+    expect(editor.get("default-src")).toBe("'self'");
+    expect(csp(bloco("/"))).not.toMatch(/gstatic|https?:/);
+  });
 
   it("a exceção da Cloudflare existe só nas locations do cadastro", () => {
     const todas = [...conf.matchAll(/location\s+([^{]+?)\s*\{/g)].map((m) => m[1]!.trim());

@@ -6,16 +6,21 @@
   import type { ProjetoEditor } from "@esquadro/editor-estado";
   import type { Cena } from "../viewer/cena";
   import { brl, medidas, n1 } from "../lib/formato";
+  import { corDosMateriais, ROTULO_VER_NO_ESPACO } from "../lib/ver-no-espaco";
+  import { temMedidasEstimadas } from "../lib/medidas-estimadas";
+  import VerNoEspaco from "./VerNoEspaco.svelte";
   import {
     corDestaque, criarApiPropostaPublica, documentoNaProposta, ErroProposta, MENSAGENS, urlLogoProposta,
     type ApiPropostaPublica, type Decisao, type VisaoCliente,
   } from "../lib/proposta-publica";
 
-  let { token, api = criarApiPropostaPublica(), carregarCena = () => import("../viewer/cena") }: {
+  let { token, api = criarApiPropostaPublica(), carregarCena = () => import("../viewer/cena"), carregarVisualizador }: {
     token: string;
     api?: ApiPropostaPublica;
     /** Injetável para os testes de componente (jsdom não tem WebGL). */
     carregarCena?: () => Promise<{ Cena: typeof Cena }>;
+    /** Injetável para os testes: carrega o <model-viewer> do "Ver no meu espaço" (veja VerNoEspaco). */
+    carregarVisualizador?: () => Promise<unknown>;
   } = $props();
 
   let proposta = $state.raw<VisaoCliente | null>(null);
@@ -36,6 +41,10 @@
   let canvas = $state<HTMLCanvasElement>();
   let cena = $state.raw<Cena | null>(null);
   let erro3d = $state<string | null>(null);
+  // Ver no meu espaço (F7.2, SPEC-008 R12): usa a cena da versão emitida e as cores de cena.materiais.
+  let verEspaco = $state(false);
+  let botaoEspaco = $state<HTMLButtonElement>();
+  const fecharVerNoEspaco = () => { verEspaco = false; botaoEspaco?.focus(); };
 
   const reais = (centavos: number) => brl(centavos / 100);
   const data = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -184,11 +193,15 @@
       {#if erroDecisao}<p class="pp-erro" role="alert">{erroDecisao}</p>{/if}
 
       <div class="pp-grade">
-        <section class="pp-3d" aria-label="Visualização 3D do projeto">
-          <canvas bind:this={canvas} aria-label="Visualização 3D dos móveis da proposta. Arraste para girar e use dois dedos ou a roda do mouse para aproximar."></canvas>
-          {#if erro3d}<p class="pp-aviso3d" role="status">{erro3d}</p>
-          {:else}<p class="pp-dica">Arraste para girar · aproxime com dois dedos</p>{/if}
-        </section>
+        <div class="pp-visual">
+          <button type="button" class="pp-btn pp-espaco" bind:this={botaoEspaco} onclick={() => (verEspaco = true)}
+            disabled={!p.cena.modulos.length}>{ROTULO_VER_NO_ESPACO}</button>
+          <section class="pp-3d" aria-label="Visualização 3D do projeto">
+            <canvas bind:this={canvas} aria-label="Visualização 3D dos móveis da proposta. Arraste para girar e use dois dedos ou a roda do mouse para aproximar."></canvas>
+            {#if erro3d}<p class="pp-aviso3d" role="status">{erro3d}</p>
+            {:else}<p class="pp-dica">Arraste para girar · aproxime com dois dedos</p>{/if}
+          </section>
+        </div>
 
         <div class="pp-lado">
           <section class="pp-cartao pp-valores" aria-labelledby="pp-inv">
@@ -241,6 +254,11 @@
     </footer>
   {/if}
 </div>
+
+{#if verEspaco && proposta}
+  <VerNoEspaco modulos={proposta.cena.modulos} cor={corDosMateriais(proposta.cena.materiais)}
+    medidasEstimadas={temMedidasEstimadas(proposta.cena.ambiente)} aoFechar={fecharVerNoEspaco} {carregarVisualizador} />
+{/if}
 
 <dialog bind:this={dialogo} class="pp-dialogo" aria-labelledby="pp-dlg-titulo" oncancel={(e) => { if (enviando) e.preventDefault(); }} onclose={() => { pedindo = null; }}>
   {#if pedindo}
@@ -297,6 +315,8 @@
   .pp-aviso p { margin: 4px 0 0; }
   .pp-erro { color: var(--danger); font-weight: 600; margin: 10px 0 0; }
   .pp-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  .pp-visual { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .pp-espaco { align-self: stretch; }
   .pp-3d { position: relative; height: 52vh; min-height: 280px; background: var(--stage); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .pp-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   .pp-dica, .pp-aviso3d { position: absolute; left: 8px; right: 8px; bottom: 8px; margin: 0; padding: 4px 8px; font-size: 13px; border-radius: 4px; background: var(--surface); color: var(--ink); opacity: .92; text-align: center; }
@@ -339,7 +359,8 @@
   @media (min-width: 900px) {
     .pp-main { padding: 24px 24px 48px; }
     .pp-grade { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); align-items: start; }
-    .pp-3d { height: min(70vh, 640px); position: sticky; top: 16px; }
+    .pp-visual { position: sticky; top: 16px; }
+    .pp-3d { height: min(70vh, 640px); }
     .pp-botoes { flex-direction: row; }
     .pp-botoes .pp-btn { flex: 1; }
   }

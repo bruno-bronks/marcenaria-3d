@@ -18,6 +18,7 @@
     "@esquadro/editor-estado": "workspace:*",
     "@fontsource/barlow": "5.3.0",
     "@fontsource/barlow-condensed": "5.3.0",
+    "@google/model-viewer": "4.4.0",
     "comlink": "4.4.2",
     "idb": "8.0.4",
     "pdfjs-dist": "6.5.438",

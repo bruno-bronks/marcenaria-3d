@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em andamento: F7.1 concluída (2026-12-06) |
+| Status | F7.1 e F7.2 entregues (2026-12-06); falta a conferência no celular com trena (T-SPEC-008-07) |
 | Requisitos | RF-090, RF-091 |
 | Especificação | [SPEC-008](../02-spec-driven/specs/SPEC-008-realidade-aumentada.md), [ADR-0029](../04-arquitetura/adr/ADR-0029-realidade-aumentada-no-navegador.md), Z45 |
 | Critério de saída | O Bronks abre uma proposta real no próprio celular, posiciona o móvel no cômodo e confere o tamanho com a trena; arquivos determinísticos; medidas do modelo iguais às do projeto com tolerância de 1 mm |
