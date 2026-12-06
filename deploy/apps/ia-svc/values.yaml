@@ -7,7 +7,7 @@ dono: time-ia
 imagem:
   repositorio: ghcr.io/bruno-bronks/esquadro-ia-svc
   # Release com o servidor MCP (F5.5). Atualizado a partir do release assinado (conferir o digest no log do release.yml).
-  digest: "sha256:481462fe4d56d5bc84e52d42ce9a551885d53423a6d10349c206b64716909452"   # 0.1.0-3c6425f
+  digest: "sha256:61c7efced96adfa11688cfd7ba0d72a23a11a3055b685335470645ae3c499008"   # 0.1.0-24a0ca2
 replicas: 1                  # 1 worker assíncrono; quase todo o tempo é espera de rede (F5-plano A9)
 # Borda = nginx do host (ADR-0013, ADR-0026 §6): /mcp e /.well-known/oauth-protected-resource/mcp → 127.0.0.1:30084.
 # permitirDoHost acrescenta à NetworkPolicy a entrada de 10.42.0.1/32 (gateway da rede de pods, após o SNAT do kube-proxy),
