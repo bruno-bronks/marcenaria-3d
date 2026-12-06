@@ -1,12 +1,12 @@
-# SPEC-008 — Ver no meu espaço (realidade aumentada no navegador)
+# SPEC-008 — Ver no meu espaço e móvel na foto (realidade aumentada no navegador)
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.1) |
-| Requisitos | RF-090, RF-091 |
+| Status | Aprovado (v1.2: móvel na foto, R17–R25) |
+| Requisitos | RF-090, RF-091, RF-092 |
 | Contexto | Projeto (editor) + Comercial (proposta pública) |
 | Serviço | `packages/core` (modelo e arquivos), `apps/web` (botão e visualizador). Nenhum serviço de servidor muda. |
-| Arquitetura | [ADR-0029](../../04-arquitetura/adr/ADR-0029-realidade-aumentada-no-navegador.md), Z45 ([especificação formal](../../03-notacao-z/especificacao-formal.md)) |
+| Arquitetura | [ADR-0029](../../04-arquitetura/adr/ADR-0029-realidade-aumentada-no-navegador.md), [ADR-0030](../../04-arquitetura/adr/ADR-0030-movel-na-foto.md), Z45, Z46 ([especificação formal](../../03-notacao-z/especificacao-formal.md)) |
 | Plano | [F7-plano.md](../../14-roadmap/F7-plano.md) |
 
 ## 1. Objetivo
@@ -65,11 +65,31 @@ O cliente e o marceneiro apontam o celular para o cômodo e veem o móvel em tam
   - `blob:` em `connect-src` (o componente lê o modelo por `fetch`);
   - `worker-src 'self' blob:`, se o componente exigir.
 
+### Móvel na foto (v1.2, RF-092)
+- **R17 — Entrada.** Uma foto (JPEG, PNG, HEIC que o navegador abra) ou um quadro escolhido de um vídeo de até 60 s, com os mesmos limites e o mesmo preparo da SPEC-006 R27: redimensionada para no máximo 2048 px no lado maior pelo `canvas`, o que descarta o EXIF. A foto nunca é enviada ao servidor nem guardada no projeto.
+- **R18 — Marcação.** O usuário marca, na foto, os 4 cantos de um retângulo no chão, em ordem (`p1 → p2 → p3 → p4`), e informa a largura `a` (de `p1` a `p2`) e a profundidade `b` (de `p2` a `p3`) em mm, de 200 a 20 000 mm. Exemplos de retângulo: um tapete, um conjunto de pisos, um retângulo de fita crepe. Os pontos podem ser arrastados depois de marcados, com lupa no celular.
+- **R19 — Calibração (core, Z46).** `calibrarFoto({ largura, altura }, [p1..p4], { a, b })` estima a câmera:
+  - a homografia `H` do chão (X, Z em mm; origem em `p1`, X de `p1` para `p2`, Z de `p1` para `p4`, Y para cima) para a imagem, pela DLT normalizada de 4 pontos;
+  - a distância focal `f` em pixels, com o centro óptico no centro da imagem e pixels quadrados, pelas duas restrições de `H` (colunas ortogonais e de mesma norma em `K⁻¹`), por mínimos quadrados;
+  - a rotação `R` (ortonormalizada) e a translação `t`, com a câmera acima do chão.
+  - A saída é `{ f, R, t, campoHorizontalGraus, erroPx }`, em que `erroPx` é o maior erro de reprojeção dos 4 cantos com a câmera estimada.
+- **R20 — Recusa.** A calibração devolve erro em vez de uma câmera ruim:
+  - `FOTO_PONTOS_INVALIDOS`: pontos fora da imagem, repetidos, três alinhados ou quadrilátero que não é convexo;
+  - `FOTO_CALIBRACAO_DEGENERADA`: `f²` não positivo ou campo de visão horizontal fora de 20° a 120°. Isso acontece, por exemplo, quando o chão está quase de frente para a câmera ou quando as medidas não combinam com a marcação;
+  - `FOTO_MEDIDAS_INVALIDAS`: `a` ou `b` fora de 200 a 20 000 mm.
+  - Com `erroPx` acima de 1% da diagonal da imagem, a câmera sai, mas a tela avisa "A marcação parece imprecisa. Confira os cantos e as medidas."
+- **R21 — Desenho.** O editor desenha os módulos da `cenaAr` (R2 a R6) por cima da foto, com uma câmera perspectiva igual à estimada, e uma sombra de contato suave no chão. O móvel fica sempre na frente da foto: objetos reais na frente do móvel não o encobrem (fora da v1).
+- **R22 — Posição.** O conjunto (ou o módulo escolhido, como no R11) começa centrado no retângulo marcado. O usuário arrasta o móvel pelo chão (o toque é convertido para o chão pela homografia inversa) e gira em passos de 90° ou de 5°. A posição e o giro ficam só na tela.
+- **R23 — Imagem final.** "Salvar imagem" gera um PNG do tamanho da foto preparada, com a foto, o móvel e, no canto, o nome da marcenaria e a frase "Simulação. Medidas conferidas na obra." Com `room.medidasEstimadas`, a frase muda para "Simulação com medidas estimadas por fotos." O arquivo se chama `movel-na-foto.png` e não leva nome de cliente. No celular, a tela oferece também "Compartilhar" (Web Share API), quando o aparelho tem.
+- **R24 — Onde aparece.** O botão "Móvel na foto" fica ao lado de "Ver no meu espaço", no editor e na proposta pública. Ele usa os mesmos dados (R11, R12), e o diálogo é carregado só no clique, num chunk à parte.
+- **R25 — Determinismo e pureza.** `calibrarFoto`, a homografia e a conversão de toque para chão ficam no core, sem relógio nem acaso: a mesma marcação dá a mesma câmera. O three.js do desenho continua só no web.
+
 ## 3. Fora desta SPEC
 - Paredes, piso, portas e janelas do ambiente no modelo.
 - Texturas de madeira com imagem.
 - Scene Viewer do Android, que exige URL HTTPS pública do arquivo.
 - Animação de portas e gavetas na realidade aumentada.
+- Móvel na foto: oclusão por objetos da foto, iluminação estimada da foto, calibração automática (sem marcar o retângulo) e vídeo com o móvel acompanhando a câmera.
 
 ## 4. Exemplos
 | Entrada | Saída |
@@ -92,3 +112,7 @@ O cliente e o marceneiro apontam o celular para o cômodo e veem o móvel em tam
 | T-SPEC-008-05 | `layoutModulo` no core devolve o mesmo que o do editor nos projetos de caracterização (caracterização antes da mudança) | `packages/core/test/ar-layout.test.ts` |
 | T-SPEC-008-06 | Web: botão no editor (projeto e módulo), botão na proposta pública, diálogo com `model-viewer` carregado só no clique, mensagem sem suporte, URLs revogadas | `apps/web/src/**/*.test.ts`, `apps/web/e2e/ver-no-espaco.spec.ts` |
 | T-SPEC-008-07 | Conferência manual: Android (Chrome) e iPhone (Safari), com trena, num projeto real | registro no `F7-plano.md` |
+| T-SPEC-008-08 | Z46 por propriedade: câmeras sintéticas (focal, altura de 1 a 2,5 m, inclinação de 15° a 75°, giro qualquer) × retângulos: `calibrarFoto` da projeção exata recupera `f` e a altura da câmera com erro ≤ 1% e reprojeta pontos do chão com erro ≤ 1 px; mesma entrada, mesma saída | `packages/core/test/foto.prop.test.ts` |
+| T-SPEC-008-09 | Recusas do R20 (pontos alinhados, não convexos, fora da imagem, medidas fora da faixa, chão de frente) e ruído de ±2 px nos cantos com escala dentro de 5% num caso típico | `packages/core/test/foto.test.ts` |
+| T-SPEC-008-10 | Web: marcação e arraste dos cantos, conversão de toque para o chão, giro, frase da imagem (com e sem medidas estimadas), nome do arquivo, carregamento só no clique | `apps/web/test/movel-na-foto.test.ts`, `apps/web/e2e/movel-na-foto.spec.ts` |
+| T-SPEC-008-11 | Conferência manual: foto real com um móvel conhecido medido com trena | registro no `F7-plano.md` |

@@ -368,6 +368,26 @@ largX, largZ : Modulo → ℕ                -- (w, prof) se rot ∈ {0, 180}; (
 ∀ e : EntradaAr • escreverGlb (cenaAr e) = escreverGlb (cenaAr e) ∧ escreverUsdz (cenaAr e) = escreverUsdz (cenaAr e)
 ```
 
+### Móvel na foto (SPEC-008 R17–R25)
+
+```
+Camera == [ f : ℝ; R : SO(3); t : ℝ³ | f > 0 ∧ alturaDe (R, t) > 0 ]   -- câmera acima do chão
+projetar : Camera × TamanhoImagem × PontoChao → PontoImagem              -- K [R | t], centro óptico no centro da imagem
+CamSintetica == [ c : Camera; img : TamanhoImagem |
+    1000 ≤ alturaDe (c.R, c.t) ≤ 2500 ∧ 15 ≤ inclinacaoGraus c ≤ 75 ∧ 20 ≤ campoHorizontal (c, img) ≤ 120 ]
+
+-- (Z46) marcação exata de um retângulo visível ⇒ a câmera volta: focal e altura com erro ≤ 1%,
+--       todo ponto do chão reprojetado a ≤ 1 px; mesma entrada, mesma saída
+∀ s : CamSintetica; a, b : 200 ‥ 20000; P == ⟨(0,0), (a,0), (a,b), (0,b)⟩ |
+    (∀ i : 1 ‥ 4 • projetar (s.c, s.img, P i) ∈ dentro s.img) •
+    let r == calibrarFoto (s.img, projetar (s.c, s.img) ∘ P, (a, b)) •
+        |r.f − s.c.f| ≤ 0,01 · s.c.f ∧
+        |alturaDe (r.R, r.t) − alturaDe (s.c.R, s.c.t)| ≤ 0,01 · alturaDe (s.c.R, s.c.t) ∧
+        (∀ q : PontoChao | projetar (s.c, s.img, q) ∈ dentro s.img •
+            ‖projetar (r, s.img, q) − projetar (s.c, s.img, q)‖ ≤ 1)
+∀ e : EntradaFoto • calibrarFoto e = calibrarFoto e
+```
+
 ### Rascunho por fotos (SPEC-006 R27)
 
 ```
@@ -615,6 +635,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z39 | projetos aleatórios × respostas aleatórias do modelo (falso): achados de regra preservados; IA nunca repete id de regra; módulo citado existe | `services/ia-svc/tests/test_revisar.py` |
 | Z40 | conjuntos de fontes aleatórios × respostas aleatórias do modelo (falso, com citações e marcadores inventados): citações ⊆ fontes entregues; marcadores ⊆ citações; sem citação ⇔ frase fixa; sem fonte ⇒ modelo e débito não chamados | `services/ia-svc/tests/test_perguntar.py` |
 | Z40 (RLS) | duas empresas com fichas distintas: a busca de uma nunca devolve trecho da outra; trechos globais aparecem para ambas | `services/projeto-svc/test/conhecimento.test.ts` |
+| Z46 | câmeras sintéticas (altura 1–2,5 m, inclinação 15°–75°, campo 20°–120°) × retângulos 200–20 000 mm: focal e altura com erro ≤ 1%; reprojeção ≤ 1 px; determinismo | `packages/core/test/foto.prop.test.ts` |
 | Z45 | módulos aleatórios válidos × rotações 0/90/180/270 × com e sem pés: caixa de cada módulo = medidas ±1 mm; conjunto centrado em X e Z; duas execuções com bytes iguais; GLB sem erros no validador da Khronos | `packages/core/test/ar.prop.test.ts`, `packages/core/test/ar-glb.test.ts` |
 | Z44 | projetos aleatórios com e sem `medidasEstimadas` × emissão e exportação de produção: recusa ⇔ marca ligada; rascunho falso sempre com a marca | `services/projeto-svc/test/medidas-estimadas.test.ts`, `services/producao-svc/test/medidas-estimadas.test.ts`, `services/ia-svc/tests/test_rascunho_fotos.py` |
 | Z43 | fontes aleatórias × respostas aleatórias do modelo (falso, com preços, citações e refs inventados): ref = a pedida; `source = ia-nao-verificado`; todo preço que sobra está no trecho da fonte citada; citações ⊆ fontes; ref conhecida ⇒ modelo e débito não chamados; o cliente HTTP falso nunca recebe escrita | `services/ia-svc/tests/test_sugerir_item.py` |

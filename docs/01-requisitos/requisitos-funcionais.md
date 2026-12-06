@@ -94,6 +94,7 @@ Prioridade: **M** = Must, **S** = Should, **C** = Could. Origem: **P** = já exi
 |---|---|---|---|
 | RF-090 | **Ver no meu espaço:** o cliente e o marceneiro veem os móveis do projeto em tamanho real dentro do cômodo, pela câmera do celular ou tablet (realidade aumentada), **sem óculos e sem instalar aplicativo**: no navegador, com o visualizador nativo do aparelho (Android e iPhone). (Incluído em 2026-11-30.) | S | N |
 | RF-091 | O modelo mostrado na realidade aumentada sai do mesmo projeto e revisão do orçamento (cores e materiais do catálogo), e o link da proposta para o cliente oferece o botão quando o aparelho suporta; nos demais, mostra o 3D interativo comum. | S | N |
+| RF-092 | **Móvel na foto:** o marceneiro e o cliente abrem uma foto do cômodo vazio (ou um quadro de um vídeo), marcam no chão um retângulo de medidas conhecidas, e o móvel do projeto aparece por cima da foto, em perspectiva e na escala certa. Dá para arrastar e girar o móvel e salvar a imagem. A foto não sai do aparelho. (Incluído em 2026-12-06.) | S | N |
 
 ## Identidade, empresas e comercial — SPEC-007
 

@@ -63,7 +63,7 @@ Cada requisito "Must" percorre a cadeia **RF/RNF → SPEC → Z → ADR → cont
 | RF-050…056 | 005 | pré-condição `sobra = ∅` | 0004 | `solicitarExportacao`, `obterJob` / `arquivoGerado`, `ordemCriada`, `ordemBloqueada` | T-SPEC-005-01…06, golden de arquivos | SLO exportação |
 | RF-060…064 | 006 | — | 0010, 0011 | `gerarLayoutIa`, MCP / `propostaIaGerada` | T-SPEC-006-01…06, evals | SLO IA validade e latência; custo |
 | RF-070…074 | 007 | Z22 | 0009, 0003 | `cookieAuth`/`bearerAuth`, link público / `orcamentoAprovado` | T-SPEC-007-01…06, isolamento de tenant, DAST | Disponibilidade |
-| RF-090…091 | 008 | Z45 | 0005, 0029 | — (gerado no navegador; usa a `cena` do link público) | T-SPEC-008-01…07, validador glTF da Khronos, conferência com trena | — |
+| RF-090…092 | 008 | Z45, Z46 | 0005, 0029, 0030 | — (gerado no navegador; usa a `cena` do link público) | T-SPEC-008-01…11, validador glTF da Khronos, conferência com trena | — |
 | RF-080…081 | 001 | determinismo | 0005, 0006 | `salvarProjeto` (op-log) | Playwright offline, importação `esquadro:v1:*` | RUM |
 | RNF-001…004 | 001, 002 | — | 0005, 0006 | — | k6, Vitest bench, Lighthouse | SLOs de latência e corte |
 | RNF-010…014 | — | — | 0002, 0003, 0012 | — | DR trimestral, caos | Disponibilidade, sonda externa |

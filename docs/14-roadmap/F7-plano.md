@@ -1,10 +1,10 @@
-# F7 — Ver no meu espaço: realidade aumentada no celular (plano)
+# F7 — Ver no meu espaço e móvel na foto (plano)
 
 | Campo | Valor |
 |---|---|
-| Status | F7.1 e F7.2 entregues (2026-12-06); falta a conferência no celular com trena (T-SPEC-008-07) |
-| Requisitos | RF-090, RF-091 |
-| Especificação | [SPEC-008](../02-spec-driven/specs/SPEC-008-realidade-aumentada.md), [ADR-0029](../04-arquitetura/adr/ADR-0029-realidade-aumentada-no-navegador.md), Z45 |
+| Status | F7.1 e F7.2 no ar (2026-12-06); F7.3 (móvel na foto) em andamento; falta a conferência no celular com trena (T-SPEC-008-07) |
+| Requisitos | RF-090, RF-091, RF-092 |
+| Especificação | [SPEC-008](../02-spec-driven/specs/SPEC-008-realidade-aumentada.md), [ADR-0029](../04-arquitetura/adr/ADR-0029-realidade-aumentada-no-navegador.md), Z45; [ADR-0030](../04-arquitetura/adr/ADR-0030-movel-na-foto.md), Z46 |
 | Critério de saída | O Bronks abre uma proposta real no próprio celular, posiciona o móvel no cômodo e confere o tamanho com a trena; arquivos determinísticos; medidas do modelo iguais às do projeto com tolerância de 1 mm |
 
 ## 1. Achados ao preparar o plano
@@ -22,6 +22,7 @@
 | Incremento | Entrega | Depende do Bronks? |
 |---|---|---|
 | F7.1 — Modelo no core | `layoutModulo` no core; `cenaAr` (peças em metros, pés e puxadores, materiais pela cor do catálogo, origem no centro da base do conjunto); `escreverGlb` e `escreverUsdz` determinísticos; testes de medida (1 mm), de determinismo e do validador glTF da Khronos | Não |
+| F7.3 — Móvel na foto (pedido do Bronks em 2026-12-06) | `calibrarFoto` no core (homografia, focal, pose; Z46); diálogo "Móvel na foto" no editor e na proposta: foto ou quadro de vídeo, marcação do retângulo no chão, móvel arrastável por cima, imagem PNG para salvar ou compartilhar | Conferir com uma foto real e um móvel medido |
 | F7.2 — Botão no editor e na proposta | "Ver no meu espaço" no editor (projeto inteiro ou o módulo selecionado) e no link público da proposta; `<model-viewer>` carregado só no clique; 3D interativo quando o aparelho não tem realidade aumentada | Testar no celular (Android e iPhone) e conferir com a trena |
 
 ## 3. Fora da F7
