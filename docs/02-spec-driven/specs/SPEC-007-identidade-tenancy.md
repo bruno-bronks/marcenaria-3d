@@ -40,7 +40,7 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
   - limites de 5 cadastros por IP por hora, 20 por IP por dia e 200 por dia no total.
 
   Estourou o limite: 429 com `Retry-After`. Nos três casos o IdP não é chamado.
-- **R22.** Só o `cadastro-svc` tem credencial administrativa do IdP (`IAM_ORG_MANAGER`), e ele só recebe tráfego do BFF.
+- **R22.** Só o `cadastro-svc` tem credencial administrativa do IdP (`IAM_ORG_MANAGER`), e ele só recebe tráfego do BFF. Exceção (v1.5.2, F8.2): o `projeto-svc` chama a rota interna de remoção da organização da conta excluída (R11a), com segredo compartilhado, nunca pelo BFF.
 
 ### Equipe (RF-071)
 - **R23.** O `dono` convida por e-mail com um ou mais papéis (R5), altera papéis e remove membros, **sempre na própria empresa**: a organização vem do token, nunca da requisição.
@@ -161,6 +161,10 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
 | T-SPEC-007-22 | Empresa no Prata com 2 pessoas convida a 3ª | 402 `PLANO_LIMITE_USUARIOS`; na situação `expirada`, 402 `PLANO_EXPIRADO` |
 | T-SPEC-007-23 | Dez criações de projeto simultâneas numa empresa Bronze sem projetos no mês | Exatamente 3 respostas 201; as outras 402 (bloqueio por empresa na transação) |
 | T-SPEC-007-24 | Banco com planos `oficina` e `industria` gravados recebe a migração 14 | Viram `prata` e `ouro`; CHECK só aceita os ids novos; RLS continua forçado |
+| T-SPEC-007-25 | Empresas de teste marcadas, vencidas há 25 h e há 23 h, uma paga, uma cortesia e uma sem a marca; rotina roda duas vezes | Só a vencida há 25 h some, em todas as tabelas com `tenant_id`; as outras ficam idênticas; a segunda volta não muda nada; organização removida uma vez (Z47) |
+| T-SPEC-007-26 | Webhook de pagamento em confirmação quando a rotina chega à empresa | A rotina pula a empresa; o crédito entra; ela nunca mais é excluível |
+| T-SPEC-007-27 | `DELETE /interno/organizacoes/{id}` no `cadastro-svc` sem segredo, com segredo errado ou com token de usuário | 401, sem chamar o Zitadel; com o segredo: 204, e repetir também dá 204 |
+| T-SPEC-007-28 | Conta excluída, token ainda válido, `GET /v1/assinatura` | 410 `CONTA_EXCLUIDA`; nenhum teste novo criado |
 
 ## Decisões de implementação (F8.1, 2026-12-06)
 - **Ids antigos.** `oficina` → `prata`, `industria` → `ouro`, `inicial` → sem plano. A migração 14 do `projeto-svc` troca os ids gravados em `assinatura.plano_pago` e `assinatura.cobranca.plano`; a leitura também aplica o mapeamento (`planoDoIdGravado`) por segurança.
@@ -168,7 +172,18 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
 - **Situação `expirada`.** Criar, duplicar e importar projeto, convidar pessoa e debitar consulta de IA respondem 402 `PLANO_EXPIRADO` (com `situacao: "expirada"`). Ler, editar, exportar e arquivar continuam.
 - **Marca `excluirAoFimDoTeste`.** A coluna `excluir_ao_fim_do_teste` (default `false`) nasce na migração 14; gravar `true` para quem aceitou os termos novos (`TERMOS_EXCLUSAO_DESDE`) e a exclusão em si (R11a) ficam para a F8.2.
 
+## Decisões de implementação (F8.2, 2026-12-07)
+Detalhe técnico em [ADR-0031, "Implementação da exclusão"](../../04-arquitetura/adr/ADR-0031-planos-bronze-prata-ouro-e-exclusao-do-teste.md); operação no [runbook](../../12-observabilidade/runbooks/rb-exclusao-teste.md).
+- **Marca (R9a).** Gravada no primeiro acesso ao `projeto-svc`, junto com o id da organização. Vale `true` só com `TERMOS_EXCLUSAO_DESDE` definido, instante da criação ≥ ele, organização conhecida e fora da cortesia. Nunca muda depois (gatilho no banco).
+- **Quem apaga.** A função `SECURITY DEFINER` `assinatura.excluir_conta_de_teste` (migração 15, dono `esquadro_dono`) confere tudo de novo com a assinatura travada. "Nunca pagou" quer dizer sem plano pago e **sem nenhuma linha em `assinatura.credito`**. A função apaga as 19 tabelas com `tenant_id` numa transação e grava `assinatura.exclusoes_conta` sem dados pessoais. A aplicação não ganhou `DELETE` nas tabelas, e o RLS continua forçado.
+- **Pagamento vence.** A confirmação segura a trava da empresa, e a exclusão pula quem está travado. Um link pedido nas últimas 24 h adia a exclusão. Um pagamento que chega depois da exclusão não recria nada, e o `order_nsu` fica no registro para estorno.
+- **Zitadel.** O `cadastro-svc` ganhou `DELETE /interno/organizacoes/{id}`. A rota usa o segredo do Secret `cadastro-interno`, compara em tempo constante, protege a organização dona e trata `not_found` como feito. O `projeto-svc` repete a cada volta até receber 204.
+- **Conta excluída.** Não renasce com o token ainda válido: 410 `CONTA_EXCLUIDA`. As sobras gravadas nesse intervalo saem nas voltas seguintes (até 1 h depois da remoção no Zitadel).
+- **Avisos (R11).** `exclusaoEm` em `GET /v1/assinatura` vem para todos os papéis (contrato 1.28.0). O dono vê o aviso do 5º dia ("Seu teste termina em … Assine um plano para manter seus projetos.") e, nas últimas 24 h, uma faixa presa no topo com a data e a hora de Brasília e o botão "Assinar". Os outros papéis veem a mesma faixa, sem botão, pedindo para falar com o dono.
+- **Chave.** O serviço recusa subir com `EXCLUSAO_TESTE_HABILITADA=true` sem a cobrança aberta, sem `TERMOS_EXCLUSAO_DESDE`, sem o banco ou sem a URL e o segredo do `cadastro-svc`.
+
 ## Histórico
+- v1.5.2 (2026-12-07) — Decisões de implementação da F8.2; R22 com a exceção da rota interna; T-SPEC-007-25 a 28.
 - v1.5.1 (2026-12-06) — Decisões de implementação da F8.1; T-SPEC-007-17, 18, 20 e 22 com os planos novos; T-SPEC-007-23 e 24.
 - v1.5 (2026-12-06) — R9–R11a: planos Bronze, Prata e Ouro, teste de 7 dias, situação `expirada`, projetos novos por mês e exclusão do teste nunca pago (ADR-0031).
 - v1.0 (2026-11-08) — Especificação inicial.

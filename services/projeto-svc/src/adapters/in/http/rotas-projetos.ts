@@ -44,7 +44,7 @@ const ESCRITA = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * Limite de projetos novos no mês do plano efetivo da empresa (R9c, Z48); ausente = sem limite (testes e desenvolvimento).
  * `plano` null = situação expirada (sem plano): criar dá 402 PLANO_EXPIRADO.
  */
-export type LimiteDeProjetos = (tenant: string) => Promise<{ plano: PlanoResumo | null; jaPagou: boolean; limite: LimiteCriacao }>;
+export type LimiteDeProjetos = (tenant: string, organizacao?: string) => Promise<{ plano: PlanoResumo | null; jaPagou: boolean; limite: LimiteCriacao }>;
 
 export function registrarRotasProjetos(raiz: FastifyInstance, deps: { repo: RepositorioProjetos; autenticar: Autenticador; problema: Problema; limiteDeProjetos?: LimiteDeProjetos }) {
   const { repo, autenticar, problema, limiteDeProjetos } = deps;
@@ -79,7 +79,7 @@ export function registrarRotasProjetos(raiz: FastifyInstance, deps: { repo: Repo
 
   // Criar, duplicar e importar chegam aqui (o editor manda o documento inteiro): todos gastam uma vaga do mês (Z48).
   app.post<{ Body: { projeto: unknown } }>("/v1/projetos", { schema: { body: corpoProjeto } }, async (req, reply) => {
-    const l = limiteDeProjetos ? await limiteDeProjetos(quem(req).tenant) : null;
+    const l = limiteDeProjetos ? await limiteDeProjetos(quem(req).tenant, quem(req).organizacao) : null;
     // Sem plano: máximo 0 — o projeto que já existe ainda responde 409 (o editor trata como sincronizado).
     const limite = l ? { ...l.limite, maximo: l.plano === null ? 0 : l.limite.maximo } : null;
     const r = await repo.criar(quem(req).tenant, normalizar(req.body.projeto), quem(req).sujeito, limite);

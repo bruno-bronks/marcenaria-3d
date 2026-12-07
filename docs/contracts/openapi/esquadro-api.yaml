@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.27.0
+  version: 1.28.0
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -112,6 +112,8 @@ paths:
           $ref: '#/components/responses/LimiteDoPlano'
         '409':
           $ref: '#/components/responses/Conflito'
+        '410':
+          $ref: '#/components/responses/ContaExcluida'
         '422':
           $ref: '#/components/responses/Invalido'
 
@@ -912,6 +914,8 @@ paths:
         Todos os papéis leem (R9d); a tabela de preços (`planos`) só vem para o dono. A assinatura nasce no primeiro
         acesso, com 7 dias de teste do plano Bronze (R9a). O plano efetivo é calculado no instante da leitura (Z29);
         depois do teste ou da carência, sem pagamento, a situação é `expirada` e `plano` é null (R9b, v1.5).
+        Conta de teste criada sob os Termos com exclusão em 24 h e que nunca pagou: `exclusaoEm` diz quando ela pode
+        ser apagada (R11a, 1.28.0); depois de apagada, a conta não renasce (410 CONTA_EXCLUIDA).
       responses:
         '200':
           description: Assinatura
@@ -923,6 +927,8 @@ paths:
           $ref: '#/components/responses/NaoAutenticado'
         '403':
           $ref: '#/components/responses/Proibido'
+        '410':
+          $ref: '#/components/responses/ContaExcluida'
 
   /v1/assinatura/cobrancas:
     post:
@@ -1778,6 +1784,8 @@ paths:
                 $ref: '#/components/schemas/CreditosIa'
         '401':
           $ref: '#/components/responses/NaoAutenticado'
+        '410':
+          $ref: '#/components/responses/ContaExcluida'
 
   /v1/ia/estado:
     get:
@@ -2420,6 +2428,20 @@ components:
                   situacao:
                     type: string
                     enum: [expirada]
+    ContaExcluida:
+      description: >-
+        CONTA_EXCLUIDA (SPEC-007 R11a, 1.28.0): a conta de teste nunca paga foi excluída (dados apagados e organização
+        removida). O token de acesso ainda pode valer por alguns minutos, mas nada é recriado para esta empresa.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Problema'
+              - type: object
+                properties:
+                  codigo:
+                    type: string
+                    enum: [CONTA_EXCLUIDA]
     LimiteExcedido:
       description: Limite de taxa excedido
       headers:
@@ -4336,7 +4358,7 @@ components:
           description: Início do próximo mês, 00:00 em America/Sao_Paulo.
     Assinatura:
       type: object
-      required: [plano, situacao, planoPago, fimTeste, fimPago, fimCarencia, limites, uso, aviso, cobrancaHabilitada]
+      required: [plano, situacao, planoPago, fimTeste, fimPago, fimCarencia, limites, uso, aviso, exclusaoEm, cobrancaHabilitada]
       properties:
         plano:
           description: Plano efetivo (Z29); null = situação expirada (sem plano, só leitura).
@@ -4401,6 +4423,15 @@ components:
                 ate:
                   type: string
                   format: date-time
+        exclusaoEm:
+          type: [string, 'null']
+          format: date-time
+          description: >-
+            R11a (1.28.0): instante a partir do qual a conta de teste nunca paga pode ser apagada (fim do teste + 24 h).
+            Vem para todos os papéis quando a conta nasceu sob os Termos com exclusão em 24 h (marca gravada no
+            primeiro acesso), não é cortesia e nunca pagou; null nos demais casos. O app mostra o aviso a partir do 5º
+            dia do teste (dono) e a faixa fixa nas últimas 24 h (dono com "Assinar"; os outros papéis, falar com o dono).
+            Um pagamento confirmado antes disso cancela a exclusão.
         planos:
           type: array
           description: Tabela de planos (só para o dono).

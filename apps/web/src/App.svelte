@@ -4,7 +4,7 @@
   import PainelEmpresa from "./ui/PainelEmpresa.svelte";
   import PainelEquipe from "./ui/PainelEquipe.svelte";
   import PainelPlano from "./ui/PainelPlano.svelte";
-  import { MENSAGEM_CONFIRMACAO, criarAssinaturaApi, lerRetornoPagamento, textoDaExpirada, textoDoAviso, urlSemRetorno, type Assinatura } from "./lib/assinatura";
+  import { MENSAGEM_CONFIRMACAO, criarAssinaturaApi, lerRetornoPagamento, textoDaExclusao, textoDaExpirada, textoDoAviso, urlSemRetorno, type Assinatura } from "./lib/assinatura";
   import { criarEmpresaSessao, type EmpresaSessao } from "./lib/empresa-sessao.svelte";
   import type { Editor } from "./lib/editor.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
@@ -38,10 +38,13 @@
   let equipeAberta = $state(false);
   let planoAberto = $state(false);
   let assinatura = $state<Assinatura | null>(null);
-  // Situação expirada (R9c): faixa fixa para todos os papéis; senão, o aviso de cobrança (só vem para o dono).
+  // Conta que será apagada (R11a, F8.2) ou situação expirada (R9c): faixa fixa para todos os papéis; senão, o aviso de
+  // cobrança (só vem para o dono). Na faixa da exclusão, só o dono tem botão (Assinar); os outros falam com o dono.
   const souDono = $derived(conta.estado !== "carregando" && !!conta.estado?.papeis?.includes("dono"));
-  const expirada = $derived(assinatura ? textoDaExpirada(assinatura, souDono) : null);
+  const exclusao = $derived(assinatura ? textoDaExclusao(assinatura, souDono) : null);
+  const expirada = $derived(exclusao ?? (assinatura ? textoDaExpirada(assinatura, souDono) : null));
   const avisoPlano = $derived(expirada ?? (assinatura ? textoDoAviso(assinatura) : null));
+  const botaoPlano = $derived(exclusao ? (souDono ? "Assinar" : null) : expirada && souDono ? "Assinar" : "Ver plano");
 
   /** Os painéis Produção e Empresa ficam abaixo dos Documentos: abre, rola até o painel e põe o foco lá. */
   async function irPara(id: string) {
@@ -116,7 +119,7 @@
 <svelte:window onkeydown={atalhos} />
 
 <BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} aoAbrirEquipe={abrirEquipe} aoAbrirPlano={abrirPlano} {empresa} {assinaturaApi} />
-{#if avisoPlano}<div class="faixa-plano" class:expirada={!!expirada} role="status"><span>{avisoPlano}</span> <button class="btn sm" class:pri={!!expirada && souDono} type="button" onclick={abrirPlano}>{expirada && souDono ? "Assinar" : "Ver plano"}</button></div>{/if}
+{#if avisoPlano}<div class="faixa-plano" class:expirada={!!expirada} class:exclusao={!!exclusao} role="status"><span>{avisoPlano}</span>{#if botaoPlano} <button class="btn sm" class:pri={!!expirada && souDono} type="button" onclick={abrirPlano}>{botaoPlano}</button>{/if}</div>{/if}
 <FaixaMedidasEstimadas {editor} {conta} {avisar} />
 <main class="ws">
   <aside class="panel left" aria-label="Montagem do projeto">
@@ -143,4 +146,6 @@
   .faixa-plano { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 6px 16px; font-size: 13px;
     background: var(--surface); border-bottom: 2px solid var(--pencil); color: var(--ink); }
   .faixa-plano.expirada { border-bottom-color: var(--danger); font-weight: 600; }
+  /* R11a: a faixa da exclusão fica presa no topo enquanto a página rola. */
+  .faixa-plano.exclusao { position: sticky; top: 0; z-index: 20; border-bottom-width: 3px; }
 </style>

@@ -69,7 +69,9 @@ describe("configuração (12-factor)", () => {
     expect(lerConfig({})).toEqual({
       porta: 8080, host: "0.0.0.0", nivelLog: "info", versao: "0.0.0-dev", tempoEncerramentoMs: 20000,
       // planos provisórios, nenhuma cortesia e cobrança DESLIGADA (ADR-0021 §4)
-      assinatura: { planos: PLANOS_PADRAO, cortesia: new Set(), cobrancaHabilitada: false, urlApp: null }, infinitepayHandle: null,
+      assinatura: { planos: PLANOS_PADRAO, cortesia: new Set(), cobrancaHabilitada: false, urlApp: null, termosExclusaoDesde: null }, infinitepayHandle: null,
+      // F8.2: exclusão do teste DESLIGADA, sem Termos novos, sem cadastro-svc e sem segredo
+      exclusao: { habilitada: false, intervaloMs: 15 * 60_000, cadastroUrl: null, segredo: null },
     });
   });
 

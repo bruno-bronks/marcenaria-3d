@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em andamento (decisões do Bronks em 2026-12-06) |
+| Status | Em andamento: F8.1 implantada; F8.2 pronta para revisão (exclusão **desligada**); F8.3 aguarda o Bronks |
 | Requisitos | RF-070…RF-074 (SPEC-007 R9–R11, v1.5), SPEC-006 R6 (v1.8) |
 | Especificação | [SPEC-007](../02-spec-driven/specs/SPEC-007-identidade-tenancy.md), [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0031](../04-arquitetura/adr/ADR-0031-planos-bronze-prata-ouro-e-exclusao-do-teste.md), Z47, Z48 |
 | Critério de saída | Os três planos valem no servidor e na tela; teste de 7 dias do Bronze; conta de teste nunca paga apagada 24 h depois do fim do teste, com avisos antes; contas antigas e pagantes nunca apagadas por essa regra; Termos atualizados e revisados pelo Bronks antes de ligar a exclusão |
@@ -37,4 +37,16 @@
 |---|---|---|
 | F8.1 — Planos novos | Core: planos, custo único de IA, situação `expirada`, limite de projetos novos no mês; projeto-svc: limites, migração das assinaturas antigas; web: painel Plano, mensagens e textos "consultas de IA" | Não |
 | F8.2 — Exclusão do teste | Marca no cadastro, avisos no app, rotina de exclusão (projeto-svc + cadastro-svc), registro de exclusões, chave desligada por padrão | Ligar a chave depois dos Termos e da cobrança |
+
+## 4. Status da F8.2 (2026-12-07)
+
+| Item | Situação |
+|---|---|
+| Marca `excluirAoFimDoTeste` + organização na criação (`TERMOS_EXCLUSAO_DESDE`) | Feito (migração 15, gatilho de imutabilidade) |
+| Rotina de exclusão (função `SECURITY DEFINER`, trava consultiva, pagamento vence) | Feito; `EXCLUSAO_TESTE_HABILITADA: "false"` nos values |
+| Remoção no Zitadel (`cadastro-svc`, rota interna com segredo, NetworkPolicy) | Feito; Secret `cadastro-interno` **ainda não criado** (dono da VPS) |
+| Avisos no app (5º dia e últimas 24 h, por papel) e contrato 1.28.0 | Feito |
+| Runbook | [rb-exclusao-teste](../12-observabilidade/runbooks/rb-exclusao-teste.md) |
+| Ligar | Depende da F8.3 (Termos revisados e publicados) e de `COBRANCA_HABILITADA=true` |
+| E-mail de aviso antes da exclusão | Pendência (A3) |
 | F8.3 — Termos de Uso | Nova versão dos itens 6 e 8 (planos, teste, exclusão em 24 h) | **Revisar e aprovar o texto** (é contrato com o cliente) |

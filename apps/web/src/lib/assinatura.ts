@@ -1,4 +1,4 @@
-// Plano e limites da empresa (SPEC-007 R9–R11 v1.5, contrato 1.27.0). O servidor calcula o plano efetivo (Z29);
+// Plano e limites da empresa (SPEC-007 R9–R11a v1.5, contrato 1.28.0). O servidor calcula o plano efetivo (Z29);
 // aqui só mostramos e tratamos os 402 (limite do mês, PLANO_EXPIRADO). Arquivar e desarquivar não mexem na vaga (Z48).
 
 export type PlanoId = "bronze" | "prata" | "ouro";
@@ -15,6 +15,8 @@ export interface Assinatura {
   limites: { usuarios: number | null; projetosNoMes: number | null; consultasIa: number };
   uso: { projetosNoMes: number; consultasIa: number | null; renovaEm: string };
   aviso: { tipo: "teste_acabando" | "vencimento_proximo" | "carencia"; ate: string } | null;
+  /** R11a (F8.2): quando a conta de teste nunca paga será apagada; null/ausente = a regra não vale para ela. */
+  exclusaoEm?: string | null;
   planos?: Plano[];
   cobrancaHabilitada: boolean;
   cobrancaPendente?: Cobranca | null;
@@ -46,14 +48,37 @@ export function diasAte(iso: string, agora = Date.now()): number {
 
 const SO_LEITURA = "Depois, a conta fica só para leitura: nada é apagado, mas não dá para criar projetos, convidar pessoas nem usar a IA.";
 
-/** Texto da faixa de aviso (R11), para o dono. */
+const FORMATO_BRASILIA = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+/** "13/12/2026 às 14:30" no fuso de Brasília (o mesmo para todos, em qualquer fuso do navegador). */
+export function dataHoraBrasilia(iso: string): string {
+  const p = Object.fromEntries(FORMATO_BRASILIA.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year} às ${p.hour}:${p.minute}`;
+}
+
+/** Texto da faixa de aviso (R11), para o dono. Conta que será apagada (R11a): fala do fim do teste e pede a assinatura. */
 export function textoDoAviso(a: Assinatura, agora = Date.now()): string | null {
   if (!a.aviso) return null;
+  if (a.aviso.tipo === "teste_acabando" && a.exclusaoEm) {
+    return `Seu teste termina em ${dataHoraBrasilia(a.aviso.ate)} (horário de Brasília). Assine um plano para manter seus projetos.`;
+  }
   const d = diasAte(a.aviso.ate, agora);
   const quando = d === 0 ? "hoje" : d === 1 ? "amanhã" : `em ${d} dias`;
   if (a.aviso.tipo === "teste_acabando") return `O período de teste termina ${quando} (${data(a.aviso.ate)}). ${SO_LEITURA}`;
   if (a.aviso.tipo === "vencimento_proximo") return `O plano ${nomePlano(a.plano)} vence ${quando} (${data(a.aviso.ate)}).`;
   return `O pagamento do plano ${nomePlano(a.plano)} está atrasado. A carência termina ${quando} (${data(a.aviso.ate)}). ${SO_LEITURA}`;
+}
+
+/**
+ * Faixa fixa das últimas 24 h antes da exclusão (R11a, F8.2): o teste acabou e a conta será apagada. O dono vê o botão
+ * "Assinar"; os outros papéis são orientados a falar com o dono (sem botão). Vale para todos os papéis.
+ */
+export function textoDaExclusao(a: Assinatura, dono: boolean, agora = Date.now()): string | null {
+  if (a.situacao !== "expirada" || !a.exclusaoEm) return null;
+  const quando = Date.parse(a.exclusaoEm) > agora ? `em ${dataHoraBrasilia(a.exclusaoEm)} (horário de Brasília)` : "a qualquer momento";
+  return dono ? `Sua conta e todos os dados serão apagados ${quando}. Assine agora para mantê-los.`
+    : `A conta da empresa e todos os dados serão apagados ${quando}. Fale com o dono da empresa para assinar um plano e mantê-los.`;
 }
 
 /** Faixa fixa da situação expirada (R9c), para todos os papéis: o dono assina; os outros pedem ao dono. */

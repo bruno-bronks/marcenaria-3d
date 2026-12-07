@@ -19,6 +19,7 @@ import { lerBoasPraticas, sincronizarBoasPraticas } from "./modulos/conhecimento
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { iniciarConsumidor } from "./modulos/producao/consumidor-outbox";
+import { iniciarExclusaoSeHabilitada } from "./modulos/assinatura/exclusao-teste";
 import { tratadoresOutbox } from "./modulos/producao/tratadores";
 import { autenticadorFixo, autenticadorOidc, type Autenticador } from "@esquadro/identidade";
 
@@ -35,6 +36,7 @@ let assinatura: ServicoAssinatura | undefined;
 let creditosIa: ServicoCreditosIa | undefined;
 let conhecimento: RepositorioConhecimento | undefined;
 let pararConsumidor: () => Promise<void> = async () => {};
+let pararExclusao: () => Promise<void> = async () => {};
 // Produção: OIDC. Desenvolvimento: TENANT_PADRAO. Sem nenhum dos dois, a API de projetos fica desligada.
 const autenticar: Autenticador | undefined = config.oidc
   ? autenticadorOidc(config.oidc)
@@ -74,6 +76,15 @@ if (config.urlBanco) {
     error: (o, m) => console.log(JSON.stringify({ level: 50, servico: "projeto-svc", msg: m, ...o })),
   });
   pararConsumidor = () => consumidor.parar();
+  // F8.2 (R11a): exclusão da conta de teste nunca paga. Desligada por padrão (EXCLUSAO_TESTE_HABILITADA).
+  const logExclusao = {
+    info: (o: object, m: string) => console.log(JSON.stringify({ level: 30, servico: "projeto-svc", msg: m, ...o })),
+    warn: (o: object, m: string) => console.log(JSON.stringify({ level: 40, servico: "projeto-svc", msg: m, ...o })),
+    error: (o: object, m: string) => console.log(JSON.stringify({ level: 50, servico: "projeto-svc", msg: m, ...o })),
+  };
+  const exclusao = iniciarExclusaoSeHabilitada(config.exclusao, { pool, cortesia: config.assinatura.cortesia, log: logExclusao });
+  if (exclusao) pararExclusao = () => exclusao.parar();
+  logExclusao.info({ habilitada: !!exclusao, intervaloMin: config.exclusao.intervaloMs / 60_000, termosNovos: config.assinatura.termosExclusaoDesde !== null }, "exclusao_teste.configuracao");
 }
 
 const app = criarApp({ config, verificacoes, projetos, catalogo, compatibilidade, comercial, linkPublico, producao, empresa, assinatura, creditosIa, conhecimento, autenticar });
@@ -87,6 +98,7 @@ async function encerrar(sinal: string) {
   limite.unref();
   await app.close();
   await pararConsumidor();
+  await pararExclusao();
   await encerrarBanco();
   process.exit(0);
 }

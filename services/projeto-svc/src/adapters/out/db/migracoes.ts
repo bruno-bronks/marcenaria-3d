@@ -617,4 +617,167 @@ CREATE INDEX projeto_criados ON projeto (tenant_id, criado_em);
 --    só o custo mudou (1 consulta = 10 décimos), e ele vem do core, não do banco.
 `,
   },
+  {
+    versao: 15,
+    nome: "exclusão da conta de teste nunca paga: organização, marca imutável, registro e função de exclusão (SPEC-007 R11a, Z47, ADR-0031)",
+    sql: `
+-- F8.2. Quem apaga é a função SECURITY DEFINER assinatura.excluir_conta_de_teste, dona = esquadro_dono (o papel das
+-- migrações). A aplicação (esquadro_app) continua sem DELETE nas tabelas append-only e só ganha EXECUTE nesta função,
+-- que confere de novo a regra (Z47) com a assinatura travada. O RLS continua forçado em todas as tabelas: o dono só
+-- enxerga, na política exclusao_teste, a empresa que a própria função marcou em app.exclusao_tenant.
+
+-- 1) Organização do Zitadel (o tenant é um UUIDv5 dela, sem volta): a remoção no cadastro-svc precisa do id.
+ALTER TABLE assinatura.assinatura ADD COLUMN organizacao text CHECK (organizacao ~ '^[0-9]{1,30}$');
+
+-- 2) A marca (e a organização) são gravadas na criação e nunca mudam (Z47). A aplicação já não tem UPDATE nessas
+--    colunas (GRANT por coluna da migração 8); o gatilho vale também para o dono.
+CREATE FUNCTION assinatura.marca_imutavel() RETURNS trigger LANGUAGE plpgsql AS $f$
+BEGIN
+  IF NEW.excluir_ao_fim_do_teste IS DISTINCT FROM OLD.excluir_ao_fim_do_teste OR NEW.organizacao IS DISTINCT FROM OLD.organizacao THEN
+    RAISE EXCEPTION 'assinatura: a marca de exclusão e a organização não mudam depois da criação' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $f$;
+CREATE TRIGGER marca_imutavel BEFORE UPDATE ON assinatura.assinatura FOR EACH ROW EXECUTE FUNCTION assinatura.marca_imutavel();
+
+-- 3) Registro mínimo de cada exclusão (auditoria, sem dados pessoais): empresa, organização, instante, motivo, se falta
+--    remover a organização no Zitadel e os ids das cobranças apagadas (order_nsu: para estornar um pagamento que chegue
+--    depois). Tabela de manutenção, sem dados de negócio: sem RLS; a aplicação lê e só marca o Zitadel como feito.
+CREATE TABLE assinatura.exclusoes_conta (
+  tenant_id           uuid        PRIMARY KEY,
+  organizacao         text        NOT NULL CHECK (organizacao ~ '^[0-9]{1,30}$'),
+  excluida_em         timestamptz NOT NULL DEFAULT now(),
+  motivo              text        NOT NULL CHECK (motivo IN ('teste_nao_pago')),
+  zitadel_pendente    boolean     NOT NULL DEFAULT true,
+  zitadel_removida_em timestamptz,
+  cobrancas           uuid[]      NOT NULL DEFAULT '{}',
+  CHECK (zitadel_pendente = (zitadel_removida_em IS NULL))
+);
+CREATE INDEX exclusoes_conta_pendentes ON assinatura.exclusoes_conta (excluida_em) WHERE zitadel_pendente;
+GRANT SELECT ON assinatura.exclusoes_conta TO esquadro_app;
+GRANT UPDATE (zitadel_pendente, zitadel_removida_em) ON assinatura.exclusoes_conta TO esquadro_app;
+
+-- 4) Conta excluída não renasce: o token de acesso ainda vale até 15 min, e o primeiro acesso criaria um teste novo.
+--    SQLSTATE próprio (EQ410) → 410 CONTA_EXCLUIDA na API.
+CREATE FUNCTION assinatura.conta_nao_excluida() RETURNS trigger LANGUAGE plpgsql AS $f$
+BEGIN
+  IF EXISTS (SELECT 1 FROM assinatura.exclusoes_conta e WHERE e.tenant_id = NEW.tenant_id) THEN
+    RAISE EXCEPTION 'conta excluída' USING ERRCODE = 'EQ410';
+  END IF;
+  RETURN NEW;
+END $f$;
+CREATE TRIGGER conta_nao_excluida BEFORE INSERT ON assinatura.assinatura FOR EACH ROW EXECUTE FUNCTION assinatura.conta_nao_excluida();
+
+-- 5) Visão do dono das tabelas durante a exclusão: SÓ a empresa em app.exclusao_tenant (vazia fora da função).
+--    WITH CHECK (false): por esta política o dono não insere nem altera nada.
+CREATE FUNCTION assinatura.tenant_em_exclusao() RETURNS uuid LANGUAGE sql STABLE AS $f$
+  SELECT nullif(current_setting('app.exclusao_tenant', true), '')::uuid
+$f$;
+DO $m$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'comercial.link_publico', 'producao.ordem_evento', 'producao.ordem', 'comercial.orcamento_evento', 'comercial.orcamento',
+    'public.op_log_recebido', 'public.projeto_revisao', 'public.projeto', 'catalogo.item_historico', 'catalogo.item',
+    'catalogo.compatibilidade', 'conhecimento.trecho', 'conhecimento.documento', 'empresa.perfil', 'public.outbox',
+    'assinatura.consumo_ia', 'assinatura.credito', 'assinatura.cobranca', 'assinatura.assinatura'
+  ] LOOP
+    EXECUTE format('CREATE POLICY exclusao_teste ON %s FOR ALL TO esquadro_dono USING (tenant_id = assinatura.tenant_em_exclusao()) WITH CHECK (false)', t);
+  END LOOP;
+END
+$m$;
+-- Candidatas (sem empresa definida): o dono lê só as assinaturas marcadas, e só pela função abaixo.
+CREATE POLICY candidatas_exclusao ON assinatura.assinatura FOR SELECT TO esquadro_dono USING (excluir_ao_fim_do_teste);
+
+-- 6) Candidatas à exclusão: marcadas, sem pagamento e com 24 h do fim do teste (a regra completa é conferida de novo,
+--    com a cortesia da configuração, na aplicação e dentro da função de exclusão).
+CREATE FUNCTION assinatura.candidatas_exclusao_teste(p_limite integer)
+  RETURNS TABLE (tenant_id uuid, organizacao text, fim_teste timestamptz)
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+    SELECT a.tenant_id, a.organizacao, a.fim_teste FROM assinatura.assinatura a
+    WHERE a.excluir_ao_fim_do_teste AND a.plano_pago IS NULL AND a.fim_pago IS NULL AND a.organizacao IS NOT NULL
+      AND a.fim_teste + interval '24 hours' <= now()
+    ORDER BY a.fim_teste LIMIT p_limite
+  $f$;
+REVOKE ALL ON FUNCTION assinatura.candidatas_exclusao_teste(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION assinatura.candidatas_exclusao_teste(integer) TO esquadro_app;
+
+-- 7) A exclusão (Z47). Resultado: 'excluida', 'repetida' (já excluída: apaga de novo o que tiver voltado, sem mexer no
+--    registro), 'empresa_ocupada' (a trava da empresa está com uma confirmação de pagamento — o pagamento vence — ou com
+--    outra exclusão) ou 'nao_excluivel'. Tudo numa transação: ou some tudo, ou nada.
+CREATE FUNCTION assinatura.excluir_conta_de_teste(p_tenant uuid, p_organizacao text, p_cortesia boolean)
+  RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE
+  -- Ordem das chaves estrangeiras (filhas antes das mães).
+  tabelas constant text[] := ARRAY[
+    'comercial.link_publico', 'producao.ordem_evento', 'producao.ordem', 'comercial.orcamento_evento', 'comercial.orcamento',
+    'public.op_log_recebido', 'public.projeto_revisao', 'public.projeto', 'catalogo.item_historico', 'catalogo.item',
+    'catalogo.compatibilidade', 'conhecimento.trecho', 'conhecimento.documento', 'empresa.perfil', 'public.outbox',
+    'assinatura.consumo_ia', 'assinatura.credito', 'assinatura.cobranca', 'assinatura.assinatura'];
+  faltando text;
+  a record;
+  v_cobrancas uuid[];
+  t text;
+  resultado text;
+BEGIN
+  -- Guarda: toda tabela com tenant_id precisa estar na lista. Tabela nova esquecida derruba a exclusão (nada apagado)
+  -- em vez de deixar dados da empresa para trás.
+  SELECT string_agg(x.nome, ', ') INTO faltando FROM (
+    SELECT n.nspname || '.' || c.relname AS nome FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    JOIN pg_attribute att ON att.attrelid = c.oid AND att.attname = 'tenant_id' AND NOT att.attisdropped
+    WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\\_%'
+  ) x WHERE x.nome <> ALL (tabelas || 'assinatura.exclusoes_conta'::text);
+  IF faltando IS NOT NULL THEN
+    RAISE EXCEPTION 'exclusão de conta: tabelas com tenant_id fora da lista: %', faltando;
+  END IF;
+  IF p_tenant IS NULL OR p_organizacao IS NULL THEN RETURN 'nao_excluivel'; END IF;
+
+  -- Uma confirmação de pagamento em andamento (trava compartilhada da empresa) vence: esta volta pula a empresa.
+  IF NOT pg_try_advisory_xact_lock(hashtextextended('esquadro:pagamento:' || p_tenant::text, 0)) THEN
+    RETURN 'empresa_ocupada';
+  END IF;
+
+  -- app.tenant_id: as políticas "isolamento" que valem para todos os papéis chamam tenant_atual(), que recusa sem ele.
+  PERFORM set_config('app.tenant_id', p_tenant::text, true);
+  PERFORM set_config('app.exclusao_tenant', p_tenant::text, true);
+
+  IF EXISTS (SELECT 1 FROM assinatura.exclusoes_conta e WHERE e.tenant_id = p_tenant) THEN
+    resultado := 'repetida';
+  ELSE
+    SELECT s.* INTO a FROM assinatura.assinatura s WHERE s.tenant_id = p_tenant FOR UPDATE;
+    IF NOT FOUND THEN
+      -- Outra execução excluiu enquanto esta esperava a trava da linha.
+      resultado := CASE WHEN EXISTS (SELECT 1 FROM assinatura.exclusoes_conta e WHERE e.tenant_id = p_tenant) THEN 'repetida' ELSE 'nao_excluivel' END;
+    ELSIF p_cortesia OR NOT a.excluir_ao_fim_do_teste OR a.plano_pago IS NOT NULL OR a.fim_pago IS NOT NULL
+       OR a.organizacao IS DISTINCT FROM p_organizacao OR now() < a.fim_teste + interval '24 hours'
+       OR EXISTS (SELECT 1 FROM assinatura.credito k WHERE k.tenant_id = p_tenant)
+       -- Link de pagamento pedido nas últimas 24 h: a pessoa está pagando; a exclusão espera o webhook.
+       OR EXISTS (SELECT 1 FROM assinatura.cobranca k WHERE k.tenant_id = p_tenant AND k.criada_em > now() - interval '24 hours') THEN
+      resultado := 'nao_excluivel';
+    ELSE
+      resultado := 'excluida';
+    END IF;
+  END IF;
+
+  IF resultado IN ('excluida', 'repetida') THEN
+    IF resultado = 'excluida' THEN
+      SELECT coalesce(array_agg(k.id ORDER BY k.criada_em), '{}') INTO v_cobrancas FROM assinatura.cobranca k WHERE k.tenant_id = p_tenant;
+    END IF;
+    FOREACH t IN ARRAY tabelas LOOP
+      EXECUTE format('DELETE FROM %s WHERE tenant_id = $1', t) USING p_tenant;
+    END LOOP;
+    IF resultado = 'excluida' THEN
+      INSERT INTO assinatura.exclusoes_conta (tenant_id, organizacao, motivo, cobrancas) VALUES (p_tenant, p_organizacao, 'teste_nao_pago', v_cobrancas);
+    END IF;
+  END IF;
+
+  PERFORM set_config('app.exclusao_tenant', '', true);
+  PERFORM set_config('app.tenant_id', '', true);
+  RETURN resultado;
+END $f$;
+REVOKE ALL ON FUNCTION assinatura.excluir_conta_de_teste(uuid, text, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION assinatura.excluir_conta_de_teste(uuid, text, boolean) TO esquadro_app;
+`,
+  },
 ];

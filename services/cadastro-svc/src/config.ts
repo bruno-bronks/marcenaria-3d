@@ -35,6 +35,11 @@ export interface Config {
   cadastro: ConfigCadastro | null;
   /** projeto-svc interno (http://projeto-svc:8080), para ler o limite de usuários do plano (ADR-0021 §5). Sem ele, convites falham fechados. */
   projetoSvcUrl: string | null;
+  /**
+   * F8.2 (ADR-0031): segredo compartilhado com o projeto-svc para a rota interna /interno/organizacoes/{id}
+   * (Secret cadastro-interno, opcional). Ausente = rota desligada (503); o resto do serviço funciona igual.
+   */
+  segredoInterno: string | null;
   /** Nomes (só os nomes) das variáveis ausentes ou inválidas. */
   faltando: string[];
 }
@@ -67,6 +72,13 @@ function lerUrlInterna(v: string | undefined): string | null {
   return v.trim();
 }
 
+/** Segredo interno: 32 a 256 caracteres ASCII visíveis. Inválido derruba a subida (erro de implantação, como a URL). */
+function lerSegredoInterno(v: string | undefined): string | null {
+  if (!v?.trim()) return null;
+  if (!/^[\x21-\x7e]{32,256}$/.test(v.trim())) throw new Error("CADASTRO_INTERNO_SEGREDO inválido (32 a 256 caracteres ASCII visíveis)");
+  return v.trim();
+}
+
 export function lerConfig(env: Record<string, string | undefined>): Config {
   const porta = Number(env.PORT ?? "8080");
   if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error(`PORT inválida: ${env.PORT}`);
@@ -95,6 +107,7 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
     porta,
     host: env.HOST ?? "0.0.0.0",
     projetoSvcUrl: lerUrlInterna(env.PROJETO_SVC_URL),
+    segredoInterno: lerSegredoInterno(env.CADASTRO_INTERNO_SEGREDO),
     nivelLog,
     versao: env.SERVICE_VERSION ?? "0.0.0-dev",
     cadastro: faltando.length === 0 && chave

@@ -6,6 +6,22 @@ import { comTenant } from "../../adapters/out/db/pool";
 
 export interface FatosAssinatura { fimTeste: number; planoPago: PlanoId | null; fimPago: number | null; excluirAoFimDoTeste: boolean }
 
+/**
+ * Gravado só na criação da assinatura (R9a, F8.2) e nunca mais alterado (Z47; gatilho marca_imutavel da migração 15):
+ * a organização do Zitadel (para a remoção no cadastro-svc) e a marca de exclusão ao fim do teste.
+ */
+export interface MarcaNaCriacao { organizacao: string | null; excluirAoFimDoTeste: boolean }
+export const SEM_MARCA: MarcaNaCriacao = { organizacao: null, excluirAoFimDoTeste: false };
+
+/** Insere a assinatura do primeiro acesso (R9a) se ainda não existe; numa conta excluída, o gatilho recusa (EQ410). */
+export async function garantirAssinatura(c: pg.PoolClient, tenant: string, agora: number, marca: MarcaNaCriacao): Promise<void> {
+  await c.query(`INSERT INTO assinatura.assinatura (tenant_id, fim_teste, organizacao, excluir_ao_fim_do_teste) VALUES ($1, $2, $3, $4)
+    ON CONFLICT (tenant_id) DO NOTHING`, [tenant, new Date(agora + TESTE_DIAS * DIA_MS), marca.organizacao, marca.excluirAoFimDoTeste]);
+}
+
+/** Chave da trava consultiva "pagamento em confirmação" da empresa; a função de exclusão usa a mesma (migração 15). */
+export const chaveTravaPagamento = (tenant: string) => `esquadro:pagamento:${tenant}`;
+
 export interface Cobranca { id: string; plano: PlanoId; ciclo: Ciclo; valor: number; url: string; criadaEm: string; creditada: boolean }
 export interface DadosCredito {
   cobrancaId: string; transacao: string; slug: string; valorPago: number; metodo: string | null; parcelas: number | null;
@@ -17,8 +33,8 @@ export type ResultadoCredito = "creditada" | "ja_creditada" | "transacao_reutili
 export const REAPROVEITAR_LINK_MS = 7 * DIA_MS;
 
 export interface RepositorioAssinatura {
-  /** Lê a assinatura; sem linha, cria com o teste de 7 dias a partir de `agora` (R9a). A marca de exclusão nasce false (F8.2). */
-  obterOuCriar(tenant: string, agora: number): Promise<FatosAssinatura>;
+  /** Lê a assinatura; sem linha, cria com o teste de 7 dias a partir de `agora` (R9a) e a marca dada (F8.2; padrão: sem marca). */
+  obterOuCriar(tenant: string, agora: number, marca?: MarcaNaCriacao): Promise<FatosAssinatura>;
   /** Link mais recente ainda não creditado e com menos de 7 dias (filtrado por plano e ciclo, se informados). */
   cobrancaPendente(tenant: string, agora: number, filtro?: { plano: PlanoId; ciclo: Ciclo }): Promise<Cobranca | null>;
   /** `criadaEm`: do mesmo relógio que `cobrancaPendente` usa (nunca o `now()` do banco: dois relógios divergem). */
@@ -28,6 +44,11 @@ export interface RepositorioAssinatura {
   empresaDaCobranca(id: string): Promise<string | null>;
   /** Z30: registra o crédito e estende a assinatura na MESMA transação; repetição não muda nada. */
   creditar(tenant: string, d: DadosCredito): Promise<ResultadoCredito>;
+  /**
+   * F8.2: segura a trava compartilhada "pagamento em confirmação" da empresa enquanto `fn` roda (consulta à InfinitePay
+   * e crédito). A rotina de exclusão pula a empresa enquanto a trava existir: o pagamento vence a exclusão.
+   */
+  comTravaDePagamento?<T>(tenant: string, fn: () => Promise<T>): Promise<T>;
 }
 
 interface LinhaCobranca { id: string; plano: string; ciclo: Ciclo; valor: number; url: string; criada_em: Date; creditada: boolean }
@@ -59,12 +80,32 @@ const daLinha = (l: Linha): FatosAssinatura => {
 };
 const COLUNAS_ASSINATURA = "fim_teste, plano_pago, fim_pago, excluir_ao_fim_do_teste";
 
+/**
+ * Confirmações com a trava ao mesmo tempo, por réplica. Cada uma segura uma conexão durante a consulta à InfinitePay e
+ * usa outra para creditar: sem teto, 5 confirmações juntas esgotariam o pool (max 5) e parariam a API inteira.
+ */
+const CONFIRMACOES_SIMULTANEAS = 2;
+
+function criarFila(maximo: number) {
+  let ativos = 0;
+  const espera: (() => void)[] = [];
+  return async <T>(fn: () => Promise<T>): Promise<T> => {
+    if (ativos >= maximo) await new Promise<void>((r) => espera.push(r));   // a vaga passa direto para quem espera
+    else ativos++;
+    try { return await fn(); }
+    finally {
+      const proximo = espera.shift();
+      if (proximo) proximo(); else ativos--;
+    }
+  };
+}
+
 export function criarRepositorioAssinatura(pool: pg.Pool): RepositorioAssinatura {
+  const naFila = criarFila(CONFIRMACOES_SIMULTANEAS);
   return {
-    obterOuCriar: (tenant, agora) => comTenant(pool, tenant, async (c) => {
+    obterOuCriar: (tenant, agora, marca = SEM_MARCA) => comTenant(pool, tenant, async (c) => {
       // ON CONFLICT: dois primeiros acessos simultâneos criam uma linha só, e os dois leem a mesma.
-      await c.query("INSERT INTO assinatura.assinatura (tenant_id, fim_teste) VALUES ($1, $2) ON CONFLICT (tenant_id) DO NOTHING",
-        [tenant, new Date(agora + TESTE_DIAS * DIA_MS)]);
+      await garantirAssinatura(c, tenant, agora, marca);
       const { rows } = await c.query<Linha>(`SELECT ${COLUNAS_ASSINATURA} FROM assinatura.assinatura`);
       return daLinha(rows[0]!);
     }),
@@ -122,5 +163,21 @@ export function criarRepositorioAssinatura(pool: pg.Pool): RepositorioAssinatura
         throw e;
       }
     },
+
+    comTravaDePagamento: (tenant, fn) => naFila(async () => {
+      // Conexão própria, fora de transação: a trava de sessão dura a confirmação inteira (inclusive a consulta HTTP).
+      const c = await pool.connect();
+      let descartar = true;   // conexão com trava de sessão presa nunca volta ao pool
+      try {
+        await c.query("SELECT pg_advisory_lock_shared(hashtextextended($1, 0))", [chaveTravaPagamento(tenant)]);
+        try { return await fn(); }
+        finally {
+          await c.query("SELECT pg_advisory_unlock_shared(hashtextextended($1, 0))", [chaveTravaPagamento(tenant)])
+            .then(() => { descartar = false; }, () => undefined);
+        }
+      } finally {
+        c.release(descartar);
+      }
+    }),
   };
 }

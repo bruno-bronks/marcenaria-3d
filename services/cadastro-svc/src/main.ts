@@ -9,6 +9,7 @@ import { criarEquipe } from "./application/equipe";
 import { limitesDosConvites } from "./application/limites";
 import { autenticadorOidc } from "@esquadro/identidade";
 import { criarLeitorDeLimite, ProjetoSvcIndisponivel } from "./adapters/out/projeto-svc";
+import { criarRemocaoDeOrganizacao } from "./application/remocao-conta";
 
 const config = lerConfig(process.env);
 const c = config.cadastro;
@@ -26,6 +27,8 @@ const app = criarApp({
     limiteUsuarios: config.projetoSvcUrl ? criarLeitorDeLimite({ url: config.projetoSvcUrl }) : async () => { throw new ProjetoSvcIndisponivel(0); },
   }) : null,
   autenticar: c ? autenticadorOidc({ issuer: c.zitadelUrl, audiencia: c.projetoId }) : null,
+  // F8.2: remoção da organização de conta de teste excluída, pela rota interna (só com o Secret cadastro-interno).
+  remocao: c && zitadel ? criarRemocaoDeOrganizacao({ zitadel, orgDonaId: c.orgDonaId }) : null,
   pronto: async () => { await zitadel?.token(); return zitadel !== null; },
 });
 

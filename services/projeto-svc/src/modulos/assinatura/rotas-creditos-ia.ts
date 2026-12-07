@@ -1,4 +1,4 @@
-// Consultas de IA (contrato 1.27.0; SPEC-006 R6 v1.8, R17; ADR-0023 §6–7). A empresa vem SEMPRE do token.
+// Consultas de IA (contrato 1.28.0; SPEC-006 R6 v1.8, R17; ADR-0023 §6–7). A empresa vem SEMPRE do token.
 // O caminho e os campos continuam "créditos" no contrato (compatibilidade); na tela, "consultas de IA".
 // - GET /v1/creditos-ia: todos os papéis leem o saldo do mês.
 // - /interno/creditos-ia/*: só o ia-svc chama (o BFF só repassa /v1/*; NetworkPolicy), com o token do usuário.
@@ -36,7 +36,7 @@ export function registrarRotasCreditosIa(raiz: FastifyInstance, deps: { servico:
     const semPermissao = (reply: FastifyReply) => problema(reply, 403, "SEM_PERMISSAO", "Seu papel não permite este uso da IA");
     const soPerguntas = (id: Identidade) => !podeEscreverProjetos(id) && id.papeis.includes("producao");
 
-    app.get("/v1/creditos-ia", async (req) => corpoCreditosIa(await servico.saldo(quem(req).tenant)));
+    app.get("/v1/creditos-ia", async (req) => corpoCreditosIa(await servico.saldo(quem(req).tenant, quem(req).organizacao)));
 
     app.post<{ Body: { execucaoId: string; tipo: TipoUsoIa } }>("/interno/creditos-ia/consumos", {
       bodyLimit: 4 * 1024,
@@ -45,7 +45,7 @@ export function registrarRotasCreditosIa(raiz: FastifyInstance, deps: { servico:
     }, async (req, reply) => {
       const id = quem(req);
       if (!podeEscreverProjetos(id) && !(soPerguntas(id) && req.body.tipo === "pergunta")) return semPermissao(reply);
-      const r = await servico.debitar(id.tenant, req.body.execucaoId.toLowerCase(), req.body.tipo);
+      const r = await servico.debitar(id.tenant, req.body.execucaoId.toLowerCase(), req.body.tipo, id.organizacao);
       req.log.info({ execucao: req.body.execucaoId, tipo: req.body.tipo, resultado: r.resultado, restantes: r.saldo.restantes }, "ia.creditos.debito");
       if (r.resultado === "expirado") return planoExpirado(reply, "ia", r.saldo.jaPagou);
       if (r.resultado === "sem_saldo") {

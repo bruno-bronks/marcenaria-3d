@@ -32,12 +32,28 @@ env:
   # F3.5b (ADR-0021 §6): InfiniteTag da conta da Bronks Technology (CNPJ), sem o $. Pública: só cria links e confirma.
   INFINITEPAY_HANDLE: bruno-fernandes-x3v
   APP_URL: https://marcenaria.bronks.ia.br   # retorno do navegador e webhook da cobrança
+  # F8.2 (SPEC-007 R11a, ADR-0031): exclusão da conta de teste nunca paga. DESLIGADA. Para ligar (runbook
+  # docs/12-observabilidade/runbooks/rb-exclusao-teste.md): Termos novos aprovados e publicados, COBRANCA_HABILITADA=true,
+  # Secret cadastro-interno criado e, no mesmo commit, TERMOS_EXCLUSAO_DESDE (instante da publicação, com fuso) e
+  # EXCLUSAO_TESTE_HABILITADA: "true". O serviço recusa subir com a exclusão ligada e algum desses faltando.
+  EXCLUSAO_TESTE_HABILITADA: "false"
+  # TERMOS_EXCLUSAO_DESDE: "2026-12-20T12:00:00-03:00"   # só depois da publicação dos Termos v2026-12 (F8.3)
+  EXCLUSAO_TESTE_INTERVALO_MIN: "15"
+  CADASTRO_SVC_URL: http://cadastro-svc   # rota interna DELETE /interno/organizacoes/{id} (Service, porta 80)
 # Postgres nativo da VPS (ADR-0014): credenciais só no Secret criado pelo preparar-postgres.sh
 envDeSecret:
   - { nome: DATABASE_URL, secret: postgres-projeto, chave: DATABASE_URL }
   - { nome: MIGRATION_DATABASE_URL, secret: postgres-projeto, chave: MIGRATION_DATABASE_URL }
   - { nome: OIDC_AUDIENCE, secret: bff-oidc, chave: ZITADEL_PROJECT_ID }
+  # F8.2: segredo compartilhado com o cadastro-svc (criado pelo dono da VPS com openssl rand). Opcional: sem o Secret o
+  # pod sobe normalmente enquanto a exclusão estiver desligada; ligada sem ele, o serviço recusa subir.
+  - { nome: CADASTRO_INTERNO_SEGREDO, secret: cadastro-interno, chave: SEGREDO, opcional: true }
 saidaPara:
+  - to:
+      - podSelector:
+          matchLabels: { app.kubernetes.io/name: cadastro-svc }   # F8.2: remoção da organização (rota interna)
+    ports:
+      - { port: 8080, protocol: TCP }
   - to:
       - ipBlock: { cidr: 10.42.0.1/32 }     # Postgres do host, pelo gateway da rede de pods
     ports:

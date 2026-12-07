@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { describe, expect, it, vi } from "vitest";
 import {
-  MENSAGEM_CONFIRMACAO, criarAssinaturaApi, diasAte, lerRetornoPagamento, limite, nomePlano, preco, resumoDaSituacao, textoDaExpirada, textoDoAviso, urlSemRetorno, usoDe,
+  MENSAGEM_CONFIRMACAO, criarAssinaturaApi, dataHoraBrasilia, diasAte, textoDaExclusao, lerRetornoPagamento, limite, nomePlano, preco, resumoDaSituacao, textoDaExpirada, textoDoAviso, urlSemRetorno, usoDe,
   type Assinatura,
 } from "../src/lib/assinatura";
 import PainelPlano from "../src/ui/PainelPlano.svelte";
@@ -11,6 +11,7 @@ import { criarConta } from "../src/lib/conta.svelte";
 import { criarEditor } from "../src/lib/editor.svelte";
 import { abrirArmazem } from "../src/lib/persistencia";
 import { calcularResumo } from "../src/lib/calculo";
+import { DIA_MS, avisoDaAssinatura, exclusaoPrevista, novaAssinatura, planoEfetivo } from "@esquadro/core";
 import type { ServicoSessao } from "../src/lib/sessao";
 
 const resp = (status: number, corpo: unknown = {}) =>
@@ -59,6 +60,54 @@ describe("lib/assinatura", () => {
     expect(textoDaExpirada(teste, false)).toBe("Seu teste acabou. Peça ao dono da empresa para assinar um plano e continuar criando projetos.");
     expect(textoDaExpirada(base({ plano: null, situacao: "expirada", planoPago: "prata" }), true))
       .toBe("O plano Prata venceu e a carência de 7 dias acabou. Assine um plano para continuar criando projetos.");
+  });
+
+  it("data e hora da exclusão sempre no fuso de Brasília (UTC−3), qualquer que seja o fuso do navegador", () => {
+    expect(dataHoraBrasilia("2026-12-13T17:30:00.000Z")).toBe("13/12/2026 às 14:30");
+    expect(dataHoraBrasilia("2026-12-14T02:05:00.000Z")).toBe("13/12/2026 às 23:05");
+    expect(dataHoraBrasilia("2027-01-01T03:00:00.000Z")).toBe("01/01/2027 às 00:00");
+  });
+
+  describe("conta de teste que será apagada (R11a, F8.2): avisos por dia e por papel", () => {
+    // Resposta do servidor em cada instante, calculada com o MESMO core (aviso só para o dono; exclusaoEm para todos).
+    const T0 = Date.UTC(2026, 11, 15, 17, 30);   // 15/12/2026 14:30 em Brasília
+    const marcada = novaAssinatura(T0, false, true);
+    const resposta = (t: number, dono: boolean): Assinatura => {
+      const e = planoEfetivo(marcada, t);
+      const aviso = avisoDaAssinatura(marcada, t);
+      const em = exclusaoPrevista(marcada);
+      return base({
+        plano: e.plano as Assinatura["plano"], situacao: e.situacao, fimTeste: new Date(marcada.fimTeste).toISOString(),
+        aviso: dono && aviso ? { tipo: aviso.tipo, ate: new Date(aviso.ate).toISOString() } : null, exclusaoEm: em === null ? null : new Date(em).toISOString(),
+      });
+    };
+    const faixa = (t: number, dono: boolean) => { const a = resposta(t, dono); return textoDaExclusao(a, dono, t) ?? textoDaExpirada(a, dono) ?? textoDoAviso(a, t); };
+
+    it("dias 1 a 4: nada; do 5º dia até o fim do teste: o dono vê o fim do teste e o pedido para assinar", () => {
+      for (const d of [0, 1, 2, 3, 3.99]) expect([d, faixa(T0 + d * DIA_MS, true)]).toEqual([d, null]);
+      for (const d of [4, 5, 6, 6.99]) {
+        expect([d, faixa(T0 + d * DIA_MS, true)]).toEqual([d, "Seu teste termina em 22/12/2026 às 14:30 (horário de Brasília). Assine um plano para manter seus projetos."]);
+        expect([d, faixa(T0 + d * DIA_MS, false)]).toEqual([d, null]);   // aviso de cobrança é para quem paga (R11)
+      }
+    });
+
+    it("últimas 24 h (teste acabou): faixa da exclusão com data e hora de Brasília — dono assina; os outros falam com o dono", () => {
+      for (const d of [7, 7.5, 7.99]) {
+        expect([d, faixa(T0 + d * DIA_MS, true)]).toEqual([d, "Sua conta e todos os dados serão apagados em 23/12/2026 às 14:30 (horário de Brasília). Assine agora para mantê-los."]);
+        expect([d, faixa(T0 + d * DIA_MS, false)]).toEqual([d,
+          "A conta da empresa e todos os dados serão apagados em 23/12/2026 às 14:30 (horário de Brasília). Fale com o dono da empresa para assinar um plano e mantê-los."]);
+      }
+      // Passou da hora (a rotina roda a cada 15 min): sem data no passado.
+      expect(faixa(T0 + 8.01 * DIA_MS, true)).toBe("Sua conta e todos os dados serão apagados a qualquer momento. Assine agora para mantê-los.");
+    });
+
+    it("sem a marca (conta antiga) ou já paga: os textos de sempre, sem falar em apagar", () => {
+      const antiga = base({ aviso: { tipo: "teste_acabando", ate: "2026-11-13T15:00:00.000Z" }, exclusaoEm: null });
+      expect(textoDoAviso(antiga, AGORA)).toMatch(/nada é apagado/);
+      expect(textoDaExclusao(base({ plano: null, situacao: "expirada", exclusaoEm: null }), true)).toBeNull();
+      expect(textoDaExclusao(base({ plano: null, situacao: "expirada" }), true)).toBeNull();   // resposta antiga, sem o campo
+      expect(textoDaExclusao(base({ exclusaoEm: "2026-11-20T15:00:00.000Z" }), true, AGORA)).toBeNull();   // ainda em teste: só o aviso do 5º dia
+    });
   });
 
   it("api: 402 vira a mensagem do servidor; arquivar e desarquivar usam POST", async () => {

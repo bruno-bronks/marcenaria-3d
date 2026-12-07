@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
-  CARENCIA_DIAS, DIA_MS, EXCLUSAO_ESPERA_MS, IDS_PLANO, PLANOS_PADRAO, avisoDaAssinatura, creditar, excluivel, inicioDoMesEmBrasilia,
+  CARENCIA_DIAS, DIA_MS, EXCLUSAO_ESPERA_MS, IDS_PLANO, PLANOS_PADRAO, avisoDaAssinatura, creditar, excluivel, exclusaoPrevista, inicioDoMesEmBrasilia,
   limiteDoRecurso, planoEfetivo, planoPorId, somarMeses, verificarCrescimento, type Assinatura, type Ciclo, type PlanoId, type Recurso,
 } from "../src";
 
@@ -125,6 +125,17 @@ describe("Z47 — excluível (parte pura)", () => {
     fc.assert(fc.property(arbAssinatura, arbAgora, arbPlano, arbCiclo, fc.integer({ min: 0, max: 2000 * DIA_MS }), (a, t, p, c, d) => {
       const paga = creditar({ ...a, cortesia: false }, p, c, t, PLANOS_PADRAO);
       expect(excluivel(paga, t + d)).toBe(false);
+    }));
+  });
+
+  it("exclusaoPrevista (aviso do app, F8.2) é o primeiro instante excluível; null ⇔ nunca excluível por esta regra", () => {
+    fc.assert(fc.property(arbAssinatura, arbAgora, (a, t) => {
+      const em = exclusaoPrevista(a);
+      if (em === null) expect(excluivel(a, t)).toBe(false);
+      else {
+        expect(em).toBe(a.fimTeste + EXCLUSAO_ESPERA_MS);
+        expect(excluivel(a, t)).toBe(t >= em);
+      }
     }));
   });
 

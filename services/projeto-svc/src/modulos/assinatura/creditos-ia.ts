@@ -4,11 +4,12 @@
 // (FOR UPDATE), então débitos concorrentes da mesma empresa são serializados e a soma do mês nunca passa do limite.
 import type pg from "pg";
 import {
-  CUSTO_IA_DECIMOS, TESTE_DIAS, DIA_MS, limiteIaDecimos, mesDeReferenciaIa, planoDoIdGravado, planoEfetivo, planoPorId,
+  CUSTO_IA_DECIMOS, limiteIaDecimos, mesDeReferenciaIa, planoDoIdGravado, planoEfetivo, planoPorId,
   type PlanoId, type TipoUsoIa,
 } from "@esquadro/core";
 import { comTenant } from "../../adapters/out/db/pool";
-import type { ConfigAssinatura } from "./servico";
+import { marcaNaCriacao, type ConfigAssinatura } from "./servico";
+import { garantirAssinatura } from "./repositorio";
 
 export interface SaldoIa {
   /** null = situação expirada (sem plano, limite 0). */
@@ -34,12 +35,11 @@ interface LinhaAssinatura { fim_teste: Date; plano_pago: string | null; fim_pago
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function criarServicoCreditosIa({ pool, config, agora = Date.now }: {
-  pool: pg.Pool; config: Pick<ConfigAssinatura, "planos" | "cortesia">; agora?: () => number;
+  pool: pg.Pool; config: Pick<ConfigAssinatura, "planos" | "cortesia" | "termosExclusaoDesde">; agora?: () => number;
 }) {
   /** Dentro da transação da empresa: garante a linha da assinatura (R9a), opcionalmente trava, e calcula o saldo do mês. */
-  async function saldoNaTransacao(c: pg.PoolClient, tenant: string, t: number, travar: boolean): Promise<SaldoIa & { mes: string }> {
-    await c.query("INSERT INTO assinatura.assinatura (tenant_id, fim_teste) VALUES ($1, $2) ON CONFLICT (tenant_id) DO NOTHING",
-      [tenant, new Date(t + TESTE_DIAS * DIA_MS)]);
+  async function saldoNaTransacao(c: pg.PoolClient, tenant: string, t: number, travar: boolean, organizacao?: string): Promise<SaldoIa & { mes: string }> {
+    await garantirAssinatura(c, tenant, t, marcaNaCriacao(config, tenant, organizacao, t));
     const a = (await c.query<LinhaAssinatura>(`SELECT fim_teste, plano_pago, fim_pago FROM assinatura.assinatura${travar ? " FOR UPDATE" : ""}`)).rows[0]!;
     const planoPago = planoDoIdGravado(a.plano_pago);   // ids antigos mapeados (ADR-0031 §1)
     const efetivo = planoEfetivo({ cortesia: config.cortesia.has(tenant), fimTeste: a.fim_teste.getTime(), planoPago, fimPago: planoPago === null ? null : a.fim_pago?.getTime() ?? null }, t);
@@ -53,16 +53,16 @@ export function criarServicoCreditosIa({ pool, config, agora = Date.now }: {
 
   return {
     /** Saldo do mês corrente (Brasília). */
-    saldo: (tenant: string) => comTenant(pool, tenant, async (c) => semMes(await saldoNaTransacao(c, tenant, agora(), false))),
+    saldo: (tenant: string, organizacao?: string) => comTenant(pool, tenant, async (c) => semMes(await saldoNaTransacao(c, tenant, agora(), false, organizacao))),
 
     /**
      * Z38 / Debitar: execução já registrada → repetição (nada muda); sem plano → expirado; sem saldo → recusa (nada muda);
      * senão registra.
      * Tudo numa transação com a assinatura da empresa travada.
      */
-    debitar: (tenant: string, execucaoId: string, tipo: TipoUsoIa): Promise<ResultadoDebito> => comTenant(pool, tenant, async (c) => {
+    debitar: (tenant: string, execucaoId: string, tipo: TipoUsoIa, organizacao?: string): Promise<ResultadoDebito> => comTenant(pool, tenant, async (c) => {
       const t = agora();
-      const s = await saldoNaTransacao(c, tenant, t, true);
+      const s = await saldoNaTransacao(c, tenant, t, true, organizacao);
       const ja = await c.query("SELECT 1 FROM assinatura.consumo_ia WHERE execucao_id = $1", [execucaoId]);
       if (ja.rowCount) return { resultado: "repetido", saldo: semMes(s) };
       if (s.plano === null) return { resultado: "expirado", saldo: semMes(s) };

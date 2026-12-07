@@ -35,7 +35,7 @@ beforeAll(async () => {
     await c.query(`INSERT INTO assinatura.consumo_ia (tenant_id, execucao_id, tipo, decimos, mes, criado_em) VALUES
       ($1, '20000000-0000-4000-8000-000000000001', 'pergunta', 2, '2026-11', now())`, [T1]);
   });
-  const r = await migrar(urlDono());
+  const r = await migrar(urlDono(), MIGRACOES.filter((m) => m.versao <= 14));
   expect(r.aplicadas).toEqual([14]);
 });
 

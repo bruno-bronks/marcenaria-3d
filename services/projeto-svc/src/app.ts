@@ -79,8 +79,8 @@ export function criarApp({ config, verificacoes, projetos, catalogo, compatibili
   app.get("/v1/info", async () => ({ servico: NOME_SERVICO, versao: config.versao, coreVersion: CORE_VERSION }));
 
   // Limite de projetos novos no mês do plano efetivo (R9c, Z48), quando o módulo de assinatura está ligado.
-  const limiteDeProjetos = assinatura ? async (tenant: string) => {
-    const e = await assinatura.estado(tenant);
+  const limiteDeProjetos = assinatura ? async (tenant: string, organizacao?: string) => {
+    const e = await assinatura.estado(tenant, organizacao);
     const mes = mesDeReferenciaIa(e.instante);
     return {
       plano: e.plano ? { id: e.plano.id, nome: e.plano.nome } : null,
@@ -106,6 +106,8 @@ export function criarApp({ config, verificacoes, projetos, catalogo, compatibili
 
   app.setErrorHandler((err: { statusCode?: number; message: string; validation?: unknown }, req, reply) => {
     if (err.validation) return problema(reply, 422, "REQUISICAO_INVALIDA", "Requisição inválida", err.message);
+    // F8.2: o gatilho conta_nao_excluida (migração 15) recusa recriar a assinatura de uma conta excluída (R11a).
+    if ((err as { code?: string }).code === "EQ410") return problema(reply, 410, "CONTA_EXCLUIDA", "Esta conta foi excluída", "O teste terminou sem assinatura e os dados da empresa foram apagados.");
     const status = err.statusCode && err.statusCode >= 400 && err.statusCode < 500 ? err.statusCode : 500;
     if (status === 500) {
       req.log.error({ err }, "erro inesperado");

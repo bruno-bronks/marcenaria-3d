@@ -2,9 +2,9 @@
 // projetos novos no mês (Z48) e, pelo cadastro-svc, para o limite de usuários (ADR-0021 §5).
 import { randomUUID } from "node:crypto";
 import {
-  NOME_CICLO, avisoDaAssinatura, planoEfetivo, planoPorId, valorDoCiclo, type Assinatura, type Aviso, type Ciclo, type Efetivo, type Plano, type PlanoId,
+  NOME_CICLO, avisoDaAssinatura, exclusaoPrevista, planoEfetivo, planoPorId, valorDoCiclo, type Assinatura, type Aviso, type Ciclo, type Efetivo, type Plano, type PlanoId,
 } from "@esquadro/core";
-import type { Cobranca, RepositorioAssinatura, ResultadoCredito } from "./repositorio";
+import type { Cobranca, MarcaNaCriacao, RepositorioAssinatura, ResultadoCredito } from "./repositorio";
 import type { InfinitePay } from "./infinitepay";
 
 export interface ConfigAssinatura {
@@ -14,6 +14,21 @@ export interface ConfigAssinatura {
   cobrancaHabilitada: boolean;
   /** Origem pública do app (https://marcenaria.bronks.ia.br): retorno do navegador e webhook da cobrança. */
   urlApp: string | null;
+  /**
+   * F8.2 (R9a, R11a): instante (ms) de publicação dos Termos com a exclusão em 24 h (TERMOS_EXCLUSAO_DESDE). Assinatura
+   * criada a partir dele nasce com a marca; ausente ou null = ninguém é marcado.
+   */
+  termosExclusaoDesde?: number | null;
+}
+
+/**
+ * Marca gravada no primeiro acesso (R9a, F8.2): `excluirAoFimDoTeste` só com os Termos novos em vigor no instante da
+ * criação, fora da cortesia e com a organização conhecida (sem ela não há como remover a conta no Zitadel).
+ */
+export function marcaNaCriacao(config: Pick<ConfigAssinatura, "cortesia" | "termosExclusaoDesde">, tenant: string, organizacao: string | undefined, agora: number): MarcaNaCriacao {
+  const org = organizacao && /^[0-9]{1,30}$/.test(organizacao) ? organizacao : null;
+  const desde = config.termosExclusaoDesde ?? null;
+  return { organizacao: org, excluirAoFimDoTeste: org !== null && desde !== null && agora >= desde && !config.cortesia.has(tenant) };
 }
 
 /** Recusa ao pedir cobrança, já com o código do contrato 1.13.0. */
@@ -23,8 +38,11 @@ export class ErroCobranca extends Error {
 
 export type ResultadoConfirmacao = ResultadoCredito | "nao_confirmada" | "desconhecida";
 
-/** `plano` null = situação expirada (sem plano). `instante`: o "agora" usado no cálculo (mesmo relógio do mês, Z48). */
-export interface EstadoAssinatura { fatos: Assinatura; efetivo: Efetivo; plano: Plano | null; aviso: Aviso; instante: number }
+/**
+ * `plano` null = situação expirada (sem plano). `instante`: o "agora" usado no cálculo (mesmo relógio do mês, Z48).
+ * `exclusaoEm`: R11a, quando a conta de teste nunca paga pode ser excluída (null = a regra não vale para ela).
+ */
+export interface EstadoAssinatura { fatos: Assinatura; efetivo: Efetivo; plano: Plano | null; aviso: Aviso; instante: number; exclusaoEm: number | null }
 
 export function criarServicoAssinatura({ repo, config, infinitepay = null, agora = Date.now }: {
   repo: RepositorioAssinatura; config: ConfigAssinatura; infinitepay?: InfinitePay | null; agora?: () => number;
@@ -34,14 +52,15 @@ export function criarServicoAssinatura({ repo, config, infinitepay = null, agora
     repo,
 
     /** R10: cria (ou reaproveita por 7 dias) o link de pagamento do plano e ciclo. */
-    async pedirCobranca(tenant: string, plano: PlanoId, ciclo: Ciclo): Promise<Cobranca> {
+    async pedirCobranca(tenant: string, plano: PlanoId, ciclo: Ciclo, organizacao?: string): Promise<Cobranca> {
       if (!config.cobrancaHabilitada || !infinitepay || !config.urlApp) {
         throw new ErroCobranca(409, "COBRANCA_DESABILITADA", "A assinatura pelo app ainda não está aberta");
       }
       const p = planoPorId(config.planos, plano);
       const valor = valorDoCiclo(p, ciclo);
       if (valor === null) throw new ErroCobranca(422, "COBRANCA_PLANO_INVALIDO", "Este plano não tem cobrança nesse ciclo");
-      await repo.obterOuCriar(tenant, agora());
+      const t0 = agora();
+      await repo.obterOuCriar(tenant, t0, marcaNaCriacao(config, tenant, organizacao, t0));
       const pendente = await repo.cobrancaPendente(tenant, agora(), { plano, ciclo });
       if (pendente && pendente.valor === valor) return pendente;   // preço mudou desde o link? então nasce outro
       const id = randomUUID();
@@ -65,23 +84,34 @@ export function criarServicoAssinatura({ repo, config, infinitepay = null, agora
       if (!k) return "desconhecida";
       if (k.creditada) return "ja_creditada";
       if (!infinitepay) throw new Error("cobrança existente sem InfinitePay configurada");
-      const v = await infinitepay.verificar(cobrancaId, transacao, slug);   // lança InfinitePayIndisponivel → 503
-      if (!(v.success && v.paid && v.amount === k.valor)) return "nao_confirmada";
-      return repo.creditar(tenant, {
-        cobrancaId, transacao, slug, valorPago: v.paidAmount ?? v.amount, metodo: v.captureMethod,
-        parcelas: v.installments !== null && v.installments >= 1 && v.installments <= 12 ? v.installments : null,
-        origem, agora: agora(), planos: config.planos,
-      });
+      const ip = infinitepay;
+      // F8.2: enquanto a confirmação roda, a rotina de exclusão do teste pula esta empresa (o pagamento vence).
+      const confirmarComTrava = async (): Promise<ResultadoConfirmacao> => {
+        const v = await ip.verificar(cobrancaId, transacao, slug);   // lança InfinitePayIndisponivel → 503
+        if (!(v.success && v.paid && v.amount === k.valor)) return "nao_confirmada";
+        // A exclusão pode ter vencido a corrida antes desta trava: a cobrança sumiu junto com a empresa.
+        if (!(await repo.obterCobranca(tenant, cobrancaId))) return "desconhecida";
+        return repo.creditar(tenant, {
+          cobrancaId, transacao, slug, valorPago: v.paidAmount ?? v.amount, metodo: v.captureMethod,
+          parcelas: v.installments !== null && v.installments >= 1 && v.installments <= 12 ? v.installments : null,
+          origem, agora: agora(), planos: config.planos,
+        });
+      };
+      return repo.comTravaDePagamento ? repo.comTravaDePagamento(tenant, confirmarComTrava) : confirmarComTrava();
     },
 
-    async estado(tenant: string): Promise<EstadoAssinatura> {
+    /** `organizacao` (do token): gravada com a marca de exclusão se esta leitura criar a assinatura (R9a, F8.2). */
+    async estado(tenant: string, organizacao?: string): Promise<EstadoAssinatura> {
       const t = agora();
-      const f = await repo.obterOuCriar(tenant, t);
+      const f = await repo.obterOuCriar(tenant, t, marcaNaCriacao(config, tenant, organizacao, t));
       const fatos: Assinatura = {
         cortesia: config.cortesia.has(tenant), fimTeste: f.fimTeste, planoPago: f.planoPago, fimPago: f.fimPago, excluirAoFimDoTeste: f.excluirAoFimDoTeste,
       };
       const efetivo = planoEfetivo(fatos, t);
-      return { fatos, efetivo, plano: efetivo.plano === null ? null : planoPorId(config.planos, efetivo.plano), aviso: avisoDaAssinatura(fatos, t), instante: t };
+      return {
+        fatos, efetivo, plano: efetivo.plano === null ? null : planoPorId(config.planos, efetivo.plano), aviso: avisoDaAssinatura(fatos, t), instante: t,
+        exclusaoEm: exclusaoPrevista(fatos),
+      };
     },
   };
 }

@@ -105,6 +105,16 @@ export function excluivel(a: Assinatura, agora: number): boolean {
     && agora >= a.fimTeste + EXCLUSAO_ESPERA_MS;
 }
 
+/**
+ * R11a (F8.2): instante a partir do qual a conta de teste nunca paga pode ser excluída (fim do teste + 24 h), para os
+ * avisos do app; null quando a regra não vale para ela (sem a marca, cortesia ou já pagou). Não depende da chave
+ * EXCLUSAO_TESTE_HABILITADA: a marca só nasce para quem aceitou os Termos novos.
+ */
+export function exclusaoPrevista(a: Assinatura): number | null {
+  return a.excluirAoFimDoTeste === true && !a.cortesia && a.planoPago === null && a.fimPago === null
+    ? a.fimTeste + EXCLUSAO_ESPERA_MS : null;
+}
+
 export function planoPorId(planos: readonly Plano[], id: PlanoId): Plano {
   const p = planos.find((x) => x.id === id);
   if (!p) throw new Error(`plano desconhecido: ${id}`);

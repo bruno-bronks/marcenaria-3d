@@ -593,6 +593,7 @@ excluivel(a, t) = a.excluirAoFimDoTeste ∧ ¬ a.cortesia ∧ nuncaPagou a ∧ t
 ```
 
 - Z47 é testado com empresas aleatórias (cortesia, pagas, antigas sem a marca, em teste, com o teste vencido há menos e há mais de 24 h): só as excluíveis somem, as vizinhas ficam intactas e rodar duas vezes dá o mesmo estado.
+- Implementação (F8.2): `excluir` é a função `assinatura.excluir_conta_de_teste` (migração 15). Ela avalia `excluivel` de novo com a assinatura travada. `nuncaPagou a` quer dizer sem plano pago e sem crédito registrado. `dadosDe` cobre toda tabela com `tenant_id`: se uma tabela ficar fora da lista, a função recusa. Uma confirmação de pagamento em andamento (trava da empresa) faz `excluir (e, t) = s`, sem efeito nesta volta.
 
 ### Flecha de prateleira (SPEC-001 R20–R25)
 

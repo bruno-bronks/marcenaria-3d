@@ -13,6 +13,7 @@ import { CadastroIndisponivel, type SagaCadastro } from "./application/cadastro"
 import type { Limitador } from "./application/limites";
 import { TokenInvalido, type Autenticador, type Identidade } from "@esquadro/identidade";
 import { ErroEquipe, ErroLimitePlano, ErroPlanoExpirado, type Ator, type Equipe, type Papel } from "./application/equipe";
+import { OrganizacaoProtegida, RemocaoIndisponivel, segredoConfere, segredoDoCabecalho, type RemocaoDeOrganizacao } from "./application/remocao-conta";
 
 export const NOME_SERVICO = "cadastro-svc";
 export const MENSAGEM_ACEITO = "Se o e-mail puder ser usado, você vai receber um convite para definir a senha.";
@@ -34,6 +35,8 @@ export interface Dependencias {
   /** Equipe (F3.4d): ausentes quando falta configuração → as rotas /v1/equipe respondem 503. */
   equipe?: Equipe | null;
   autenticar?: Autenticador | null;
+  /** F8.2: remoção da organização de uma conta de teste excluída (rota interna do projeto-svc); ausente → 503. */
+  remocao?: RemocaoDeOrganizacao | null;
   /** Prontidão: o token do Zitadel pode ser obtido. */
   pronto?: () => Promise<boolean>;
   atraso?: Atraso;
@@ -124,7 +127,7 @@ const ESQUEMA_PAPEIS = { type: "object", additionalProperties: false, required: 
 const ATOR = Symbol("ator");
 type ComAtor = { [ATOR]?: Ator };
 
-export function criarApp({ config, saga, turnstile, limites, equipe = null, autenticar = null, pronto = async () => true, atraso = ATRASO_PADRAO,
+export function criarApp({ config, saga, turnstile, limites, equipe = null, autenticar = null, remocao = null, pronto = async () => true, atraso = ATRASO_PADRAO,
   dormir = (ms) => new Promise((r) => setTimeout(r, ms)), agora = Date.now, destinoLog }: Dependencias): FastifyInstance {
   const app = Fastify({
     logger: {
@@ -290,6 +293,33 @@ export function criarApp({ config, saga, turnstile, limites, equipe = null, aute
     escopo.delete<{ Params: { id: string } }>("/v1/equipe/:id", { schema: { params: PARAM_ID } }, async (req, reply) => {
       try { await equipe!.remover(ator(req), req.params.id, req.log); return reply.code(204).send(); } catch (e) { return falhou(reply, e); }
     });
+  });
+
+  // ---------- rota interna (F8.2, ADR-0031 §6) ----------
+  // Só o projeto-svc chama (NetworkPolicy; o BFF e o nginx só repassam /v1/*), com o segredo compartilhado do Secret
+  // cadastro-interno no Authorization. Nunca com token de usuário. A organização vem do caminho: a decisão de excluir
+  // (Z47) é do projeto-svc, que a conferiu numa transação; aqui só se protege a organização dona do projeto.
+  app.delete<{ Params: { id: string } }>("/interno/organizacoes/:id", {
+    onRequest: async (req, reply) => {
+      if (!config.segredoInterno) return problema(reply, 503, "SERVICO_INDISPONIVEL", "Rota interna desligada");
+      if (!segredoConfere(segredoDoCabecalho(req.headers.authorization), config.segredoInterno)) {
+        req.log.warn({ motivo: "segredo" }, "interno.recusado");
+        return problema(reply, 401, "NAO_AUTENTICADO", "Não autorizado");
+      }
+    },
+  }, async (req, reply) => {
+    const id = req.params.id;
+    if (!/^[0-9]{1,30}$/.test(id)) return problema(reply, 422, "REQUISICAO_INVALIDA", "Organização inválida");
+    if (!remocao) return problema(reply, 503, "SERVICO_INDISPONIVEL", "O provedor de identidade não está configurado");
+    try {
+      const desfecho = await remocao(id, req.log);
+      req.log.info({ organizacao: id, desfecho }, "conta.organizacao_removida");
+      return reply.code(204).send();
+    } catch (e) {
+      if (e instanceof OrganizacaoProtegida) return problema(reply, 403, "ORGANIZACAO_PROTEGIDA", "Esta organização não pode ser removida");
+      if (!(e instanceof RemocaoIndisponivel)) req.log.error({ erro: e instanceof Error ? e.name : typeof e }, "conta.remocao_erro_inesperado");
+      return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível remover agora");
+    }
   });
 
   app.setNotFoundHandler((_req, reply) => reply.code(404).type("application/problem+json")

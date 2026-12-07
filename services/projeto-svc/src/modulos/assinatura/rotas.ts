@@ -1,4 +1,4 @@
-// GET /v1/assinatura (contrato 1.27.0; SPEC-007 R9–R11 v1.5). Todos os papéis leem; a tabela de preços só vai para o dono.
+// GET /v1/assinatura (contrato 1.28.0; SPEC-007 R9–R11a v1.5, F8.2). Todos os papéis leem; a tabela de preços só vai para o dono.
 // A empresa vem SEMPRE do token. O cadastro-svc também chama esta rota, com o token do dono, para o limite de usuários.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { TokenInvalido, podeLerProjetos, type Autenticador, type Identidade } from "@esquadro/identidade";
@@ -72,7 +72,7 @@ export function registrarRotasAssinatura(raiz: FastifyInstance, deps: {
 
     app.get("/v1/assinatura", async (req) => {
       const id = (req as ComIdentidade)[IDENTIDADE]!;
-      const e = await servico.estado(id.tenant);
+      const e = await servico.estado(id.tenant, id.organizacao);
       const mes = mesDeReferenciaIa(e.instante);
       const [noMes, consultas] = await Promise.all([
         contarProjetosNoMes(id.tenant, mes.inicioMs, mes.renovaEmMs), consultasIaUsadas ? consultasIaUsadas(id.tenant) : Promise.resolve(null),
@@ -92,6 +92,8 @@ export function registrarRotasAssinatura(raiz: FastifyInstance, deps: {
         uso: { projetosNoMes: noMes, consultasIa: consultas, renovaEm: iso(mes.renovaEmMs) },
         // Avisos de cobrança são para quem paga (R11); cortesia não tem aviso.
         aviso: dono && e.aviso ? { tipo: e.aviso.tipo, ate: iso(e.aviso.ate) } : null,
+        // R11a (F8.2): todos os papéis recebem, para a faixa das últimas 24 h (o dono assina; os outros falam com ele).
+        exclusaoEm: iso(e.exclusaoEm),
         ...(dono ? { planos: servico.config.planos } : {}),
         cobrancaHabilitada: servico.config.cobrancaHabilitada,
         ...(dono ? { cobrancaPendente: await servico.repo.cobrancaPendente(id.tenant, (deps.agora ?? Date.now)()).then((k) => (k ? semCreditada(k) : null)) } : {}),
@@ -105,7 +107,7 @@ export function registrarRotasAssinatura(raiz: FastifyInstance, deps: {
       const id = (req as ComIdentidade)[IDENTIDADE]!;
       if (!id.papeis.includes("dono")) return problema(reply, 403, "SEM_PERMISSAO", "Só o dono da empresa assina um plano");
       try {
-        const k = await servico.pedirCobranca(id.tenant, req.body.plano, req.body.ciclo);
+        const k = await servico.pedirCobranca(id.tenant, req.body.plano, req.body.ciclo, id.organizacao);
         req.log.info({ cobranca: k.id, plano: k.plano, ciclo: k.ciclo }, "cobranca.link");
         return reply.code(201).send(semCreditada(k));
       } catch (e) {

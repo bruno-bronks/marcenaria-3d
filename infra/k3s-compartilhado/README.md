@@ -95,3 +95,6 @@ O `/mcp` fica no `ia-svc` (NodePort `30084`, só em `127.0.0.1`). Siga esta orde
 Antes de ativar, confira se a quota do namespace comporta o `ia-svc` (3 NodePorts, memória; `deploy/bootstrap/namespace-esquadro.yaml`). Ela não é sincronizada pelo Argo: aplique com `kubectl apply -f` ou `kubectl patch`. Sem isso o sync para em `exceeded quota: orcamento`.
 
 Se o `/mcp` responder `503 MCP_DESLIGADO`, o pod subiu sem o Secret `ia-mcp`. Rode o passo 3 de novo, e ele reinicia o pod.
+
+## Passo 7 — exclusão da conta de teste (F8.2, ADR-0031)
+Só depois dos Termos novos publicados e da cobrança aberta. O Secret `esquadro/cadastro-interno`, as variáveis, a conferência da primeira volta e o desligamento estão no runbook [rb-exclusao-teste](../../docs/12-observabilidade/runbooks/rb-exclusao-teste.md). Até lá, a exclusão fica desligada e os pods sobem sem o Secret.

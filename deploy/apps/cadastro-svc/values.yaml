@@ -6,10 +6,16 @@ imagem:
   digest: "sha256:491069fb257928c108fd286d74937c8cbf1638b93819fefc41c1b7678a5e0fac"   # 0.1.0-24a0ca2
 replicas: 1                  # 1 réplica: limites e trava por e-mail ficam em memória (ADR-0020)
 # ADR-0020: único serviço com a credencial administrativa do Zitadel (IAM_ORG_MANAGER). Sem banco.
-# Entrada: SÓ o pod do bff (padrão do chart em ingressoDe), na porta http (8080).
+# Entrada: o pod do bff (rotas /v1/*) e, desde a F8.2 (ADR-0031), o pod do projeto-svc, que só usa a rota interna
+# DELETE /interno/organizacoes/{id} com o segredo compartilhado (Secret cadastro-interno). Porta http (8080).
 servico:
   tipo: ClusterIP
-entradaDaObservabilidade: false   # sem /metrics; ninguém além do bff entra (R22)
+entradaDaObservabilidade: false   # sem /metrics; só o bff e o projeto-svc entram (R22, F8.2)
+ingressoDe:
+  - podSelector:
+      matchLabels: { app.kubernetes.io/name: bff }
+  - podSelector:            # F8.2: remoção da organização de conta de teste excluída (rota interna, com segredo)
+      matchLabels: { app.kubernetes.io/name: projeto-svc }
 imagePullSecrets: [ghcr]
 recursos:
   requests: { cpu: 10m, memory: 48Mi }
@@ -30,6 +36,8 @@ envDeSecret:
   - { nome: ZITADEL_PROJETO_ID, secret: bff-oidc, chave: ZITADEL_PROJECT_ID }   # id do projeto Esquadro (não secreto; já existe)
   - { nome: ZITADEL_CHAVE, secret: cadastro-zitadel, chave: ZITADEL_CHAVE }      # chave JSON do usuário de máquina esquadro-cadastro
   - { nome: TURNSTILE_SECRET, secret: cadastro-turnstile, chave: TURNSTILE_SECRET }
+  # F8.2: segredo da rota interna (o mesmo Secret do projeto-svc). Opcional: sem ele a rota responde 503 e o resto segue.
+  - { nome: CADASTRO_INTERNO_SEGREDO, secret: cadastro-interno, chave: SEGREDO, opcional: true }
 saidaPara:
   - to:
       - podSelector:

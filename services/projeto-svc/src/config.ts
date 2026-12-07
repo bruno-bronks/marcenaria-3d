@@ -24,7 +24,25 @@ export interface Config {
   assinatura: ConfigAssinatura;
   /** InfiniteTag (sem o $), pública: cria links e confirma pagamentos (ADR-0021 §6). */
   infinitepayHandle: string | null;
+  /** F8.2 (SPEC-007 R11a, ADR-0031): rotina de exclusão da conta de teste nunca paga. */
+  exclusao: ConfigExclusao;
 }
+
+export interface ConfigExclusao {
+  /** EXCLUSAO_TESTE_HABILITADA=true. Desligada por padrão; só sobe ligada com a cobrança aberta e os Termos novos. */
+  habilitada: boolean;
+  /** EXCLUSAO_TESTE_INTERVALO_MIN (padrão 15). */
+  intervaloMs: number;
+  /** CADASTRO_SVC_URL: cadastro-svc interno (http://cadastro-svc), que remove a organização no Zitadel. */
+  cadastroUrl: string | null;
+  /** CADASTRO_INTERNO_SEGREDO: segredo compartilhado da rota interna do cadastro-svc (Secret cadastro-interno). */
+  segredo: string | null;
+}
+
+/** Instante ISO 8601 com fuso explícito (Z ou ±hh:mm): "2026-12-15T12:00:00-03:00". */
+const INSTANTE_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+/** Segredo compartilhado: 32 a 256 caracteres ASCII visíveis (o comando do runbook gera 64 hexadecimais). */
+export const SEGREDO_INTERNO = /^[\x21-\x7e]{32,256}$/;
 
 export function lerConfig(env: Record<string, string | undefined>): Config {
   const porta = Number(env.PORT ?? "8080");
@@ -51,6 +69,31 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
   const urlApp = env.APP_URL?.trim() || null;
   if (urlApp && !/^https:\/\/[a-z0-9.-]+$/.test(urlApp)) throw new Error("APP_URL precisa ser https://<domínio>, sem barra no fim");
   if (env.COBRANCA_HABILITADA === "true" && (!handle || !urlApp)) throw new Error("COBRANCA_HABILITADA=true exige INFINITEPAY_HANDLE e APP_URL");
+  // F8.2 — exclusão da conta de teste nunca paga (R11a). Nada é apagado sem a cobrança aberta e os Termos novos.
+  let termosExclusaoDesde: number | null = null;
+  if (env.TERMOS_EXCLUSAO_DESDE?.trim()) {
+    const v = env.TERMOS_EXCLUSAO_DESDE.trim();
+    termosExclusaoDesde = INSTANTE_ISO.test(v) ? Date.parse(v) : NaN;
+    if (!Number.isFinite(termosExclusaoDesde)) throw new Error("TERMOS_EXCLUSAO_DESDE precisa ser um instante ISO 8601 com fuso (ex.: 2026-12-15T12:00:00-03:00)");
+  }
+  if (![undefined, "", "true", "false"].includes(env.EXCLUSAO_TESTE_HABILITADA)) throw new Error("EXCLUSAO_TESTE_HABILITADA precisa ser true ou false");
+  const intervaloMin = Number(env.EXCLUSAO_TESTE_INTERVALO_MIN?.trim() || "15");
+  if (!Number.isInteger(intervaloMin) || intervaloMin < 1 || intervaloMin > 1440) throw new Error("EXCLUSAO_TESTE_INTERVALO_MIN precisa ser um inteiro de 1 a 1440");
+  const cadastroUrl = env.CADASTRO_SVC_URL?.trim() || null;
+  if (cadastroUrl && !/^https?:\/\/[a-z0-9.-]+(:\d+)?$/.test(cadastroUrl)) throw new Error("CADASTRO_SVC_URL precisa ser http(s)://<host>[:porta], sem caminho");
+  const segredo = env.CADASTRO_INTERNO_SEGREDO?.trim() || null;
+  if (segredo && !SEGREDO_INTERNO.test(segredo)) throw new Error("CADASTRO_INTERNO_SEGREDO inválido (32 a 256 caracteres ASCII visíveis)");
+  const exclusaoHabilitada = env.EXCLUSAO_TESTE_HABILITADA === "true";
+  if (exclusaoHabilitada) {
+    const faltam = [
+      env.COBRANCA_HABILITADA !== "true" && "COBRANCA_HABILITADA=true",
+      termosExclusaoDesde === null && "TERMOS_EXCLUSAO_DESDE",
+      !env.DATABASE_URL && "DATABASE_URL",
+      !cadastroUrl && "CADASTRO_SVC_URL",
+      !segredo && "CADASTRO_INTERNO_SEGREDO",
+    ].filter(Boolean);
+    if (faltam.length) throw new Error(`EXCLUSAO_TESTE_HABILITADA=true exige ${faltam.join(", ")} (ninguém é apagado sem ter como pagar)`);
+  }
   return {
     porta,
     host: env.HOST ?? "0.0.0.0",
@@ -61,7 +104,8 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
     urlMigracao: env.MIGRATION_DATABASE_URL,
     tenantPadrao: env.TENANT_PADRAO,
     oidc: issuer && audiencia ? { issuer, audiencia } : undefined,
-    assinatura: { planos, cortesia: new Set(orgsCortesia.map(tenantDaOrganizacao)), cobrancaHabilitada: env.COBRANCA_HABILITADA === "true", urlApp },
+    assinatura: { planos, cortesia: new Set(orgsCortesia.map(tenantDaOrganizacao)), cobrancaHabilitada: env.COBRANCA_HABILITADA === "true", urlApp, termosExclusaoDesde },
     infinitepayHandle: handle,
+    exclusao: { habilitada: exclusaoHabilitada, intervaloMs: intervaloMin * 60_000, cadastroUrl, segredo },
   };
 }
