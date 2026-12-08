@@ -220,6 +220,26 @@ test("T-SPEC-009-08: Começar o meu abre o novo projeto; criado vazio, o botão 
   await expect(page.locator("#area-montar")).toHaveAttribute("aria-current", "true");
 });
 
+for (const [nome, tela] of [["média", { width: 900, height: 700 }], ["ampla", { width: 1366, height: 650 }]] as const) {
+  test(`T-SPEC-009-08: ambiente vazio na faixa ${nome}, o botão da cena oferece os módulos e adiciona o escolhido`, async ({ page }) => {
+    await page.setViewportSize(tela);
+    await simular(page);
+    await page.goto("/");
+    await orientacao(page).getByRole("button", { name: "Começar o meu" }).click();
+    await page.getByRole("dialog", { name: "Novo projeto" }).getByRole("button", { name: "Criar projeto" }).click();
+    const cena = page.getByRole("region", { name: "Visualização 3D" });
+    const escolha = cena.getByRole("group", { name: "Escolher o primeiro módulo" });
+    await cena.getByRole("button", { name: "Adicionar módulo" }).click();
+    await expect(escolha.getByRole("button").first()).toBeFocused();
+    await cena.getByRole("button", { name: "Voltar" }).click();
+    await expect(cena.getByRole("button", { name: "Adicionar módulo" })).toBeFocused();
+    await cena.getByRole("button", { name: "Adicionar módulo" }).click();
+    await escolha.getByRole("button", { name: "Gaveteiro" }).click();
+    await expect(escolha).toHaveCount(0);
+    await expect(page.getByLabel("Nome do módulo")).toHaveValue(/Gaveteiro/);
+  });
+}
+
 test("T-SPEC-009-08: funciona sem rede, e o dispensar vale sem rede", async ({ page, context }) => {
   await page.goto("/");
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });

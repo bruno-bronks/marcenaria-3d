@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { Editor } from "../lib/editor.svelte";
-  import type { Modulo } from "@esquadro/core";
+  import { TIPOS_MODULO, type Modulo, type TipoModulo } from "@esquadro/core";
   import type { Cena, Vista } from "../viewer/cena";
   import { corDoCatalogo, MENSAGEM_PROJETO_VAZIO, ROTULO_MOVEL_NA_FOTO, ROTULO_VER_NO_ESPACO, type CorDoItem } from "../lib/ver-no-espaco";
+  import { faixa } from "../lib/faixa.svelte";
+  import { ICONES_MODULO } from "../lib/icones";
   import { temMedidasEstimadas } from "../lib/medidas-estimadas";
   import Icone from "./Icone.svelte";
   import Orientacao from "./Orientacao.svelte";
@@ -46,6 +48,23 @@
   let botaoFoto = $state<HTMLButtonElement>();
   let falhaFoto = $state<string | null>(null);
   const semModulos = $derived(editor.projeto.modules.length === 0);
+  // Ambiente vazio: na compacta, o botão abre a folha Montar; nas outras faixas o painel já está à vista (abrir não mudaria nada
+  // na tela), então a escolha do módulo aparece ali mesmo.
+  let escolhendoModulo = $state(false);
+  let gradeModulos = $state<HTMLDivElement>();
+  let botaoMontar = $state<HTMLButtonElement>();
+  $effect(() => { if (!semModulos) escolhendoModulo = false; });
+  async function adicionarPrimeiro() {
+    if (faixa.compacta) return aoMontar?.();
+    escolhendoModulo = true;
+    await tick();
+    gradeModulos?.querySelector("button")?.focus();
+  }
+  async function desistirDeAdicionar() {
+    escolhendoModulo = false;
+    await tick();
+    botaoMontar?.focus();
+  }
   const moduloEscolhido = $derived(editor.projeto.modules.find((m) => m.id === editor.selecao.moduloId) ?? null);
   function pedir(qual: "espaco" | "foto") {
     if (moduloEscolhido) escolhendo = escolhendo === qual ? null : qual;
@@ -173,9 +192,22 @@
   </div>
   {#if erro}<div class="vazio3d" role="status"><p>{erro}</p></div>
   {:else if semModulos}
-    <div class="vazio3d">
+    <div class="vazio3d" class:largo={escolhendoModulo}>
+      {#if escolhendoModulo}
+        <p><b>Qual módulo você quer adicionar?</b></p>
+        <div class="escolha" role="group" aria-label="Escolher o primeiro módulo" bind:this={gradeModulos}>
+          {#each Object.keys(TIPOS_MODULO) as TipoModulo[] as t (t)}
+            <button class="modbtn" type="button" onclick={() => editor.adicionarModulo(t)}>
+              <svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">{@html ICONES_MODULO[t]}</svg>
+              <b>{TIPOS_MODULO[t].nome}</b>
+            </button>
+          {/each}
+        </div>
+        <button class="btn" type="button" onclick={desistirDeAdicionar}>Voltar</button>
+      {:else}
       <p><b>O ambiente está vazio.</b><br />Adicione o primeiro módulo para começar o projeto. Depois, toque nele para mudar as medidas; o preço sai em Documentos.</p>
-      {#if aoMontar}<button class="btn pri" type="button" onclick={aoMontar}><Icone nome="montar" />Adicionar módulo</button>{/if}
+      {#if aoMontar}<button class="btn pri" type="button" bind:this={botaoMontar} onclick={adicionarPrimeiro}><Icone nome="montar" />Adicionar módulo</button>{/if}
+      {/if}
     </div>
   {/if}
   <div class="rodape">
@@ -256,6 +288,9 @@
   @container (min-width: 960px) { .mostrar .btn :global(.icone) { display: block; } }
 
   .vazio3d { position: absolute; z-index: 1; left: 50%; top: 50%; translate: -50% -50%; width: min(320px, calc(100% - 32px)); padding: 16px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+  .vazio3d.largo { z-index: 4; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 16px); overflow-y: auto; }
+  .escolha { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 12px; }
+  .escolha .modbtn { min-width: 0; min-height: 44px; }
   .vazio3d p { margin: 0; color: var(--muted); }
   .vazio3d b { color: var(--ink); }
   .vazio3d .btn { margin-top: 12px; }
