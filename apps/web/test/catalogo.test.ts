@@ -142,4 +142,23 @@ describe("painel Catálogo", () => {
     expect(JSON.parse(enviados[0]!)[0]).toMatchObject({ ref: "LOCAL-1", esp: expect.any(String), preco: expect.any(Number) });
     expect(ed.catalogoEmpresa.map((i) => i.ref)).toEqual(["LOCAL-1"]);
   });
+
+  it("itens antigos: enviados, mas o catálogo da nuvem não voltou — continuam neste navegador", async () => {
+    const ed = await editor();
+    const base = CATALOGO_BASE.find((i) => i.precos)!;
+    await ed.importarArquivo(JSON.stringify({ app: "esquadro", v: 1, project: ed.projeto, catalogo: [{ ...base, ref: "LOCAL-1" }] }));
+    const conta = contaCom(["projetista"]); await conta.carregar();
+    const avisar = vi.fn();
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/v1/catalogo/importacoes") throw new TypeError("sem rede");
+      return JSON.parse(init!.body as string).confirmar ? resp(200, { aplicada: true, novos: ["LOCAL-1"], atualizados: [], rejeitadas: [], inalterados: 0 })
+        : resp(200, { aplicada: false, novos: ["LOCAL-1"], atualizados: [], rejeitadas: [], itens: [itemParaCentavos({ ...base, ref: "LOCAL-1" })] });
+    });
+    render(PainelCatalogo, { editor: ed, conta, avisar, nuvem: criarCatalogoNuvem(await abrirArmazem(`p-${++n}`), f as unknown as typeof fetch) });
+    await fireEvent.click(screen.getByRole("button", { name: "Enviar para o catálogo da empresa" }));
+    await vi.waitFor(() => expect(screen.getByRole("heading", { name: "Conferir importação" })).toBeTruthy(), { timeout: 5000 });
+    await fireEvent.click(screen.getByRole("button", { name: /Importar 1 item/ }));
+    await vi.waitFor(() => expect(avisar).toHaveBeenCalled(), { timeout: 5000 });
+    expect(ed.catalogoProprio.map((i) => i.ref)).toEqual(["LOCAL-1"]);
+  });
 });

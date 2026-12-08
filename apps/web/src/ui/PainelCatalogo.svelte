@@ -179,8 +179,8 @@
     try {
       const r = await nuvem!.aplicar(conteudo);
       if ("erro" in r) { erro = MENSAGEM_ERRO[r.erro]; dlg?.close(); return; }
-      if (origemImportacao === "navegador") await editor.limparCatalogoProprio();
-      await recarregar();
+      // Só tira os itens deste navegador depois que o catálogo da nuvem chegou: sem rede, o orçamento não perde os preços.
+      if (await recarregar() && origemImportacao === "navegador") await editor.limparCatalogoProprio();
       dlg?.close();
       avisar(`Catálogo atualizado: ${r.novos.length} novo(s), ${r.atualizados.length} atualizado(s).`);
     } finally { ocupado = false; previa = null; }
