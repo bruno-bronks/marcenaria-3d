@@ -1,28 +1,38 @@
 /* Páginas de ajuda (/ajuda e /ajuda/<tema>): a folha das páginas legais mais o menu de temas. Sem JavaScript. */
 @import "./legal.css";
 
-.ajuda-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 0 24px; max-width: 1120px; margin: 0 auto; padding: 0 16px; align-items: start; }
-.ajuda-menu { position: sticky; top: calc(56px + env(safe-area-inset-top, 0px)); padding: 20px 0; font-size: 15px; }
+.ajuda-layout { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+/* Compacta: o índice já é a lista dos temas; num tema, um toque volta a ela. Assim a leitura começa no alto da tela. */
+.ajuda-menu ul, .ajuda-menu .ajuda-menu-titulo, [data-indice="page"] .ajuda-menu { display: none; }
+.ajuda-volta { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
+.ajuda-volta::before { content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 0 2px 2px; rotate: 45deg; }
 .ajuda-menu-titulo { margin: 0 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.ajuda-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.ajuda-menu a { display: block; padding: 6px 10px; border-radius: 4px; color: var(--ink); text-decoration: none; line-height: 1.3; }
-.ajuda-menu a:hover { background: var(--surface2); }
+.ajuda-menu ul { list-style: none; margin: 0; padding: 0; gap: 2px; }
+.ajuda-menu li a { display: block; padding: 6px 10px; border-radius: 4px; color: var(--ink); text-decoration: none; line-height: 1.3; }
+.ajuda-menu li a:hover { background: var(--surface2); }
 .ajuda-menu a[aria-current="page"] { font-weight: 700; background: var(--surface2); box-shadow: inset 3px 0 0 var(--pencil); }
-.ajuda-layout .legal { max-width: 760px; margin: 0; padding-left: 0; padding-right: 0; }
+[data-indice="page"] article > ul { padding: 0; list-style: none; }
+[data-indice="page"] article > ul li { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); }
+[data-indice="page"] .legal { padding-top: 16px; }
+[data-indice="page"] article > ul li > a:first-child { padding-block: 10px; font-weight: 600; }
+.ajuda-layout .legal { max-width: 760px; margin: 0; padding-left: 0; padding-right: 0; padding-top: 8px; }
 
 .ajuda-passos { display: flex; justify-content: space-between; gap: 12px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
-.ajuda-passos a { display: grid; gap: 2px; max-width: 48%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.ajuda-passos a { display: grid; gap: 2px; max-width: 48%; min-width: 0; overflow-wrap: anywhere; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); text-decoration: none; }
 .ajuda-passos a:hover { border-color: var(--pencil); }
 .ajuda-passos a.next { text-align: right; margin-left: auto; }
 .ajuda-passos small { color: var(--muted); font-size: 13px; }
 .ajuda-passos span { font-weight: 600; }
 
-@media (max-width: 860px) {
-  .ajuda-layout { grid-template-columns: minmax(0, 1fr); }
-  .ajuda-menu { position: static; padding: 12px 0 0; border-bottom: 1px solid var(--line); }
-  .ajuda-menu ul { display: flex; flex-wrap: wrap; gap: 4px 6px; padding-bottom: 12px; }
-  .ajuda-menu a { border: 1px solid var(--line); background: var(--surface); }
+@media (min-width: 768px) {
+  .ajuda-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .ajuda-menu, [data-indice="page"] .ajuda-menu { display: block; position: sticky; top: calc(57px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - 57px); overflow: auto; padding: 20px 0; font-size: 15px; }
+  .ajuda-menu .ajuda-menu-titulo { display: block; }
+  .ajuda-menu ul { display: grid; }
+  .ajuda-volta { display: none; }
+  .ajuda-layout .legal, [data-indice="page"] .legal { padding-top: 24px; }
 }
+@media (min-width: 768px) and (pointer: coarse) { .ajuda-menu li a { padding-block: 12px; } }
 @media print {
   .ajuda-menu, .ajuda-passos { display: none; }
   .ajuda-layout { display: block; max-width: none; }

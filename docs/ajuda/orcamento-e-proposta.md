@@ -19,7 +19,7 @@ Em **Ajustes comerciais**, você muda as condições deste projeto:
 - **Perda de fita** (%);
 - **Prazo de entrega** (dias), **Validade da proposta** (dias) e **Garantia** (meses).
 
-O total muda na hora. Para copiar para este projeto o padrão cadastrado em **Empresa**, clique em **Usar o padrão da empresa**. O Esquadro pede confirmação, e você pode desfazer logo depois com Ctrl+Z.
+O total muda na hora. Para copiar para este projeto o padrão cadastrado em **Dados da empresa**, clique em **Usar o padrão da empresa**. O Esquadro pede confirmação, e você pode desfazer logo depois com Ctrl+Z.
 
 ## Emitir o orçamento
 
@@ -69,7 +69,7 @@ O cliente abre o link no celular ou no computador e vê:
 
 ## Aprovação e pedido de ajuste
 
-Na proposta, o cliente escolhe entre **Aprovar proposta** e **Pedir ajuste**.
+Na proposta, o cliente escolhe entre **Aprovar proposta** e **Pedir ajuste**. No celular, os dois botões ficam sempre no pé da tela. Aprovar pede uma confirmação.
 
 - Ao aprovar, ele pode informar o nome e clicar em **Confirmar aprovação**. A marcenaria é avisada de que aquela versão foi aprovada, e a versão passa a **Aprovado**.
 - Ao pedir ajuste, ele conta o que quer mudar e clica em **Enviar pedido de ajuste**. A versão passa a **Ajuste pedido**. Faça as mudanças e emita uma nova versão.

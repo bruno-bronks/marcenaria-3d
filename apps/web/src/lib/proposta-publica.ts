@@ -27,6 +27,18 @@ export function documentoNaProposta(e: Pick<EmpresaNaProposta, "documento"> | nu
   return d.length === 11 || d.length === 14 ? formatarDocumento(d) : null;
 }
 
+/** Links de contato da proposta. O texto vem da marcenaria (dado não confiável): só dígitos e só um e-mail simples viram link. */
+export function linkTelefone(texto: string | null | undefined): string | null {
+  const t = typeof texto === "string" ? texto.trim() : "";
+  const d = soDigitos(t);
+  if (!/^[+\d\s().-]+$/.test(t) || d.length < 8 || d.length > 15) return null;
+  return `tel:${t.startsWith("+") ? "+" : ""}${d}`;
+}
+export function linkEmail(texto: string | null | undefined): string | null {
+  const t = typeof texto === "string" ? texto.trim() : "";
+  return /^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(t) ? `mailto:${t}` : null;
+}
+
 /** Imagem da logo na página pública (mesma origem; o token do link é a credencial). */
 export const urlLogoProposta = (token: string) => `/v1/publico/propostas/${token}/logo`;
 

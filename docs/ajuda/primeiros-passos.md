@@ -4,7 +4,7 @@ Este guia leva você da conta nova até o primeiro orçamento. Você pode explor
 
 ## Criar a conta da marcenaria
 
-1. No aviso **Demonstração** do editor, clique em **Criar conta da marcenaria**.
+1. No aviso do modo demonstração, abaixo da barra do topo, clique em **Criar conta da marcenaria**.
 2. Preencha **Nome da marcenaria**, **Seu nome** e **E-mail**.
 3. Leia e marque **Li e aceito os Termos de Uso e a Política de Privacidade**. Os dois textos abrem em outra aba.
 4. Faça a verificação antirrobô que aparece na página.
@@ -16,7 +16,9 @@ Quem cria a conta da marcenaria fica como **Dono**. Cada e-mail participa de uma
 
 ## Modo demonstração
 
-Sem entrar na conta, o editor funciona em modo demonstração. Seus projetos ficam só neste navegador. Para exportar o projeto, guardar na nuvem, emitir orçamento, gerar arquivos de produção e usar a IA, clique em **Entrar**.
+Sem entrar na conta, o editor funciona em modo demonstração. Seus projetos ficam só neste navegador. Na primeira vez, um quadro no pé da cena mostra por onde começar; clique em **Entendi** e ele não volta mais. Para montar o seu projeto, clique em **Começar o meu**.
+
+Para exportar o projeto, guardar na nuvem, emitir orçamento, gerar arquivos de produção e usar a IA, clique em **Entrar**.
 
 ## Preencher os dados da empresa
 

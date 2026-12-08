@@ -1,7 +1,7 @@
 // Páginas de ajuda geradas no build a partir de docs/ajuda/*.md (F6.2): /ajuda e /ajuda/<tema>.
 // Mesmo caminho das páginas legais (markdown.ts → HTML estático, sem JavaScript, CSP sem origem externa).
 // Funções puras (sem Node): o plugin do Vite lê os arquivos e chama estas; os testes chamam direto.
-import { escaparHtml, markdownParaHtml, tituloDoDocumento } from "./markdown.ts";
+import { comSumario, escaparHtml, markdownParaHtml, tituloDoDocumento } from "./markdown.ts";
 
 /**
  * Temas da ajuda, na ordem em que aparecem no menu e nos botões "Anterior" e "Próximo".
@@ -63,12 +63,13 @@ export interface TemaAjuda {
 }
 
 export function converterTema(arquivo: ArquivoAjuda, md: string): TemaAjuda {
+  const html = markdownParaHtml(md, { resolverLink: resolverLinkAjuda });
   return {
     arquivo,
     rota: rotaDoArquivo(arquivo),
     saida: saidaDoArquivo(arquivo),
     titulo: tituloDoDocumento(md) ?? TITULO_DO_SITE,
-    conteudo: markdownParaHtml(md, { resolverLink: resolverLinkAjuda }),
+    conteudo: arquivo === INDICE ? html : comSumario(html),   // o índice já é uma lista de links
   };
 }
 

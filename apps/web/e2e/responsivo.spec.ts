@@ -124,7 +124,7 @@ test.describe("T-SPEC-009-02: menus", () => {
 
     test(`${faixa}: Produção, Empresa, Equipe e Plano abrem à vista, com foco, e fecham`, async ({ page }) => {
       await abrir(page, { tela });
-      for (const [item, regiao] of [["Produção", "Ordens de produção"], ["Dados da empresa", "Empresa"], ["Equipe", "Equipe"], ["Plano", "Plano"]] as const) {
+      for (const [item, regiao] of [["Produção", "Ordens de produção"], ["Dados da empresa", "Dados da empresa"], ["Equipe", "Equipe"], ["Plano", "Plano"]] as const) {
         await escolherNoMenu(page, item);
         const painel = page.getByRole("region", { name: regiao, exact: true });
         await expect(painel.getByRole("heading", { name: regiao, exact: true })).toBeInViewport();

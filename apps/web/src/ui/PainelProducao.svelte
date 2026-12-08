@@ -6,6 +6,7 @@
     type ResumoOrdem, type StatusOrdem,
   } from "../lib/ordens";
 
+  import Icone from "./Icone.svelte";
   import Abas from "./Abas.svelte";
   import PainelLateral from "./PainelLateral.svelte";
 
@@ -98,13 +99,20 @@
                 {/if}
               </div>
               {#if o.status !== "cancelada"}
+                <!-- Agrupados pelo que a oficina vai fazer. -->
                 <div class="arquivos" role="group" aria-label="Arquivos de {o.codigo}">
-                  <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("csv", o)}>Plano de corte (CSV)</button>
-                  <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("dxf", o)}>DXF</button>
-                  <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("dxf-pecas", o)}>DXF por peça (ZIP)</button>
-                  <button class="btn sm" type="button" disabled={ocupado === o.id} onclick={() => baixar("cortecloud", o)}>CorteCloud (TXT)</button>
-                  <a class="btn sm" href={urlArquivo("etiquetas", o.id)} target="_blank" rel="noopener noreferrer">Etiquetas</a>
-                  <a class="btn sm" href={urlArquivo("book", o.id)} target="_blank" rel="noopener noreferrer">Book técnico</a>
+                  <div class="tarefa"><span class="lab">Imprimir</span>
+                    <a class="btn" href={urlArquivo("etiquetas", o.id)} target="_blank" rel="noopener noreferrer"><Icone nome="documento" />Etiquetas</a>
+                    <a class="btn" href={urlArquivo("book", o.id)} target="_blank" rel="noopener noreferrer"><Icone nome="documento" />Book técnico</a>
+                  </div>
+                  <div class="tarefa"><span class="lab">Cortar</span>
+                    <button class="btn" type="button" disabled={ocupado === o.id} onclick={() => baixar("csv", o)}><Icone nome="exportar" />Plano de corte (CSV)</button>
+                    <button class="btn" type="button" disabled={ocupado === o.id} onclick={() => baixar("cortecloud", o)}><Icone nome="exportar" />CorteCloud (TXT)</button>
+                  </div>
+                  <div class="tarefa"><span class="lab">Usinar na CNC</span>
+                    <button class="btn" type="button" disabled={ocupado === o.id} onclick={() => baixar("dxf", o)}><Icone nome="exportar" />DXF das chapas</button>
+                    <button class="btn" type="button" disabled={ocupado === o.id} onclick={() => baixar("dxf-pecas", o)}><Icone nome="exportar" />DXF por peça (ZIP)</button>
+                  </div>
                 </div>
               {/if}
             </li>
@@ -126,11 +134,16 @@
   .info b { font-size: 16px; line-height: 1.3; }
   .info small, .cod { color: var(--muted); font-size: 13px; }
   .cod { font-weight: 600; font-variant-numeric: tabular-nums; }
-  .acoes, .arquivos { display: flex; gap: 8px; flex-wrap: wrap; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
   .acoes:empty { display: none; }
   .acoes .btn { justify-content: center; }
   .acoes .pri { flex: 1 1 auto; }
-  .arquivos { border-top: 1px solid var(--line); padding-top: 12px; }
+  .arquivos { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .tarefa { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+  .tarefa .lab { grid-column: 1 / -1; margin: 0; }
+  .tarefa .btn { padding: 4px 8px; font-size: 13px; line-height: 1.2; white-space: normal; text-align: left; min-height: 34px; justify-content: flex-start; }
+  .tarefa .btn :global(.icone) { flex: none; color: var(--muted); }
+  @container (min-width: 520px) { .arquivos { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tarefa { grid-template-columns: minmax(0, 1fr); align-content: start; } }
   @container (min-width: 520px) { .cartao { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .arquivos { grid-column: 1 / -1; } }
   .msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); margin: 8px 0 0; }
   .erro { border-color: var(--danger); color: var(--danger); }

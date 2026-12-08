@@ -102,7 +102,7 @@
     await editor.excluir(p.id);
     projetos = await editor.listarProjetos();
   }
-  async function abrirNovo() { novoNome = `Projeto ${(await editor.listarProjetos()).length + 1}`; dlgNovo.showModal(); }
+  export async function abrirNovo() { novoNome = `Projeto ${(await editor.listarProjetos()).length + 1}`; dlgNovo.showModal(); }
   function criar() {
     // Padrão da empresa só com login e com a empresa já carregada; sem rede ou na demonstração vale o padrão do sistema.
     const config = conta.autenticado ? empresa?.configPadrao ?? null : null;

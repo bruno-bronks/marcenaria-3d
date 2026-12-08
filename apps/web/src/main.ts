@@ -12,6 +12,7 @@ import "./app.css";
 import { criarCalculadoraWorker } from "./lib/calculo";
 import { criarEditor } from "./lib/editor.svelte";
 import { abrirArmazem } from "./lib/persistencia";
+import { criarPrimeiroUso } from "./lib/primeiro-uso.svelte";
 import { criarConta } from "./lib/conta.svelte";
 import { criarApiProjetos } from "./lib/nuvem";
 import { criarSincronizador } from "./lib/sincronizador.svelte";
@@ -25,6 +26,7 @@ const gerarId = () => crypto.randomUUID();
 
 async function iniciar() {
   const armazem = await abrirArmazem();
+  const primeiroUso = await criarPrimeiroUso(armazem);   // antes de abrir o projeto: depois, todo navegador já tem um
   let aoGravar: (projetoId: string) => void = () => {};
   const editor = criarEditor({ armazem, calcular: await criarCalculadoraWorker(), gerarId, agora: () => Date.now(), aoGravar: (id) => aoGravar(id) });
   await editor.iniciar();
@@ -62,7 +64,7 @@ async function iniciar() {
   document.getElementById("carregando")?.remove();
   mount(App, {
     target: document.getElementById("app")!,
-    props: { editor, conta, sync, catalogoNuvem: criarCatalogoNuvem(armazem), compatibilidadeApi: criarCompatibilidadeApi(), temaInicial: preferido, aoTrocarTema: (t) => void armazem.gravarPreferencia("tema", t) },
+    props: { editor, conta, sync, primeiroUso, catalogoNuvem: criarCatalogoNuvem(armazem), compatibilidadeApi: criarCompatibilidadeApi(), temaInicial: preferido, aoTrocarTema: (t) => void armazem.gravarPreferencia("tema", t) },
   });
 }
 

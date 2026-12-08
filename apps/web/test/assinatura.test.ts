@@ -271,3 +271,11 @@ describe("cobrança pela InfinitePay (R10, F3.5b)", () => {
   });
 });
 
+
+describe("404 da assinatura (SPEC-009 F9.3)", () => {
+  const com404 = () => criarAssinaturaApi((async () => new Response("{}", { status: 404 })) as typeof fetch);
+  it("no plano, não fala de projeto; ao arquivar, fala", async () => {
+    expect(await com404().obter()).toMatchObject({ ok: false, mensagem: expect.stringContaining("plano da sua empresa") });
+    expect(await com404().arquivar("p1")).toMatchObject({ ok: false, mensagem: "Projeto não encontrado na nuvem." });
+  });
+});

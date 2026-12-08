@@ -32,7 +32,7 @@
   .pl-cab h2 { flex: 1; min-width: 0; font-size: 24px; line-height: 1.1; }
   .pl-cab .btn { flex: none; min-height: 40px; }
   .pl-cab .pl-fechar { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; }
-  .pl-corpo { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 16px 32px; }
+  .pl-corpo { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 16px 32px; }
   .pl-corpo:focus-visible { outline-offset: -3px; }
   @container (min-width: 520px) { .pl-cab { padding: 0 10px 0 24px; } .pl-corpo { padding: 20px 24px 40px; } }
 </style>

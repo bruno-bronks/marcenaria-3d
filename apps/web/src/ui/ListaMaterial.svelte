@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Editor } from "../lib/editor.svelte";
   import { brl, n1, n2 } from "../lib/formato";
+  import { faixa } from "../lib/faixa.svelte";
   import { rolavel } from "../lib/rolavel";
+  import Icone from "./Icone.svelte";
 
   let { editor }: { editor: Editor } = $props();
   const R = $derived(editor.resultado);
@@ -11,6 +13,13 @@
   const modulos = $derived([...new Set((R?.pecas ?? []).map((p) => p.modName))]);
   const filtro = $derived(modulos.includes(modulo) ? modulo : "");   // o módulo escolhido pode ter saído do projeto
   const pecas = $derived((R?.pecas ?? []).filter((p) => !filtro || p.modName === filtro));
+  // No celular, as peças vêm agrupadas por módulo e recolhidas: uma tela mostra o projeto inteiro. Nas outras faixas, a tabela
+  // continua corrida, para comparar colunas. Com um módulo só (ou filtrado), não há o que recolher.
+  let abertos = $state<string[]>([]);
+  const agrupa = $derived(faixa.compacta && !filtro && modulos.length > 1);
+  const grupos = $derived(agrupa ? modulos.map((nome) => ({ nome, pecas: pecas.filter((p) => p.modName === nome) })) : [{ nome: "", pecas }]);
+  const todosAbertos = $derived(modulos.every((m) => abertos.includes(m)));
+  const alternar = (m: string) => (abertos = abertos.includes(m) ? abertos.filter((x) => x !== m) : [...abertos, m]);
 </script>
 
 <!-- No celular, cada linha vira um cartão (.cartoes, prototipo.css). Os papéis ARIA são ditos porque o CSS muda o display. -->
@@ -54,15 +63,24 @@
           <select id="mat-modulo" value={filtro} onchange={(e) => (modulo = e.currentTarget.value)}><option value="">Todos</option>{#each modulos as m (m)}<option value={m}>{m}</option>{/each}</select></div>
       {/if}
     </div>
+    {#if agrupa}<button class="btn tudo" type="button" onclick={() => (abertos = todosAbertos ? [] : [...modulos])}>{todosAbertos ? "Recolher tudo" : "Abrir todos os módulos"}</button>{/if}
     <div class="tbl-wrap cartoes pecas" use:rolavel={"Peças"}>
     <!-- svelte-ignore a11y_no_redundant_roles -->
     <table role="table">
       <thead role="rowgroup"><tr role="row"><th role="columnheader">Código</th><th role="columnheader">Peça</th><th class="n" role="columnheader">C × L × E</th><th role="columnheader">Módulo</th><th role="columnheader">Material</th><th role="columnheader">Fita</th><th role="columnheader">Usinagem</th></tr></thead>
-      <tbody role="rowgroup">
-        {#each pecas as p (p.code)}
-          <tr role="row"><td role="cell" class="cod">{p.code}</td><td role="cell" class="peca">{p.nome}</td><td role="cell" class="n med">{p.L}×{p.W}×{p.t}</td><td role="cell" class="mod">{p.modName}</td><td role="cell" class="mat">{p.mat}</td><td role="cell" class="fita">{fita(p.edges)}</td><td role="cell" class="usi">{p.ops.length || ""}</td></tr>
-        {/each}
-      </tbody>
+      {#each grupos as g (g.nome)}
+        {@const aberto = !agrupa || abertos.includes(g.nome)}
+        <tbody role="rowgroup">
+          {#if agrupa}
+            <tr role="row" class="grupo"><th role="rowheader" scope="rowgroup" colspan="7"><button type="button" aria-expanded={aberto} onclick={() => alternar(g.nome)}><Icone nome={aberto ? "subir" : "seta"} tamanho={20} /><span>{g.nome}</span><small>{g.pecas.length} {g.pecas.length === 1 ? "peça" : "peças"}</small></button></th></tr>
+          {/if}
+          {#if aberto}
+            {#each g.pecas as p (p.code)}
+              <tr role="row"><td role="cell" class="cod">{p.code}</td><td role="cell" class="peca">{p.nome}</td><td role="cell" class="n med">{p.L}×{p.W}×{p.t}</td><td role="cell" class="mod">{p.modName}</td><td role="cell" class="mat">{p.mat}</td><td role="cell" class="fita">{fita(p.edges)}</td><td role="cell" class="usi">{p.ops.length || ""}</td></tr>
+            {/each}
+          {/if}
+        </tbody>
+      {/each}
     </table></div>
     <p class="hint">Para baixar a lista de corte, o DXF e as etiquetas, abra a aba Arquivos e etiquetas.</p>
   </section>
@@ -86,6 +104,15 @@
     .pecas .med { white-space: nowrap; font-weight: 400; }
     .pecas .mod { margin-left: 56px; }
     .pecas .fita::before { content: "fita "; }
+    .pecas tr.grupo { display: block; padding: 0; border-bottom: 1px solid var(--line); }
+    .grupo th { display: block; padding: 0; border: 0; background: none; }
+    .grupo button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; background: none; color: var(--ink); text-align: left; white-space: normal; cursor: pointer; }
+    .grupo button:focus-visible { outline-offset: -2px; }
+    .grupo span { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+    .grupo small { font-size: 13px; font-weight: 400; color: var(--muted); }
+    .tudo { width: 100%; margin-bottom: 4px; }
+    .grupo ~ tr .mod { display: none; }
+    .grupo ~ tr .mat { margin-left: 56px; }
     .pecas .usi:empty { display: none; }
     .pecas .usi::after { content: " usin."; }
   }

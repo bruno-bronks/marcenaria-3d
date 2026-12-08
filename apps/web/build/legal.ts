@@ -1,6 +1,6 @@
 // Páginas legais geradas no build a partir de docs/legal/*.md (fonte única; ADR-0020 item 9).
 // Funções puras (sem Node): o plugin do Vite lê os arquivos e chama estas; os testes chamam direto.
-import { escaparHtml, markdownParaHtml, tituloDoDocumento } from "./markdown.ts";
+import { comSumario, escaparHtml, markdownParaHtml, tituloDoDocumento } from "./markdown.ts";
 
 /** Documento → rota publicada. Os links entre os .md viram links entre as páginas. */
 export const DOCUMENTOS = {
@@ -55,7 +55,7 @@ export function converterDocumento(md: string): PaginaLegal {
 /** Preenche o modelo HTML (termos.html / privacidade.html) com o documento convertido. */
 export function preencherModelo(modelo: string, pagina: PaginaLegal): string {
   const troca: Record<string, string> = {
-    "<!--LEGAL_CONTEUDO-->": pagina.conteudo,
+    "<!--LEGAL_CONTEUDO-->": comSumario(pagina.conteudo),
     "%LEGAL_TITULO%": escaparHtml(pagina.titulo),
     "%LEGAL_VERSAO%": escaparHtml(pagina.versao),
     "%LEGAL_VIGENCIA%": escaparHtml(pagina.vigencia),

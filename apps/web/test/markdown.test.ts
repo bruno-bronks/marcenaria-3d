@@ -1,6 +1,6 @@
 // F3.4c: conversor Markdown das páginas legais e geração de /termos e /privacidade a partir de docs/legal (fonte única).
 import { describe, expect, it } from "vitest";
-import { markdownParaHtml, semComentarios, slug, tituloDoDocumento } from "../build/markdown";
+import { comSumario, markdownParaHtml, semComentarios, slug, tituloDoDocumento } from "../build/markdown";
 import { converterDocumento, dataPorExtenso, preencherModelo, resolverLinkLegal, versaoDoDocumento } from "../build/legal";
 import termosMd from "../../../docs/legal/termos-de-uso.md?raw";
 import privacidadeMd from "../../../docs/legal/politica-de-privacidade.md?raw";
@@ -129,5 +129,17 @@ describe("páginas legais geradas de docs/legal", () => {
     }
     expect(resolverLinkLegal("termos-de-uso.md")).toBe("/termos");
     expect(resolverLinkLegal("https://x.com/y.md")).toBe("https://x.com/y.md");
+  });
+});
+
+describe("sumário Nesta página", () => {
+  it("vem logo abaixo do título, com um link por seção e sem marcação dentro", () => {
+    const html = comSumario(markdownParaHtml("# T\n\n## Um **a**\n\n## Dois\n\n## Três\n"));
+    expect(html).toMatch(/<\/h1>\n<details class="sumario"><summary>Nesta página<\/summary><ul><li><a href="#um-a">Um a<\/a><\/li>/);
+    expect(html.match(/<li>/g)).toHaveLength(3);
+  });
+  it("página curta fica como está", () => {
+    const curta = markdownParaHtml("# T\n\n## Um\n");
+    expect(comSumario(curta)).toBe(curta);
   });
 });

@@ -17,7 +17,7 @@ O Esquadro foi feito para a marcenaria e para a obra, onde a internet nem sempre
 - Enviar o projeto para a nuvem e baixar projetos de outros computadores.
 - Emitir orçamento, gerar o link da proposta e os arquivos de produção.
 - Tudo que é do assistente de IA.
-- Os painéis **Empresa**, **Equipe**, **Plano** e **Produção**.
+- Os painéis **Dados da empresa**, **Equipe**, **Plano** e **Produção**.
 - Estas páginas de ajuda.
 
 Quando o editor não consegue falar com o servidor, aparece **Offline** no lugar do seu nome e o projeto fica como **Salvo neste navegador**.

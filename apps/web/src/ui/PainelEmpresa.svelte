@@ -166,7 +166,7 @@
   ] as const;
 </script>
 
-<PainelLateral id="empresa" titulo="Empresa" {atualizar} atualizando={empresa.carregando} podeAtualizar={!salvando} {aoFechar}>
+<PainelLateral id="empresa" titulo="Dados da empresa" {atualizar} atualizando={empresa.carregando} podeAtualizar={!salvando} {aoFechar}>
     {#if !atual}
       {#if erroCarga}
         <div class="falha"><p class="msg erro" role="alert">{erroCarga}</p>

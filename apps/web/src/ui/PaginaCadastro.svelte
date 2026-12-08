@@ -111,7 +111,7 @@
       <svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 3h6v14h14v6H3z" fill="var(--pencil)"/><path d="M3 3h6v14h14v6H3z" fill="none" stroke="var(--ink)" stroke-width="1.4"/><path d="M5 7h2M5 10h2M5 13h2M12 19v2M15 19v2M18 19v2" stroke="var(--ink)" stroke-width="1.2"/></svg>
       Esquadro
     </a>
-    <p class="cd-ja">Já tem conta? <button class="btn" type="button" onclick={() => entrar()}>Entrar</button></p>
+    <p class="cd-ja"><span class="cd-ja-texto">Já tem conta?</span> <button class="btn" type="button" onclick={() => entrar()}>Entrar</button></p>
   </header>
 
   <main class="cd-main">
@@ -119,19 +119,23 @@
       <section class="cd-cartao" aria-labelledby="cd-sucesso">
         <h1 id="cd-sucesso" tabindex="-1" bind:this={tituloSucesso}>Confira o seu e-mail</h1>
         <p class="cd-ok" role="status">{aceitoMensagem}</p>
-        <p>Verifique também a caixa de spam.</p>
-        <p class="cd-acoes"><a class="btn" href="/">Voltar ao início</a></p>
+        <ol class="cd-passos">
+          <li>Abra a mensagem e siga o link para criar a sua senha.</li>
+          <li>Entre no Esquadro com o seu e-mail e a senha nova.</li>
+        </ol>
+        <p>Não chegou em alguns minutos? <span>Verifique também a caixa de spam.</span></p>
+        <p class="cd-acoes"><a class="btn pri" href="/">Abrir o editor</a> <a class="btn" href="/cadastro">Corrigir os dados</a></p>
       </section>
     {:else}
       <section class="cd-cartao" aria-labelledby="cd-titulo">
         <h1 id="cd-titulo">Criar conta da marcenaria</h1>
-        <p class="cd-lead">Você vai receber um e-mail para confirmar o endereço e criar sua senha.</p>
+        <p class="cd-lead"><span>Você vai receber um e-mail para confirmar o endereço e criar sua senha.</span></p>
 
         <form novalidate onsubmit={submeter} aria-busy={enviando}>
           <div class="cd-campo">
             <label for="cd-empresa">Nome da marcenaria</label>
             <input id="cd-empresa" name="empresa" bind:this={campos.empresa} bind:value={empresa} oninput={() => revalidar("empresa")}
-              autocomplete="organization" maxlength={LIMITES.empresa.max} required aria-required="true"
+              autocomplete="organization" enterkeyhint="next" maxlength={LIMITES.empresa.max} required aria-required="true"
               aria-invalid={erros.empresa ? "true" : undefined} aria-describedby={descrito("empresa")} disabled={enviando} />
             {#if erros.empresa}<p class="cd-erro" id="cd-empresa-erro">{erros.empresa}</p>{/if}
           </div>
@@ -139,7 +143,7 @@
           <div class="cd-campo">
             <label for="cd-nome">Seu nome</label>
             <input id="cd-nome" name="nome" bind:this={campos.nome} bind:value={nome} oninput={() => revalidar("nome")}
-              autocomplete="name" maxlength={LIMITES.nome.max} required aria-required="true"
+              autocomplete="name" enterkeyhint="next" maxlength={LIMITES.nome.max} required aria-required="true"
               aria-invalid={erros.nome ? "true" : undefined} aria-describedby={descrito("nome")} disabled={enviando} />
             {#if erros.nome}<p class="cd-erro" id="cd-nome-erro">{erros.nome}</p>{/if}
           </div>
@@ -182,57 +186,65 @@
 
           <button class="btn pri cd-enviar" type="submit" disabled={enviando}>{enviando ? "Enviando…" : "Criar conta"}</button>
         </form>
+        <p class="cd-demo">Só quer conhecer? <a href="/">Experimente sem conta</a></p>
       </section>
     {/if}
   </main>
 
   <footer class="cd-rodape">
-    <a href="/termos">Termos de Uso</a> · <a href="/privacidade">Política de Privacidade</a>
+    <a href="/termos">Termos de Uso</a> <a href="/privacidade">Política de Privacidade</a> <a href="/ajuda">Ajuda</a>
   </footer>
 </div>
 
 <style>
-  .cd { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
-  .cd-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
-  .cd-marca { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 22px; letter-spacing: .02em; }
+  .cd { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+  .cd-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 4px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .cd-marca { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink); text-decoration: none; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 22px; letter-spacing: .02em; }
   .cd-marca svg { width: 26px; height: 26px; }
-  .cd-ja { margin: 0; display: flex; align-items: center; gap: 8px; }
-  .cd-main { flex: 1; width: 100%; max-width: 520px; margin: 0 auto; padding: 24px 14px 32px; }
-  .cd-cartao { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 22px 20px; box-shadow: var(--shadow); }
-  .cd-cartao h1 { font-size: 32px; line-height: 1.1; }
+  .cd-ja { margin: 0; display: flex; align-items: center; gap: 10px; }
+  .cd-ja-texto { display: none; }
+  /* Compacta: o formulário usa a largura toda. Em 320 px sobram os 300 px que a verificação antirrobô pede. */
+  .cd-main { flex: 1; width: 100%; max-width: 520px; margin: 0 auto; }
+  .cd-cartao { height: 100%; background: var(--surface); padding: 20px 16px 24px; }
+  .cd-cartao h1 { font-size: 28px; line-height: 1.1; }
   .cd-cartao h1:focus { outline: none; }
   .cd-cartao h1:focus-visible { outline: 2px solid var(--pencil); outline-offset: 4px; }
   .cd-lead { margin: 8px 0 18px; color: var(--muted); font-size: 16px; }
   .cd-ok { font-size: 17px; font-weight: 600; }
-  .cd-acoes { margin-top: 18px; }
-  .cd-acoes .btn { text-decoration: none; }
-  form { display: grid; gap: 16px; }
-  .cd-campo { display: grid; gap: 4px; }
+  .cd-passos { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+  .cd-acoes { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; }
+  .cd .btn { min-height: 44px; text-decoration: none; }
+  .cd .btn:not(.pri) { color: inherit; }
+  form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .cd-campo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .cd-campo > label { font-weight: 600; }
-  .cd-campo input:not([type="checkbox"]) { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); font-size: 16px; }
+  .cd-campo input:not([type="checkbox"]) { width: 100%; min-height: 48px; padding: 8px 10px; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); font-size: 16px; }
   .cd-campo input[aria-invalid="true"] { border-color: var(--danger); border-width: 2px; }
   .cd-campo input:disabled { opacity: .7; }
-  .cd-dica { margin: 0; font-size: 13px; color: var(--muted); }
+  .cd-dica { margin: 0; font-size: 14px; color: var(--muted); }
   .cd-erro { margin: 0; color: var(--danger); font-weight: 600; font-size: 14px; }
   .cd-geral { padding: 10px 12px; border: 1px solid var(--danger); border-left-width: 5px; border-radius: 6px; font-size: 15px; }
-  .cd-aceite { grid-template-columns: auto 1fr; align-items: start; column-gap: 10px; }
-  .cd-aceite > label { font-weight: 400; }
-  .cd-aceite input[type="checkbox"] { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--blue); }
-  .cd-aceite a { color: var(--blue); text-underline-offset: 3px; }
+  .cd-aceite { grid-template-columns: 24px minmax(0, 1fr); align-items: start; column-gap: 12px; }
+  .cd-aceite > label { font-weight: 400; line-height: 1.75; }
+  .cd-aceite input[type="checkbox"] { width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--blue); }
+  .cd-aceite a, .cd-demo a { color: var(--blue); text-underline-offset: 3px; }
   .cd-largo { grid-column: 1 / -1; }
   .cd-verificacao { min-height: 65px; }
   .cd-verificacao:focus { outline: none; }
   .cd-verificacao:focus-visible { outline: 2px solid var(--pencil); outline-offset: 2px; }
-  .cd-link { border: 0; background: none; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font-weight: 600; }
-  .cd-enviar { justify-content: center; min-height: 48px; font-size: 16px; font-weight: 600; }
-  .cd-rodape { text-align: center; padding: 14px 14px 28px; color: var(--muted); font-size: 14px; }
+  .cd-link { border: 0; background: none; padding: 0; min-height: 24px; color: var(--blue); text-decoration: underline; cursor: pointer; font-weight: 600; }
+  .cd .cd-enviar { justify-content: center; min-height: 48px; font-size: 16px; font-weight: 600; }
+  .cd-demo { margin: 18px 0 0; text-align: center; }
+  .cd-demo a, .cd-rodape a { display: inline-flex; align-items: center; min-height: 44px; }
+  .cd-rodape { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 20px; padding: 8px 14px 20px; color: var(--muted); font-size: 14px; }
   .cd-rodape a { color: var(--ink); text-underline-offset: 3px; }
   /* Fora da tela (não display:none, que alguns robôs ignoram); fora do teclado (tabindex -1) e dos leitores de tela (aria-hidden). */
   .cd-isca { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
-  @media (max-width: 480px) {
-    .cd-main { padding: 14px 10px 24px; }
-    .cd-cartao { padding: 18px 14px; }
-    .cd-cartao h1 { font-size: 28px; }
-    .cd-ja { flex: 1 1 100%; justify-content: space-between; }
+  @media (max-width: 339.98px) { .cd-cartao { padding-inline: 10px; } }   /* 320 px: os 300 px da verificação */
+  @media (min-width: 768px) {
+    .cd-main { padding: 28px 14px 32px; }
+    .cd-ja-texto { display: inline; }
+    .cd-cartao { height: auto; padding: 26px 28px; border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+    .cd-cartao h1 { font-size: 32px; }
   }
 </style>

@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Status | Aceita (pedido do Bronks em 2026-12-07) |
-| Versão | 1.2 |
+| Versão | 1.3 |
 | Requisitos | RNF-050, RNF-052 |
 | Plano | [F9](../../14-roadmap/F9-plano.md) |
 
@@ -61,6 +61,8 @@ O editor foi desenhado para telas de 1280 px ou mais. Medido em 2026-12-07, com 
 | T-SPEC-009-04 | Câmera, seleção e canvas preservados ao mudar de faixa e abrir painéis |
 | T-SPEC-009-05 | axe sem violações nas três faixas, claro e escuro, menus abertos |
 | T-SPEC-009-06 | Painéis da empresa: abrir, salvar, fechar com confirmação e foco; documentos no celular (`apps/web/e2e/paineis.spec.ts`) |
+| T-SPEC-009-07 | Páginas públicas nas três faixas e em 320 px: sem rolagem lateral, alvos, axe claro e escuro; resposta da proposta sempre à mão (`apps/web/e2e/paginas.spec.ts`) |
+| T-SPEC-009-08 | Primeiro uso: aparece uma vez, não cobre botões, dispensa e não volta, inclusive sem rede (`apps/web/e2e/paginas.spec.ts`) |
 
 ## 4. Decisões de implementação
 
@@ -85,7 +87,17 @@ O editor foi desenhado para telas de 1280 px ou mais. Medido em 2026-12-07, com 
 - **D16. A chapa do plano de corte amplia em tela cheia**, com o código em todas as peças e a lista delas. O desenho usa papel claro nos dois temas, como as etiquetas, para o texto ser legível sobre a cor do material.
 - **D17. As abas mostram uma seta quando há mais ao lado** e respondem às setas do teclado.
 
+### F9.3
+- **D18. A proposta é da marcenaria.** Logo, nome e cor dela vêm no topo; a marca do Esquadro vai para o rodapé. Na compacta, **Aprovar proposta** e **Pedir ajuste** ficam presos ao pé da tela; nas outras faixas, o valor e a resposta acompanham a rolagem. Tocar em Aprovar só abre a confirmação, que repete o projeto e o valor, e a tecla Enter não confirma. O fluxo, os textos da confirmação e os dados enviados não mudaram.
+- **D19. O 3D da proposta vem depois do conteúdo** e não prende a rolagem: no toque, arrastar para cima ou para baixo rola a página e arrastar de lado gira. Sem 3D, o espaço dele some. Telefone e e-mail da marcenaria só viram link se forem um telefone ou um endereço simples. A cor da marca só é usada com contraste AA.
+- **D20. Primeiro uso: um quadro de três frases no pé da cena**, sem foco preso e sem véu. Some para sempre com **Entendi**, **Começar o meu**, a primeira mudança no projeto ou a abertura de outro. Fica guardado no navegador (IndexedDB), então vale sem rede. Quem já usava o editor não o vê. Com o projeto vazio, quem orienta é o botão da cena.
+- **D21. Ajuda e documentos legais seguem sem JavaScript.** Na compacta, o índice da ajuda é a lista de temas e cada tema tem "Todos os temas"; "Nesta página" leva às seções. Não há busca: exigiria script, e a do navegador resolve. O texto dos documentos legais não mudou.
+- **D22. Na compacta, as peças da lista de material vêm agrupadas por módulo e recolhidas.** Nas outras faixas, a tabela é corrida.
+- **D23. Nas ordens de produção, os arquivos ficam separados por tarefa** (Imprimir, Cortar, Usinar na CNC). O painel da empresa passou a se chamar "Dados da empresa", como no menu.
+- **D24. O realce de passar o mouse só vale com mouse.** No toque, o último botão tocado ficava cinza, como desabilitado. O espaço entre palavras cresceu um pouco, porque o da Barlow é estreito e os textos pareciam colados.
+
 ## Histórico
+- v1.3 (2026-12-08) — F9.3: páginas, primeiro uso e acabamento (D18 a D24).
 - v1.2 (2026-12-08) — F9.2: painéis e documentos (D10 a D17).
 - v1.1 (2026-12-07) — F9.1: decisões de implementação.
 - v1.0 (2026-12-07) — Especificação inicial.

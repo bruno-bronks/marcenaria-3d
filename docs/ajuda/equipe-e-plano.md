@@ -15,7 +15,7 @@ Cada pessoa da equipe tem um ou mais papéis.
 
 Na prática:
 
-- Só o dono altera os dados da **Empresa**, gerencia a **Equipe** e muda o estado das ordens de produção, junto com a produção.
+- Só o dono altera os **Dados da empresa**, gerencia a **Equipe** e muda o estado das ordens de produção, junto com a produção.
 - O dono e os projetistas emitem orçamentos, atualizam o catálogo, geram propostas e usam a IA para gerar e revisar projetos.
 - A produção acessa o painel **Produção** e os arquivos da oficina.
 - Quem só tem o papel de leitura vê os projetos, mas não altera.

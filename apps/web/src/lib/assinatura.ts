@@ -125,12 +125,12 @@ export const MENSAGEM_CONFIRMACAO: Record<ResultadoConfirmacao, string> = {
 export type Falha = { ok: false; mensagem: string; codigo?: string };
 const SEM_CONEXAO: Falha = { ok: false, mensagem: "Sem conexão com o servidor agora." };
 
-async function falha(r: Response): Promise<Falha> {
+async function falha(r: Response, naoEncontrado = "Não encontramos o plano da sua empresa. Tente de novo em alguns minutos."): Promise<Falha> {
   const p = (await r.json().catch(() => ({}))) as { codigo?: string; title?: string; detail?: string };
   if (r.status === 401) return { ok: false, mensagem: "Sua sessão expirou. Entre de novo para continuar.", codigo: p.codigo };
   if (r.status === 402) return { ok: false, mensagem: p.detail || p.title || "O plano não permite esta ação.", codigo: p.codigo };
   if (r.status === 403) return { ok: false, mensagem: "Seu papel não permite esta ação.", codigo: p.codigo };
-  if (r.status === 404) return { ok: false, mensagem: "Projeto não encontrado na nuvem.", codigo: p.codigo };
+  if (r.status === 404) return { ok: false, mensagem: naoEncontrado, codigo: p.codigo };
   return { ok: false, mensagem: "Não foi possível concluir agora. Tente de novo.", codigo: p.codigo };
 }
 
@@ -139,7 +139,7 @@ export function criarAssinaturaApi(f: typeof fetch = (...a) => fetch(...a)) {
   const acao = async (id: string, qual: "arquivar" | "desarquivar"): Promise<{ ok: true } | Falha> => {
     let r: Response;
     try { r = await chamar(`/v1/projetos/${encodeURIComponent(id)}/${qual}`, { method: "POST" }); } catch { return SEM_CONEXAO; }
-    return r.status === 204 ? { ok: true } : falha(r);
+    return r.status === 204 ? { ok: true } : falha(r, "Projeto não encontrado na nuvem.");
   };
   return {
     async obter(): Promise<{ ok: true; assinatura: Assinatura } | Falha> {
@@ -167,7 +167,7 @@ export function criarAssinaturaApi(f: typeof fetch = (...a) => fetch(...a)) {
           method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ slug: c.slug, transactionNsu: c.transacao }),
         });
       } catch { return SEM_CONEXAO; }
-      return r.status === 200 ? { ok: true, resultado: ((await r.json()) as { resultado: ResultadoConfirmacao }).resultado } : falha(r);
+      return r.status === 200 ? { ok: true, resultado: ((await r.json()) as { resultado: ResultadoConfirmacao }).resultado } : falha(r, "Cobrança não encontrada. Confira o pagamento no painel Plano.");
     },
     arquivar: (id: string) => acao(id, "arquivar"),
     desarquivar: (id: string) => acao(id, "desarquivar"),

@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { describe, expect, it, vi } from "vitest";
 import type { Modulo, VisaoCliente } from "@esquadro/core";
 import PaginaProposta from "../src/ui/PaginaProposta.svelte";
-import { criarApiPropostaPublica, ErroProposta, tokenDaRota } from "../src/lib/proposta-publica";
+import { criarApiPropostaPublica, ErroProposta, linkEmail, linkTelefone, tokenDaRota } from "../src/lib/proposta-publica";
 import { brl } from "../src/lib/formato";
 
 const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde"; // 43
@@ -250,5 +250,17 @@ describe("PaginaProposta", () => {
   it("erro de rede ao abrir: mensagem em português", async () => {
     abrir(servidor({ get: () => { throw new TypeError("Failed to fetch"); } }));
     expect(await screen.findByText("Não foi possível conectar. Verifique sua internet e tente novamente.")).toBeTruthy();
+  });
+});
+
+describe("links de contato da proposta (o texto da marcenaria não é confiável)", () => {
+  it("telefone: só dígitos e pontuação de telefone viram tel:", () => {
+    expect(linkTelefone("(11) 99999-0000")).toBe("tel:11999990000");
+    expect(linkTelefone("+55 11 99999-0000")).toBe("tel:+5511999990000");
+    for (const ruim of [null, undefined, "", "123", "javascript:alert(12345678)", "11 99999-0000;ext=1", "<b>11999990000</b>"]) expect(linkTelefone(ruim), String(ruim)).toBeNull();
+  });
+  it("e-mail: só um endereço simples vira mailto:", () => {
+    expect(linkEmail(" contato@silva.com.br ")).toBe("mailto:contato@silva.com.br");
+    for (const ruim of [null, undefined, "", "silva", "a@b", "a@b.com?bcc=x@y.com", "a@b.com,c@d.com", "javascript:a@b.com"]) expect(linkEmail(ruim), String(ruim)).toBeNull();
   });
 });

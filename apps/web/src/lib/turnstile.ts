@@ -9,6 +9,8 @@ export interface OpcoesWidget {
   action: string;
   theme: "auto" | "light" | "dark";
   language: string;
+  /** "flexible" ocupa a largura da caixa (mínimo de 300 px); "compact" tem 150 px. */
+  size: "flexible" | "compact";
   callback: (token: string) => void;
   "error-callback": (codigo?: string) => void;
   "expired-callback": () => void;
@@ -58,6 +60,7 @@ export function criarWidget(ts: TurnstileGlobal, alvo: HTMLElement, aoMudar: AoM
     action: ACAO_TURNSTILE,
     theme: "auto",
     language: "pt-br",
+    size: alvo.clientWidth > 0 && alvo.clientWidth < 300 ? "compact" : "flexible",   // em 320 px, o tamanho comum vazaria da tela
     callback: (t) => aoMudar.token(t),
     "error-callback": (c) => { aoMudar.token(null); aoMudar.erro(c); },
     "expired-callback": () => aoMudar.token(null),

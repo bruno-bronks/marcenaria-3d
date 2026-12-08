@@ -144,3 +144,11 @@ export function markdownParaHtml(md: string, op: OpcoesMarkdown = {}): string {
   }
   return html.join("\n");
 }
+
+/** Põe "Nesta página" (links para os títulos de nível 2) logo abaixo do título. Com menos de três, a página é curta: fica como está. */
+export function comSumario(html: string): string {
+  const itens = [...html.matchAll(/<h2 id="([^"]+)">(.*?)<\/h2>/g)].map((m) => `<li><a href="#${m[1]}">${m[2]!.replace(/<[^>]+>/g, "")}</a></li>`);
+  if (itens.length < 3) return html;
+  return html.replace("</h1>", () => `</h1>
+<details class="sumario"><summary>Nesta página</summary><ul>${itens.join("")}</ul></details>`);
+}

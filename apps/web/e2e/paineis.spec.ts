@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { acharNoMenu, editorPronto, escolherNoMenu } from "./menus";
 
 const TELAS = { compacta: { width: 360, height: 740 }, media: { width: 900, height: 800 }, ampla: { width: 1440, height: 900 } } as const;
-const PAINEIS = [["Produção", "Ordens de produção"], ["Dados da empresa", "Empresa"], ["Equipe", "Equipe"], ["Plano", "Plano"]] as const;
+const PAINEIS = [["Produção", "Ordens de produção"], ["Dados da empresa", "Dados da empresa"], ["Equipe", "Equipe"], ["Plano", "Plano"]] as const;
 const CONFIG = {
   sheetL: 2750, sheetW: 1850, kerf: 4, trim: 10, chargeMode: "inteira", perdaFita: 10, moM2: 135, instalacao: 450, frete: 180,
   margem: 35, impostos: 6, descontoVista: 5, parcelas: 10, prazo: 30, validade: 15, garantia: 12,
@@ -87,7 +87,7 @@ for (const [faixa, tela] of Object.entries(TELAS)) {
     test("alteração não salva: pede confirmação, não se perde ao mudar de faixa e, salva, deixa fechar", async ({ page }) => {
       const salvos = await abrir(page, { tela });
       await escolherNoMenu(page, "Dados da empresa");
-      const p = painel(page, "Empresa");
+      const p = painel(page, "Dados da empresa");
       const telefone = p.getByLabel("Telefone");
       await telefone.fill("(11) 4444-0000");
       await page.keyboard.press("Escape");
@@ -210,10 +210,10 @@ for (const [faixa, tela] of Object.entries(TELAS)) {
       for (const [item, nome] of PAINEIS) {
         await escolherNoMenu(page, item);
         await expect(painel(page, nome)).toBeFocused();
-        if (nome === "Empresa") await painel(page, nome).getByLabel("Telefone").fill("1");
+        if (nome === "Dados da empresa") await painel(page, nome).getByLabel("Telefone").fill("1");
         await semViolacoes(nome);
         await page.keyboard.press("Escape");
-        if (nome !== "Empresa") continue;
+        if (nome !== "Dados da empresa") continue;
         await expect(descarte(page)).toBeVisible();
         await semViolacoes("pergunta");
         await descarte(page).getByRole("button", { name: "Descartar mudanças" }).click();
@@ -253,13 +253,13 @@ test("volta do pagamento abre o painel Plano no celular", async ({ page }) => {
 test("sair da página com alteração: o navegador pergunta", async ({ page }) => {
   await abrir(page, { tela: TELAS.ampla });
   await escolherNoMenu(page, "Dados da empresa");
-  await painel(page, "Empresa").getByLabel("Telefone").fill("1");
+  await painel(page, "Dados da empresa").getByLabel("Telefone").fill("1");
   const pergunta = page.waitForEvent("dialog");
   void page.evaluate(() => location.reload()).catch(() => {});
   const d = await pergunta;
   expect(d.type()).toBe("beforeunload");
   await d.dismiss();
-  await expect(painel(page, "Empresa").getByLabel("Telefone")).toHaveValue("1");
+  await expect(painel(page, "Dados da empresa").getByLabel("Telefone")).toHaveValue("1");
 });
 
 test("falha ao carregar: diz o que houve e oferece tentar de novo (R17)", async ({ page }) => {
@@ -367,11 +367,31 @@ test.describe("documentos no celular (R14, R16)", () => {
     await expect(botao).toBeFocused();
   });
 
+  test("lista de material: as peças vêm agrupadas e recolhidas por módulo; abrir um mostra só as dele", async ({ page }) => {
+    await abrir(page);
+    await page.locator("#area-documentos").click();
+    await aba(page, "Lista de material").click();
+    const pecas = page.locator(".pecas tbody tr:not(.grupo)");
+    const grupo = page.getByRole("button", { name: /^Balcão pia \d+ peças$/ });
+    await expect(grupo).toHaveAttribute("aria-expanded", "false");
+    await expect(pecas).toHaveCount(0);
+    expect(await page.locator(".paginas").evaluate((e) => e.scrollHeight)).toBeLessThan(2600);   // eram 7.757 px com as 107 peças
+    await grupo.click();
+    await expect(grupo).toHaveAttribute("aria-expanded", "true");
+    await expect(pecas).toHaveCount(Number(/(\d+) peças/.exec((await grupo.textContent())!)![1]));
+    await page.setViewportSize(TELAS.ampla);                 // na ampla, a tabela corrida de sempre
+    await expect(pecas).toHaveCount(107);
+    await page.setViewportSize(TELAS.compacta);
+    await expect(grupo).toHaveAttribute("aria-expanded", "true");
+  });
+
   test("lista de material: o filtro mostra só as peças do módulo", async ({ page }) => {
     await abrir(page);
     await page.locator("#area-documentos").click();
     await aba(page, "Lista de material").click();
-    const linhas = page.locator(".pecas tbody tr");
+    await page.getByRole("button", { name: "Abrir todos os módulos" }).click();
+    const linhas = page.locator(".pecas tbody tr:not(.grupo)");
+    await expect(linhas).toHaveCount(107);
     const todas = await linhas.count();
     await page.getByLabel("Módulo", { exact: true }).selectOption("Balcão pia");
     await expect.poll(() => linhas.count()).toBeLessThan(todas);

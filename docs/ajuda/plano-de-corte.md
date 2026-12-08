@@ -38,6 +38,6 @@ Se uma peça não cabe na área útil da chapa, o plano mostra um aviso vermelho
 
 ## Lista de material
 
-A aba **Lista de material** traz três tabelas: **Chapas e fita**, **Ferragens e acessórios** e **Peças**. A tabela de peças mostra o código, o nome, as medidas, o módulo, o material, a fita e a quantidade de operações de usinagem de cada peça. Para ver só as peças de um módulo, escolha-o em **Módulo**.
+A aba **Lista de material** traz três tabelas: **Chapas e fita**, **Ferragens e acessórios** e **Peças**. A tabela de peças mostra o código, o nome, as medidas, o módulo, o material, a fita e a quantidade de operações de usinagem de cada peça. Para ver só as peças de um módulo, escolha-o em **Módulo**. No celular, as peças vêm agrupadas por módulo: toque no nome do módulo para abrir.
 
 Os arquivos para a oficina são gerados no servidor. Veja [Produção e arquivos](producao-e-arquivos.md).

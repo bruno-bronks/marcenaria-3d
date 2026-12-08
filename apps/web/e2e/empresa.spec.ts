@@ -88,7 +88,7 @@ async function simular(page: Page, papeis: string[], inicial: Record<string, unk
 const abrirPainel = async (page: Page) => {
   await page.goto("/");
   await escolherNoMenu(page, "Dados da empresa");
-  const painel = page.getByRole("region", { name: "Empresa", exact: true });
+  const painel = page.getByRole("region", { name: "Dados da empresa", exact: true });
   await expect(painel.getByLabel("Nome da empresa (obrigatório)")).toHaveValue("Marcenaria Silva");
   return painel;
 };

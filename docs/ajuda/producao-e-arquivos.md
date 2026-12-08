@@ -61,7 +61,13 @@ Quando o cliente aprova um orçamento, o Esquadro cria uma ordem de produção. 
 
 Só o dono e a produção mudam o estado das ordens. Os projetistas acompanham a fila.
 
-Em cada ordem há os botões para baixar os arquivos: **Plano de corte (CSV)**, **DXF**, **DXF por peça (ZIP)**, **CorteCloud (TXT)**, **Etiquetas** e **Book técnico**. Eles saem sempre da versão aprovada.
+Em cada ordem, os arquivos estão separados pelo que a oficina vai fazer:
+
+- **Imprimir**: **Etiquetas** e **Book técnico**.
+- **Cortar**: **Plano de corte (CSV)** e **CorteCloud (TXT)**.
+- **Usinar na CNC**: **DXF das chapas** e **DXF por peça (ZIP)**.
+
+Eles saem sempre da versão aprovada.
 
 ## Próximo passo
 

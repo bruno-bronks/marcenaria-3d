@@ -6,10 +6,11 @@
   import { corDoCatalogo, MENSAGEM_PROJETO_VAZIO, ROTULO_MOVEL_NA_FOTO, ROTULO_VER_NO_ESPACO, type CorDoItem } from "../lib/ver-no-espaco";
   import { temMedidasEstimadas } from "../lib/medidas-estimadas";
   import Icone from "./Icone.svelte";
+  import Orientacao from "./Orientacao.svelte";
   import VerNoEspaco from "./VerNoEspaco.svelte";
   import type MovelNaFoto from "./MovelNaFoto.svelte";
 
-  let { editor, tema, nomeEmpresa, aoTocarModulo, aoEditar, aoMontar, carregarVisualizador, carregarMovelNaFoto = () => import("./MovelNaFoto.svelte") }: {
+  let { editor, tema, nomeEmpresa, aoTocarModulo, aoEditar, aoMontar, orientacao = null, carregarVisualizador, carregarMovelNaFoto = () => import("./MovelNaFoto.svelte") }: {
     editor: Editor;
     tema: string;
     /** Nome da marcenaria (perfil da empresa), escrito no canto da imagem do "Móvel na foto". */
@@ -20,6 +21,8 @@
     aoEditar?: () => void;
     /** Abre a montagem, quando o projeto está vazio. */
     aoMontar?: () => void;
+    /** Primeiro uso: o que os botões da orientação fazem; null quando ela não aparece. */
+    orientacao?: { aoDispensar: () => void; aoNovo: () => void } | null;
     /** Injetável para os testes: carrega o <model-viewer> (veja VerNoEspaco). */
     carregarVisualizador?: () => Promise<unknown>;
     /** Injetável para os testes: carrega o diálogo "Móvel na foto" (chunk à parte, só no clique — SPEC-008 R24). */
@@ -171,14 +174,15 @@
   {#if erro}<div class="vazio3d" role="status"><p>{erro}</p></div>
   {:else if semModulos}
     <div class="vazio3d">
-      <p><b>O ambiente está vazio.</b><br />Adicione o primeiro módulo para começar o projeto.</p>
+      <p><b>O ambiente está vazio.</b><br />Adicione o primeiro módulo para começar o projeto. Depois, toque nele para mudar as medidas; o preço sai em Documentos.</p>
       {#if aoMontar}<button class="btn pri" type="button" onclick={aoMontar}><Icone nome="montar" />Adicionar módulo</button>{/if}
     </div>
   {/if}
   <div class="rodape">
     {#if falhaFoto}<div class="falha-foto" role="alert">{falhaFoto}</div>{/if}
     {#if aoEditar && moduloEscolhido}<button class="btn atalho-editar" type="button" onclick={aoEditar}><Icone nome="ajustes" /><span>Editar {moduloEscolhido.nome}</span></button>{/if}
-    {#if !semModulos}
+    {#if orientacao && !semModulos && !moduloEscolhido}<div class="ajuda-inicial"><Orientacao {...orientacao} /></div>
+    {:else if !semModulos}
       <div class="dica">
         <span class="mouse">Arraste para girar · role para aproximar · clique para selecionar · arraste o módulo selecionado para movê-lo</span>
         <span class="toque">Arraste para girar · dois dedos para aproximar</span>
@@ -257,6 +261,7 @@
   .vazio3d .btn { margin-top: 12px; }
   .rodape { position: absolute; z-index: 2; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
   .falha-foto { max-width: 420px; padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: 600; background: var(--surface); border: 1px solid var(--danger); color: var(--danger); }
+  .ajuda-inicial { align-self: stretch; display: flex; pointer-events: none; }
   .dica { align-self: flex-start; max-width: 100%; padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
   .toque { display: none; }
   @media (hover: none) and (pointer: coarse) { .mouse { display: none; } .toque { display: inline; } }

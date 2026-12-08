@@ -7,7 +7,8 @@
    Compacta   .ws = 3D + folha + barra inferior; .paginas toma o lugar do 3D. O 3D nunca sai do layout: só encolhe ou se
               esconde com visibility, para o WebGL não ser recriado nem perder o tamanho. */
 
-.casca { --barra: 56px; --inferior: 58px; display: flex; flex-direction: column; min-height: 100vh; min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+/* overflow-x: clip — o painel entra deslizando da direita e não pode alargar a página. */
+.casca { overflow-x: clip; --barra: 56px; --inferior: 58px; display: flex; flex-direction: column; min-height: 100vh; min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
 .corpo { position: relative; flex: 1; display: flex; flex-direction: column; }
 .cima { flex: none; }
 .meio { flex: 1 0 300px; display: flex; }
@@ -22,7 +23,7 @@
 
 /* itens dos menus (suspensos e gaveta) */
 .item-menu { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
-.item-menu:hover { background: var(--surface2); }
+@media (hover: hover) { .item-menu:hover { background: var(--surface2); } }
 .item-menu:focus-visible { outline-offset: -2px; }
 .item-menu .icone { color: var(--muted); }
 
@@ -50,7 +51,7 @@
   [data-area="montar"] .panel.left, [data-area="props"] .panel.right { grid-area: 2 / 1; display: block; z-index: 1; box-shadow: 0 -6px 20px rgba(10, 15, 16, .16); animation: folha .16s ease-out; }
   .folha-alta:is([data-area="montar"], [data-area="props"]) .tools { display: none; }
   /* A dica e o atalho só quando ajudam: com a folha aberta, o que resta do 3D é do móvel. */
-  [data-area="montar"] .stage .dica, [data-area="props"] .stage .dica, [data-area="props"] .stage .atalho-editar, .stage .atalho-editar + .dica { display: none; }
+  [data-area="montar"] .stage :is(.dica, .ajuda-inicial), [data-area="props"] .stage :is(.dica, .ajuda-inicial), [data-area="props"] .stage .atalho-editar, .stage .atalho-editar + :is(.dica, .ajuda-inicial) { display: none; }
 
   .paginas { display: none; position: absolute; inset: 0 0 var(--inferior); z-index: 1; overflow: auto; overscroll-behavior: contain; background: var(--surface); }
   [data-area="documentos"] .paginas { display: block; }

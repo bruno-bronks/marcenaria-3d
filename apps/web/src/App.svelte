@@ -7,6 +7,7 @@
   import { MENSAGEM_CONFIRMACAO, criarAssinaturaApi, lerRetornoPagamento, textoDaExclusao, textoDaExpirada, textoDoAviso, urlSemRetorno, type Assinatura } from "./lib/assinatura";
   import { criarEmpresaSessao, type EmpresaSessao } from "./lib/empresa-sessao.svelte";
   import type { Editor } from "./lib/editor.svelte";
+  import type { PrimeiroUso } from "./lib/primeiro-uso.svelte";
   import BarraTopo from "./ui/BarraTopo.svelte";
   import type { Conta } from "./lib/conta.svelte";
   import type { Sincronizador } from "./lib/sincronizador.svelte";
@@ -25,13 +26,19 @@
   import { irParaDocumentos } from "./lib/ir-para-documentos";
   import { faixa } from "./lib/faixa.svelte";
 
-  let { editor, conta, sync, catalogoNuvem, compatibilidadeApi, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao(), assinaturaApi = criarAssinaturaApi() }: {
+  let { editor, conta, sync, primeiroUso, catalogoNuvem, compatibilidadeApi, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao(), assinaturaApi = criarAssinaturaApi() }: {
     editor: Editor; conta: Conta; sync: Sincronizador; catalogoNuvem?: CatalogoNuvem; compatibilidadeApi?: CompatibilidadeApi; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
+    /** Orientação de quem abre o editor pela primeira vez neste navegador. */
+    primeiroUso?: PrimeiroUso;
     /** Empresa da sessão (perfil e padrão comercial); injetável para os testes. */
     empresa?: EmpresaSessao;
     /** Plano da empresa (F3.5a): faixa de aviso para o dono e painel Plano; injetável para os testes. */
     assinaturaApi?: ReturnType<typeof criarAssinaturaApi>;
   } = $props();
+  let barra = $state<BarraTopo>();
+  // Quem já mudou alguma coisa, ou abriu outro projeto, não precisa mais da orientação.
+  const projetoInicial = untrack(() => editor.projeto.id);
+  $effect(() => { if (editor.podeDesfazer || editor.projeto.id !== projetoInicial || editor.projeto.modules.length === 0) primeiroUso?.dispensar(); });
   let tema = $state(untrack(() => temaInicial));   // só o valor inicial: depois o tema é do App
   let aba = $state<"mod" | "cat" | "amb">("mod");
   let aviso = $state<string | null>(null);
@@ -205,7 +212,7 @@
   {#if exclusao}{@render faixaPlano()}{/if}
   <div class="corpo">
   <div class="cima" inert={!!painel && faixa.compacta}>
-    <BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirDocumentos={abrirDocumentos} aoAbrirProducao={() => abrirPainel("producao")} aoAbrirEmpresa={() => abrirPainel("empresa")} aoAbrirEquipe={() => abrirPainel("equipe")} aoAbrirPlano={abrirPlano} {empresa} {assinaturaApi} />
+    <BarraTopo bind:this={barra} {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirDocumentos={abrirDocumentos} aoAbrirProducao={() => abrirPainel("producao")} aoAbrirEmpresa={() => abrirPainel("empresa")} aoAbrirEquipe={() => abrirPainel("equipe")} aoAbrirPlano={abrirPlano} {empresa} {assinaturaApi} />
     <AvisoDemonstracao {conta} />
     {#if avisoPlano && !exclusao}{@render faixaPlano()}{/if}
     <FaixaMedidasEstimadas {editor} {conta} {avisar} />
@@ -233,7 +240,7 @@
             {#if aba === "mod"}<PainelModulos {editor} />{:else if aba === "cat"}<PainelCatalogo {editor} {conta} nuvem={catalogoNuvem} compatibilidade={compatibilidadeApi} {avisar} />{:else}<PainelAmbiente {editor} />{/if}
           </div>
         </aside>
-        <Palco {editor} {tema} nomeEmpresa={empresa.atual?.perfil.nome ?? null} aoTocarModulo={() => (lado = "props")} aoEditar={() => abrirFolha("props")} aoMontar={adicionarPrimeiro} />
+        <Palco {editor} {tema} nomeEmpresa={empresa.atual?.perfil.nome ?? null} aoTocarModulo={() => (lado = "props")} aoEditar={() => abrirFolha("props")} aoMontar={adicionarPrimeiro} orientacao={primeiroUso?.mostrar ? { aoDispensar: primeiroUso.dispensar, aoNovo: () => { primeiroUso.dispensar(); barra?.abrirNovo(); } } : null} />
         <aside class="panel right" aria-label="Propriedades" tabindex="-1" bind:this={painelProps}>
           <div class="folha-cab"><h2>Propriedades</h2>{@render botoesFolha()}</div>
           <Inspetor {editor} />
