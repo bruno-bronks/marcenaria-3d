@@ -91,7 +91,7 @@
     </p>
     {#if creditos}
       <p class="creditos" data-testid="perg-creditos">
-        Cada pergunta usa <b>{consultas(CUSTO_PERGUNTA)}</b>; se falhar, a consulta volta. Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
+        Cada pergunta usa <b>{consultas(CUSTO_PERGUNTA)}</b>; se falhar, a consulta volta. Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)}{" "}Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
       </p>
     {/if}
 
@@ -99,7 +99,7 @@
       <label class="lab" for="perg-campo">Sua pergunta</label>
       <textarea id="perg-campo" class="inp" rows="3" maxlength={PERGUNTA_MAX} bind:this={campo} bind:value={texto} disabled={perguntando || !disponivel}
         aria-describedby="perg-contador" placeholder="Ex.: qual a carga máxima da corrediça telescópica de 450 mm?"></textarea>
-      <p class="contador hint" id="perg-contador">{texto.length.toLocaleString("pt-BR")} / {PERGUNTA_MAX.toLocaleString("pt-BR")}{#if tamanho < PERGUNTA_MIN} · escreva pelo menos {PERGUNTA_MIN} caracteres{/if}</p>
+      <p class="contador hint" id="perg-contador">{texto.length.toLocaleString("pt-BR")} / {PERGUNTA_MAX.toLocaleString("pt-BR")}{#if tamanho < PERGUNTA_MIN}{" "}· escreva pelo menos {PERGUNTA_MIN} caracteres{/if}</p>
       <div class="acoes">
         {#if perguntando}
           <button class="btn" type="button" onclick={cancelar}>Cancelar pergunta</button>
@@ -158,8 +158,8 @@
 </section>
 
 <style>
-  .perg { display: grid; gap: 10px; max-width: 960px; padding-top: 14px; border-top: 1px solid var(--line); }
-  h3 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .perg { display: grid; gap: 10px; align-content: start; padding: 18px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+  h3 { margin: 0; }
   h4 { margin: 0; font-size: 17px; }
   h4:focus { outline: none; }
   h5 { margin: 4px 0 0; font-size: 14px; }

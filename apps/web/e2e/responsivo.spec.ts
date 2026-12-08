@@ -129,9 +129,13 @@ test.describe("T-SPEC-009-02: menus", () => {
         const painel = page.getByRole("region", { name: regiao, exact: true });
         await expect(painel.getByRole("heading", { name: regiao, exact: true })).toBeInViewport();
         await expect(painel).toBeFocused();
+        await expect(page.locator(".painel-lateral")).toHaveCount(1);   // um por vez (R13)
+        // Na compacta o painel toma a tela, inclusive a barra: fecha-se um para abrir o outro. Nas demais, troca-se pelo menu.
+        if (faixa !== "compacta" && regiao !== "Plano") continue;
+        await painel.getByRole("button", { name: "Fechar painel" }).click();
+        await expect(painel).toHaveCount(0);
+        await expect(page.getByRole("banner").getByRole("button", { name: faixa === "ampla" ? "Empresa" : "Menu", exact: true })).toBeFocused();
       }
-      await page.getByRole("region", { name: "Plano", exact: true }).getByRole("button", { name: "Fechar painel" }).click();
-      await expect(page.getByRole("region", { name: "Plano", exact: true })).toHaveCount(0);
       if (faixa === "compacta") {
         await expect(area(page, "3D")).toHaveAttribute("aria-current", "true");
         await expect(page.getByRole("region", { name: "Visualização 3D" })).toBeVisible();

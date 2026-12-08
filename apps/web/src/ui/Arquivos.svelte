@@ -59,9 +59,11 @@
 <div class="arquivos">
   {#if conta.estado === "carregando"}
     <p class="hint">Verificando sua conta…</p>
+  {:else if conta.estado === null}
+    <p class="vazio">Sem conexão com o servidor. Os arquivos de produção e a proposta são gerados nele: espere a conexão voltar e tente de novo.</p>
   {:else if !conta.autenticado}
     <p class="hint">Os arquivos de produção (lista de corte, DXF para CNC, etiquetas e book técnico) e a proposta são gerados no servidor, sempre a partir do projeto salvo na nuvem.</p>
-    {#if conta.estado !== null}<button class="btn pri" type="button" onclick={() => conta.entrar()}>Entrar para gerar arquivos</button>{/if}
+    <button class="btn pri entrar" type="button" onclick={() => conta.entrar()}>Entrar para gerar arquivos</button>
   {:else}
     <div class="grade">
       <section aria-labelledby="t-producao">
@@ -94,7 +96,7 @@
             <div><b>Book técnico</b><small>Croqui com cotas de cada módulo, peças, ferragens e planos de corte, para a fábrica</small></div>
             <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas" : undefined} onclick={() => gerar("book")}>{ocupado === "book" ? "Gerando…" : "Abrir para imprimir"}</button>
           </div>
-        {:else}<p class="hint">Seu papel não inclui arquivos de produção.</p>{/if}
+        {:else}<p class="vazio">Seu papel não inclui arquivos de produção. Peça ao dono, aos projetistas ou à produção.</p>{/if}
       </section>
       <section aria-labelledby="t-comercial">
         <h3 id="t-comercial">Cliente</h3>
@@ -108,7 +110,7 @@
             <div><b>Resumo para WhatsApp</b><small>Módulos, total e condições</small></div>
             <button class="btn" type="button" disabled={!!ocupado || medidasEstimadas} aria-describedby={medidasEstimadas ? "arquivos-estimadas-cliente" : undefined} onclick={() => gerar("whatsapp")}>{ocupado === "whatsapp" ? "Gerando…" : "Copiar resumo"}</button>
           </div>
-        {:else}<p class="hint">A proposta tem dados do cliente e fica com o dono e os projetistas.</p>{/if}
+        {:else}<p class="vazio">A proposta tem dados do cliente e fica com o dono e os projetistas.</p>{/if}
       </section>
     </div>
   {/if}
@@ -131,12 +133,16 @@
 
 <style>
   .arquivos { display: grid; gap: 12px; }
-  .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
-  h3 { font-size: 15px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-  .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .item > div { display: grid; gap: 2px; }
+  .entrar { justify-self: start; }
+  .grade { display: grid; gap: 28px; }
+  @media (min-width: 768px) { .grade { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 40px; } }
+  .item { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .item > div { flex: 1 1 150px; display: grid; gap: 2px; min-width: 0; }
+  .item > .btn { flex: none; justify-content: center; min-width: 112px; }
+  @media (min-width: 768px) { .item > .btn { min-width: 150px; } }
   .item small { color: var(--muted); font-size: 13px; }
-  .op { font-size: 13px; display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+  .op { font-size: 13px; display: flex; align-items: center; gap: 6px; margin-top: 4px; justify-self: start; }
+  @media (max-width: 767.98px), (pointer: coarse) { .op { min-height: 44px; } }
   .msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); }
   .erro { border-color: var(--danger); color: var(--danger); }
   .ok { border-color: var(--ok); }

@@ -546,7 +546,7 @@
 </dialog>
 
 <style>
-  dialog.mnf { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0;
+  dialog.mnf { position: fixed; inset: var(--topo-legal, 0px) 0 0; width: 100vw; max-width: none; height: calc(100dvh - var(--topo-legal, 0px)); max-height: none; margin: 0; padding: 0; border: 0;
     background: var(--bg); color: var(--ink); }
   dialog.mnf[open] { display: flex; flex-direction: column; }
   dialog.mnf::backdrop { background: rgba(0, 0, 0, .6); }

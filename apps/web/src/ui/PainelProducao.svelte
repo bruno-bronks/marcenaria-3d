@@ -6,6 +6,9 @@
     type ResumoOrdem, type StatusOrdem,
   } from "../lib/ordens";
 
+  import Abas from "./Abas.svelte";
+  import PainelLateral from "./PainelLateral.svelte";
+
   let { conta, avisar = () => {}, ordens = criarOrdens(), aoFechar }: {
     conta: Conta; avisar?: (m: string) => void; ordens?: ReturnType<typeof criarOrdens>; aoFechar?: () => void;
   } = $props();
@@ -64,27 +67,14 @@
 
 <svelte:window onfocus={() => { if (pode && carregou) void carregar(); }} />
 
-<section class="docs prod" id="producao" tabindex="-1" aria-labelledby="producao-titulo">
-  <div class="dpane">
-    <div class="topo">
-      <h2 class="tit" id="producao-titulo">Ordens de produção</h2>
-      <span class="sp"></span>
-      <button class="btn sm" type="button" disabled={carregando} onclick={carregar}>{carregando ? "Atualizando…" : "Atualizar"}</button>
-      {#if aoFechar}<button class="btn sm ghost" type="button" onclick={aoFechar}>Fechar painel</button>{/if}
-    </div>
-    <div class="dtabs abas" role="tablist" aria-label="Status das ordens de produção">
-      {#each STATUS_ORDEM as s (s)}
-        <button type="button" role="tab" id="ordem-aba-{s}" aria-controls="ordem-painel" aria-selected={filtro === s} onclick={() => (filtro = s)}>
-          {ROTULO_STATUS[s]} <span class="cont" aria-label="{contagem[s]} {contagem[s] === 1 ? 'ordem' : 'ordens'}">{contagem[s]}</span>
-        </button>
-      {/each}
-    </div>
+<PainelLateral id="producao" titulo="Ordens de produção" atualizar={carregar} atualizando={carregando} podeAtualizar={pode} {aoFechar}>
+  {#if !pode}
+    <p class="vazio">As ordens de produção ficam com o dono, os projetistas e a produção. Se precisar delas, peça ao dono para mudar o seu papel em Equipe.</p>
+  {:else}
+    <div class="faixa-abas"><Abas abas={STATUS_ORDEM.map((s) => ({ id: s, rotulo: ROTULO_STATUS[s], idAba: `ordem-aba-${s}`, idPainel: "ordem-painel", conta: contagem[s] }))} atual={filtro} rotulo="Status das ordens de produção" aoEscolher={(s) => (filtro = s as StatusOrdem)} /></div>
     <div role="tabpanel" id="ordem-painel" aria-labelledby="ordem-aba-{filtro}">
-    {#if !pode}
-      <p class="hint">As ordens de produção ficam com o dono, os projetistas e a produção.</p>
-    {:else}
       {#if !edita}<p class="hint">Você pode acompanhar a fila. Quem muda o status é o dono ou a produção.</p>{/if}
-      {#if erro}<p class="msg erro" role="alert">{erro}</p>{/if}
+      {#if erro}<div class="falha"><p class="msg erro" role="alert">{erro}</p><button class="btn" type="button" disabled={carregando} onclick={carregar}>Tentar de novo</button></div>{/if}
       {#if erroAcao}<p class="msg erro" role="alert">{erroAcao}</p>{/if}
 
       {#if carregando && !carregou}
@@ -95,15 +85,16 @@
             {@const avanco = proximoAvanco(o.status)}
             <li class="cartao">
               <div class="info">
-                <b>{o.codigo}</b> · {o.projeto || "Projeto sem nome"}
-                <small>Proposta v{o.versao} · criada em {data(o.criadaEm)}{#if o.atualizadaEm !== o.criadaEm} · atualizada em {data(o.atualizadaEm)}{/if}</small>
+                <span class="cod">{o.codigo}</span>
+                <b>{o.projeto || "Projeto sem nome"}</b>
+                <small>Proposta v{o.versao} · criada em {data(o.criadaEm)}{#if o.atualizadaEm !== o.criadaEm}{" "}· atualizada em {data(o.atualizadaEm)}{/if}</small>
               </div>
               <div class="acoes">
                 {#if edita && avanco}
-                  <button class="btn sm pri" type="button" disabled={ocupado === o.id} onclick={() => mudar(o, avanco)}>{ROTULO_AVANCO[avanco]}</button>
+                  <button class="btn pri" type="button" disabled={ocupado === o.id} onclick={() => mudar(o, avanco)}>{ROTULO_AVANCO[avanco]}</button>
                 {/if}
                 {#if edita && proximosStatus(o.status).includes("cancelada")}
-                  <button class="btn sm danger" type="button" disabled={ocupado === o.id} onclick={() => cancelar(o)}>Cancelar</button>
+                  <button class="btn ghost danger" type="button" disabled={ocupado === o.id} onclick={() => cancelar(o)}>Cancelar</button>
                 {/if}
               </div>
               {#if o.status !== "cancelada"}
@@ -120,24 +111,27 @@
           {/each}
         </ul>
       {:else if carregou}
-        <p class="hint">Nenhuma ordem em “{ROTULO_STATUS[filtro]}”.{#if filtro === "a_fazer"} As ordens nascem quando o cliente aprova um orçamento.{/if}</p>
+        <p class="vazio">Nenhuma ordem em “{ROTULO_STATUS[filtro]}”.{#if filtro === "a_fazer"} Uma ordem nasce sozinha quando o cliente aprova a proposta: envie o orçamento em Documentos, na aba Orçamento.{:else if itens.length} Veja as outras abas.{/if}</p>
       {/if}
-    {/if}
     </div>
-  </div>
-</section>
+  {/if}
+</PainelLateral>
 
 <style>
-  .topo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-  .abas { padding-left: 0; padding-right: 0; margin-bottom: 4px; }
-  .tit { font-size: 20px; margin: 0; }
-  .sp { flex: 1; }
-  .cont { font-size: 11px; padding: 1px 7px; margin-left: 4px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
-  .cartao { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-  .info small { display: block; color: var(--muted); font-size: 12px; }
-  .acoes, .arquivos { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .arquivos { grid-column: 1 / -1; justify-content: flex-start; border-top: 1px solid var(--line); padding-top: 8px; }
+  .faixa-abas { margin: -16px -16px 14px; }
+  @container (min-width: 520px) { .faixa-abas { margin: -20px -24px 16px; } }
+  .lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
+  .cartao { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .info { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+  .info b { font-size: 16px; line-height: 1.3; }
+  .info small, .cod { color: var(--muted); font-size: 13px; }
+  .cod { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .acoes, .arquivos { display: flex; gap: 8px; flex-wrap: wrap; }
+  .acoes:empty { display: none; }
+  .acoes .btn { justify-content: center; }
+  .acoes .pri { flex: 1 1 auto; }
+  .arquivos { border-top: 1px solid var(--line); padding-top: 12px; }
+  @container (min-width: 520px) { .cartao { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .arquivos { grid-column: 1 / -1; } }
   .msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); margin: 8px 0 0; }
   .erro { border-color: var(--danger); color: var(--danger); }
   a.btn { text-decoration: none; color: inherit; }

@@ -1,13 +1,17 @@
 /* Casca do editor (SPEC-009): barra do topo, 3D, painéis e documentos nas três faixas. Escrito da compacta para a ampla;
    768 e 1200 px são os únicos limites de largura (src/lib/faixa.svelte.ts repete os mesmos valores).
 
-   .casca     coluna da altura da tela: [faixa da exclusão] barra, faixas de aviso, conteúdo
-   .rolagem   o que rola: o editor (.ws, do tamanho da área) e, abaixo, .paginas (Documentos e painéis da empresa)
+   .casca     coluna da altura da tela: [faixa da exclusão] e .corpo
+   .corpo     .cima (barra e faixas de aviso) e .meio (.conteudo = o editor; por cima dele, o painel da empresa aberto)
+   .rolagem   o que rola: o editor (.ws, do tamanho da área) e, abaixo, .paginas (Documentos)
    Compacta   .ws = 3D + folha + barra inferior; .paginas toma o lugar do 3D. O 3D nunca sai do layout: só encolhe ou se
               esconde com visibility, para o WebGL não ser recriado nem perder o tamanho. */
 
 .casca { --barra: 56px; --inferior: 58px; display: flex; flex-direction: column; min-height: 100vh; min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
-.conteudo { position: relative; flex: 1 0 300px; }   /* tela muito baixa (celular deitado, zoom alto): a página rola em vez de espremer o 3D */
+.corpo { position: relative; flex: 1; display: flex; flex-direction: column; }
+.cima { flex: none; }
+.meio { flex: 1 0 300px; display: flex; }
+.conteudo { position: relative; flex: 1; min-width: 0; }   /* tela muito baixa (celular deitado, zoom alto): a página rola em vez de espremer o 3D */
 .rolagem { position: absolute; inset: 0; overflow: hidden; }
 
 /* ---------- barra do topo ---------- */
@@ -49,14 +53,12 @@
   [data-area="montar"] .stage .dica, [data-area="props"] .stage .dica, [data-area="props"] .stage .atalho-editar, .stage .atalho-editar + .dica { display: none; }
 
   .paginas { display: none; position: absolute; inset: 0 0 var(--inferior); z-index: 1; overflow: auto; overscroll-behavior: contain; background: var(--surface); }
-  :is([data-area="documentos"], [data-area="producao"], [data-area="empresa"], [data-area="equipe"], [data-area="plano"]) .paginas { display: block; }
-  :is([data-area="documentos"], [data-area="producao"], [data-area="empresa"], [data-area="equipe"], [data-area="plano"]) .stage { visibility: hidden; }
-  /* Uma página por vez: as outras continuam montadas, só fora da vista. */
-  [data-area="documentos"] .paginas > :not(#documentos), [data-area="producao"] .paginas > :not(#producao), [data-area="empresa"] .paginas > :not(#empresa),
-  [data-area="equipe"] .paginas > :not(#equipe), [data-area="plano"] .paginas > :not(#plano) { display: none; }
+  [data-area="documentos"] .paginas { display: block; }
+  [data-area="documentos"] .stage { visibility: hidden; }
   .casca .toast { bottom: calc(var(--inferior) + 14px); width: max-content; }
   .casca .dpane { padding: 14px 12px 32px; }
   .casca .dtabs { padding: 0 4px; }
+  .casca .dpane .acoes .btn.pri { flex: 1 1 auto; }
 }
 /* Celular deitado: a folha vai para o lado; embaixo, ela e o 3D ficariam com meia dúzia de linhas. */
 @media (max-width: 767.98px) and (orientation: landscape) and (max-height: 480px) {
@@ -67,6 +69,17 @@
   .folha-botoes .btn:first-child { display: none; }
 }
 @keyframes folha { from { translate: 0 24px; opacity: .4; } }
+
+/* ---------- painéis da empresa (R13) ---------- */
+/* Compacta: a tela toda, menos a faixa da exclusão da conta. Nas outras, à direita, abaixo da barra e dos avisos. */
+.painel-lateral { position: absolute; inset: 0; z-index: 25; animation: painel .16s ease-out; }
+.veu { display: none; }
+@keyframes painel { from { translate: 24px 0; opacity: .4; } }
+@media (min-width: 768px) {
+  .meio { position: relative; }
+  .painel-lateral { left: auto; z-index: 15; width: min(640px, 100% - 64px); border-left: 1px solid var(--line); box-shadow: -10px 0 30px rgba(10, 15, 16, .18); }
+  .veu { display: block; position: absolute; inset: 0; z-index: 14; background: rgba(10, 15, 16, .45); }
+}
 
 /* ---------- média: 3D + painel lateral com abas ---------- */
 @media (min-width: 768px) {
@@ -85,8 +98,7 @@
   .panel { grid-area: 2 / 2; border-left: 1px solid var(--line); }
   [data-lado="montar"] .panel.left, [data-lado="props"] .panel.right { display: block; }
   .panel.right .folha-cab { display: none; }
-  .paginas { min-height: 100%; }   /* documento curto: ainda rola até o topo, sem sobra do 3D acima das abas */
-  .docs + .docs { border-top: 1px solid var(--line); }
+  .paginas { min-height: 100%; background: var(--surface); }   /* documento curto: ainda rola até o topo, sem sobra do 3D acima das abas */
 }
 @media (min-width: 768px) and (max-width: 1199.98px) {
   [data-lado="props"] .stage .atalho-editar { display: none; }
@@ -114,9 +126,10 @@
   .casca :is(input[type="checkbox"], input[type="radio"]) { width: 24px; height: 24px; accent-color: var(--blue); }
   .casca .field { margin: 0; min-height: 48px; }
   .casca .field > label { display: flex; align-items: center; min-height: 44px; }
+  .casca :is(.docs, .painel-lateral) summary { min-height: 44px; line-height: 44px; }
   .casca .panel :is(summary, .link) { display: list-item; list-style-position: inside; min-height: 44px; line-height: 44px; }
   .casca .panel .link { display: inline-block; }
   .casca input[type="range"] { height: 44px; }
   .casca .historico .btn { width: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .casca .panel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .casca :is(.panel, .painel-lateral) { animation: none; } }

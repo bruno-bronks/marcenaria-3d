@@ -6,6 +6,7 @@
   import Icone from "./Icone.svelte";
   import ItensConta from "./ItensConta.svelte";
   import Suspenso from "./Suspenso.svelte";
+  import { irParaDocumentos } from "../lib/ir-para-documentos";
   import { faixa } from "../lib/faixa.svelte";
   import { infoNuvem } from "../lib/status-nuvem";
   import type { Conta as EstadoConta } from "../lib/conta.svelte";
@@ -19,8 +20,10 @@
 
   import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
 
-  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirProducao, aoAbrirEmpresa, aoAbrirEquipe, aoAbrirPlano, empresa, assinaturaApi = criarAssinaturaApi() }: {
+  let { editor, tema, aoTrocarTema, avisar, conta, sync, aoAbrirDocumentos = irParaDocumentos, aoAbrirProducao, aoAbrirEmpresa, aoAbrirEquipe, aoAbrirPlano, empresa, assinaturaApi = criarAssinaturaApi() }: {
     editor: Editor; tema: "light" | "dark"; aoTrocarTema: () => void; avisar: (msg: string) => void; conta: EstadoConta; sync?: Sincronizador;
+    /** Leva aos Documentos, abaixo do 3D (o App fecha antes o painel da empresa, se houver). */
+    aoAbrirDocumentos?: () => void;
     aoAbrirProducao?: () => void;
     aoAbrirEmpresa?: () => void;
     /** Equipe (F3.4d): só o dono. */
@@ -122,14 +125,6 @@
     const r = await editor.importarArquivo(await f.text());
     avisar(r.ok ? "Projeto importado" : r.erro);
   }
-  /** A seção fica abaixo do 3D, que ocupa a tela: o botão leva até ela e põe o foco lá (teclado e leitor de tela). */
-  function irParaDocumentos() {
-    const alvo = document.getElementById("documentos");
-    if (!alvo) return;
-    const suave = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    alvo.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
-    alvo.focus({ preventScroll: true });
-  }
 
   // Menus (SPEC-009 R4–R7): na faixa ampla, menus suspensos; nas outras, uma gaveta modal com os mesmos grupos. A gaveta abre
   // ABAIXO da barra, para não cobrir a faixa legal da exclusão da conta, que fica acima dela.
@@ -144,6 +139,14 @@
   function abrirGaveta() { medirBarra(); gaveta?.showModal(); gavetaAberta = true; }
   /** Fecha antes de agir: o foco volta ao botão Menu, e um diálogo aberto pela ação também o devolve para lá. */
   function escolherNaGaveta(acao?: () => unknown) { gaveta?.close(); acao?.(); }
+  /**
+   * Toque fora da gaveta. O aviso de exclusão da conta continua à vista acima dela, mas um diálogo modal deixa o resto da página
+   * sem ação: se o toque caiu no botão Assinar do aviso, a gaveta fecha e o botão age, sem pedir um segundo toque.
+   */
+  function tocarFora(e: MouseEvent) {
+    gaveta?.close();
+    document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".faixa-plano.exclusao button")?.click();
+  }
   $effect(() => { if (faixa.ampla) gavetaAberta = false; });
 
   const data = (t: number) => new Date(t).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -179,7 +182,7 @@
     <button class="btn ghost so-icone" type="button" disabled={!editor.podeRefazer} onclick={() => editor.refazer()} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer"><Icone nome="refazer" tamanho={20} /></button>
   </div>
   <span class="sp"></span>
-  <button class="btn docs-barra" type="button" onclick={irParaDocumentos} title="Orçamento, lista de material, plano de corte, arquivos e etiquetas"><Icone nome="documento" />Documentos</button>
+  <button class="btn docs-barra" type="button" onclick={() => aoAbrirDocumentos()} title="Orçamento, lista de material, plano de corte, arquivos e etiquetas"><Icone nome="documento" />Documentos</button>
   {#if faixa.ampla}
     <Suspenso id="menu-projeto" rotulo="Projeto" itens={itensProjeto} />
     {#if temGrupoEmpresa}<Suspenso id="menu-empresa" rotulo="Empresa" itens={itensEmpresa} />{/if}
@@ -194,7 +197,7 @@
 {#if !faixa.ampla}
   <!-- Toque no fundo: o alvo do evento é o próprio <dialog>. Esc e foco preso são do navegador. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <dialog class="gaveta" bind:this={gaveta} aria-labelledby="tituloGaveta" style:--gaveta-topo="{gavetaTopo}px" onclose={() => (gavetaAberta = false)} onclick={(e) => { if (e.target === gaveta) gaveta?.close(); }}>
+  <dialog class="gaveta" bind:this={gaveta} aria-labelledby="tituloGaveta" style:--gaveta-topo="{gavetaTopo}px" onclose={() => (gavetaAberta = false)} onclick={(e) => { if (e.target === gaveta) tocarFora(e); }}>
     <div class="gaveta-corpo">
       <div class="gaveta-cab"><h2 id="tituloGaveta">Menu</h2><button class="btn ghost so-icone" type="button" aria-label="Fechar menu" onclick={() => gaveta?.close()}><Icone nome="fechar" tamanho={20} /></button></div>
       {#if nuvem}<p class="gaveta-nuvem"><b>{nuvem.texto}.</b> {nuvem.dica}</p>{/if}
@@ -297,7 +300,7 @@
 
   .gaveta { position: fixed; inset: var(--gaveta-topo) 0 0 auto; margin: 0; width: min(320px, 88vw); max-width: none; height: auto; max-height: none; overflow: auto;
     border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: 0 0 0 100vmax rgba(10, 15, 16, .45); clip-path: inset(0 0 0 -100vw); }
-  .gaveta::backdrop { background: transparent; }
+  .gaveta::backdrop { top: 0; background: transparent; }
   .gaveta[open] { animation: gaveta .16s ease-out; }
   @keyframes gaveta { from { translate: 24px 0; opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .gaveta[open] { animation: none; } }

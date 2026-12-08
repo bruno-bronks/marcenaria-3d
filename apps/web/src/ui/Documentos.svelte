@@ -9,6 +9,7 @@
 
   import type { EmpresaSessao } from "../lib/empresa-sessao.svelte";
   import PainelIa from "./PainelIa.svelte";
+  import Abas from "./Abas.svelte";
   import { temMedidasEstimadas } from "../lib/medidas-estimadas";
 
   let { editor, conta, sync, avisar, empresa }: { editor: Editor; conta?: Conta; sync?: Sincronizador; avisar?: (m: string) => void; empresa?: EmpresaSessao } = $props();
@@ -17,7 +18,6 @@
   // o painel mostra a cada papel só o que ele pode usar. Demonstração e offline veem só a dica (SPEC-006 R12).
   let escolhida = $state<(typeof todasAbas)[number][0]>("orc");
   const aba = $derived(escolhida);
-  const abas = todasAbas;
   let secao: HTMLElement;
   /** A faixa de abas fica à vista no pé da tela, sob o 3D: escolher uma aba dali traz o conteúdo para cima. */
   function escolher(id: typeof escolhida) {
@@ -28,11 +28,7 @@
 </script>
 
 <section class="docs" bind:this={secao} id="documentos" tabindex="-1" aria-label="Documentos do projeto">
-  <div class="dtabs" role="tablist" aria-label="Documentos do projeto">
-    {#each abas as [id, rotulo] (id)}
-      <button type="button" role="tab" id="aba-{id}" aria-controls="painel-{id}" aria-selected={aba === id} onclick={() => escolher(id)}>{rotulo}</button>
-    {/each}
-  </div>
+  <div class="faixa-abas"><Abas abas={todasAbas.map(([id, rotulo]) => ({ id, rotulo, idAba: `aba-${id}`, idPainel: `painel-${id}` }))} atual={aba} rotulo="Documentos do projeto" aoEscolher={(id) => escolher(id as typeof escolhida)} /></div>
   <div class="dpane" role="tabpanel" id="painel-{aba}" aria-labelledby="aba-{aba}">
     {#if aba === "orc"}<Orcamento {editor} {conta} {sync} {avisar} {empresa} />
     {:else if aba === "mat"}<ListaMaterial {editor} />
@@ -42,3 +38,7 @@
     {/if}
   </div>
 </section>
+
+<style>
+  .faixa-abas { position: sticky; top: 0; z-index: 10; }
+</style>

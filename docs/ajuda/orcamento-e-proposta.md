@@ -7,7 +7,7 @@ O orçamento é calculado sozinho enquanto você projeta. Quando o projeto está
 1. Clique em **Documentos** (na barra do topo; no celular, na barra de baixo).
 2. Abra a aba **Orçamento**.
 
-A tabela **Valor por módulo** mostra o preço de cada módulo. O quadro **Preço de venda**, ao lado, mostra o total, as parcelas, o valor à vista e a composição: materiais, mão de obra, instalação e frete, custo, lucro e impostos.
+O quadro **Preço de venda** mostra o total, as parcelas, o valor à vista e a composição: materiais, mão de obra, instalação e frete, custo, lucro e impostos. A tabela **Valor por módulo** mostra o preço de cada módulo. No celular, o total fica sempre à vista no pé da tela; toque em **Ver resumo** para voltar à composição.
 
 ## Ajustes comerciais
 

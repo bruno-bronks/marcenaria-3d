@@ -9,7 +9,11 @@ O plano de corte mostra como as peças dos módulos são arrumadas nas chapas, q
 
 Para cada material e espessura, o Esquadro desenha as chapas. Cada peça aparece com o seu código e as suas medidas. O número ao lado do título da chapa é o aproveitamento daquela chapa.
 
+Para ler as medidas, principalmente no celular, toque em **Ampliar e ver peças**. A chapa abre na tela toda: use **+** e **−** para mudar o tamanho, arraste o desenho para os lados e passe para a próxima chapa pelas setas. Embaixo (ou ao lado, no computador) fica a lista das peças daquela chapa.
+
 ## O que ajustar
+
+Os ajustes ficam em **Ajustes da chapa e do corte**. No celular, toque nesse título para abrir.
 
 - **Otimização do corte** tem duas opções. **Otimizada** testa várias arrumações e fica com a que gasta menos chapa. **Rápida** faz uma arrumação só.
 - **Chapa · comprimento** e **Chapa · largura** são as medidas da chapa inteira que você compra.
@@ -20,7 +24,7 @@ As medidas padrão da chapa vêm do padrão comercial da empresa. Mude aqui quan
 
 ## Como ler o resultado
 
-Abaixo dos ajustes, o texto resume o total de chapas e o aproveitamento. Quando a otimização está ligada, ele diz quantas chapas ela economizou em comparação com o corte rápido.
+No começo da tela, o texto resume o total de chapas e o aproveitamento. Quando a otimização está ligada, ele diz quantas chapas ela economizou em comparação com o corte rápido.
 
 Chapas amadeiradas mantêm o veio no sentido do comprimento. As lisas podem ter peças giradas, e o símbolo ↻ marca essas peças.
 
@@ -34,6 +38,6 @@ Se uma peça não cabe na área útil da chapa, o plano mostra um aviso vermelho
 
 ## Lista de material
 
-A aba **Lista de material** traz três tabelas: **Chapas e fita**, **Ferragens e acessórios** e **Peças**. A tabela de peças mostra o código, o módulo, o nome, as medidas, o material, a fita e a quantidade de operações de usinagem de cada peça.
+A aba **Lista de material** traz três tabelas: **Chapas e fita**, **Ferragens e acessórios** e **Peças**. A tabela de peças mostra o código, o nome, as medidas, o módulo, o material, a fita e a quantidade de operações de usinagem de cada peça. Para ver só as peças de um módulo, escolha-o em **Módulo**.
 
 Os arquivos para a oficina são gerados no servidor. Veja [Produção e arquivos](producao-e-arquivos.md).

@@ -176,7 +176,7 @@
       <p class="msg erro" role="alert" data-testid="fichas-erro-lista">{erroLista}</p>
       <div class="acoes"><button class="btn" type="button" onclick={() => carregar()}>Tentar de novo</button></div>
     {:else if lista && lista.length === 0}
-      <p class="hint" data-testid="fichas-vazio">Nenhuma ficha técnica ainda.{#if gestor} Envie o primeiro PDF para começar.{/if}</p>
+      <p class="hint" data-testid="fichas-vazio">Nenhuma ficha técnica ainda.{#if gestor}{" "}Envie o primeiro PDF para começar.{/if}</p>
     {:else if lista}
       <ul class="lista" aria-label="Fichas técnicas da empresa" data-testid="fichas-lista">
         {#each lista as d (d.id)}
@@ -210,8 +210,8 @@
 </section>
 
 <style>
-  .fichas { display: grid; gap: 10px; max-width: 960px; padding-top: 14px; border-top: 1px solid var(--line); }
-  h3 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .fichas { display: grid; gap: 10px; align-content: start; padding: 18px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+  h3 { margin: 0; }
   .contador { margin: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
   .progresso { margin: 0; min-height: 1.4em; font-size: 14px; }

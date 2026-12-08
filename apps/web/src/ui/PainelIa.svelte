@@ -7,6 +7,7 @@
     DESCRICAO_MAX, DESCRICAO_MIN, ROTULO_ETAPA, ambienteMudou, dataRenovacao, dicaIndisponivel, estadoIa, gerarLayout,
     papeisDaConta, podeGerarComIa, podePerguntarComIa, sobreposicoes, type EstadoIa, type ProgressoIa, type PropostaLayout,
   } from "../lib/ia";
+  import { rolavel } from "../lib/rolavel";
   import { brl, medidas, n1 } from "../lib/formato";
   import PainelRevisaoIa from "./PainelRevisaoIa.svelte";
   import PainelPerguntar from "./PainelPerguntar.svelte";
@@ -102,9 +103,25 @@
     await tick(); campo?.focus();
   }
 
+  /** Atalhos das faixas compacta e média, onde os cinco recursos ficam um embaixo do outro. */
+  function irAte(id: string) {
+    const alvo = document.getElementById(id);
+    if (!alvo) return;
+    alvo.tabIndex = -1;
+    alvo.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    alvo.focus({ preventScroll: true });
+  }
+
   const posicao = (m: PropostaLayout["modulos"][number]) => `x ${m.x} · z ${m.z}${m.y != null ? ` · y ${m.y}` : ""} mm${m.rot ? ` · ${m.rot}°` : ""}`;
 </script>
 
+<nav class="atalhos" aria-label="Recursos do assistente">
+  {#each [["ia-titulo", "Gerar"], ["rf-titulo", "Fotos"], ["rev-titulo", "Revisar"], ["perg-titulo", "Perguntar"], ["fichas-titulo", "Fichas"]] as [id, r] (id)}
+    {#if (id !== "rf-titulo" && id !== "rev-titulo") || (podeUsar && estado !== "carregando" && (id === "rf-titulo" || estado?.disponivel))}<button class="chip" type="button" onclick={() => irAte(id!)}>{r}</button>{/if}
+  {/each}
+</nav>
+<div class="ia-grade">
+<div class="coluna">
 <section class="ia" aria-labelledby="ia-titulo">
   <h3 id="ia-titulo">Gerar com IA</h3>
 
@@ -131,7 +148,7 @@
     {#if creditos}
       <p class="creditos" data-testid="ia-creditos">
         Consultas de IA neste mês: <b>{num(creditos.restantes)}</b> restantes de {num(creditos.limite)}.
-        Cada geração usa 1 consulta; se falhar, a consulta volta.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
+        Cada geração usa 1 consulta; se falhar, a consulta volta.{#if dataRenovacao(creditos.renovaEm)}{" "}Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
       </p>
     {/if}
 
@@ -140,7 +157,7 @@
         <label class="lab" for="ia-descricao">Descrição do ambiente</label>
         <textarea id="ia-descricao" class="inp" rows="5" maxlength={DESCRICAO_MAX} bind:this={campo} bind:value={descricao} disabled={fase === "gerando"}
           aria-describedby="ia-contador" placeholder="Ex.: cozinha em L, pia de 1,20 m embaixo da janela, torre quente com forno e aéreos em cima"></textarea>
-        <p class="contador hint" id="ia-contador">{descricao.length.toLocaleString("pt-BR")} / {DESCRICAO_MAX.toLocaleString("pt-BR")}{#if tamanho < DESCRICAO_MIN} · escreva pelo menos {DESCRICAO_MIN} caracteres{/if}</p>
+        <p class="contador hint" id="ia-contador">{descricao.length.toLocaleString("pt-BR")} / {DESCRICAO_MAX.toLocaleString("pt-BR")}{#if tamanho < DESCRICAO_MIN}{" "}· escreva pelo menos {DESCRICAO_MIN} caracteres{/if}</p>
         <div class="acoes">
           {#if fase === "form"}
             <button class="btn pri" type="submit" disabled={!podeGerar}>Gerar proposta</button>
@@ -202,7 +219,7 @@
           </div>
         {/if}
 
-        <div class="rolavel">
+        <div class="rolavel" use:rolavel={"Módulos propostos"}>
           <table aria-label="Módulos propostos">
             <thead><tr><th scope="col">Tipo</th><th scope="col">Nome</th><th scope="col">Medidas (L×A×P, mm)</th><th scope="col">Posição</th></tr></thead>
             <tbody>
@@ -236,20 +253,32 @@
   {#if podeUsar}
     {#if erro}<p class="msg erro" role="alert" data-testid="ia-erro">{erro}</p>{/if}
     {#if info}<p class="msg" role="status" data-testid="ia-info">{info}</p>{/if}
-    {#if estado !== "carregando"}
+  {/if}
+</section>
+  {#if podeUsar && estado !== "carregando"}
       <!-- F5.7: rascunho por fotos e vídeo, ao lado do "Gerar com IA" (dono e projetista; R12: desabilitado sem IA). -->
       <PainelRascunhoFotos {editor} {creditos} disponivel={!!estado?.disponivel} bloqueado={fase === "gerando" || revisando} bind:ocupado={rascunhando} aoTerminar={() => void carregarEstado()} {avisar} {f} />
+  {/if}
+</div>
+<div class="coluna">
+  {#if podeUsar && estado !== "carregando"}
       <PainelRevisaoIa {editor} {creditos} disponivel={!!estado?.disponivel} bloqueado={fase === "gerando" || rascunhando} bind:ocupado={revisando} aoTerminar={() => void carregarEstado()} {f} />
-    {/if}
   {/if}
   <!-- F5.3: perguntar às fontes (precisa da IA) e as fichas técnicas (só do projeto-svc: funcionam com a IA fora do ar, R12). -->
   <PainelPerguntar {conta} {estado} aoTerminar={() => void carregarEstado()} {f} />
   <PainelFichas {conta} {f} />
-</section>
+</div>
+</div>
 
 <style>
-  .ia { display: grid; gap: 10px; max-width: 960px; }
-  h3 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .ia-grade, .coluna { display: grid; gap: 16px; min-width: 0; align-content: start; }
+  .ia-grade { grid-template-columns: minmax(0, 1fr); }
+  .coluna { grid-template-columns: minmax(0, 1fr); }
+  .atalhos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  @media (min-width: 1200px) { .ia-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; } .coluna { gap: 20px; } .atalhos { display: none; } }
+  .ia { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 8px; }
+  .ia > .btn { justify-self: start; }
+  h3 { margin: 0; }
   h4 { margin: 0; font-size: 17px; }
   h4:focus { outline: none; }
   .form { display: grid; gap: 6px; }

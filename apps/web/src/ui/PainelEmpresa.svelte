@@ -11,8 +11,12 @@
   } from "../lib/empresa";
   import { navegadorReal, prepararLogo, type Navegador } from "../lib/preparar-logo";
 
-  let { conta, empresa, avisar = () => {}, aoFechar, navegadorLogo = navegadorReal as Navegador }: {
+  import PainelLateral from "./PainelLateral.svelte";
+
+  let { conta, empresa, avisar = () => {}, aoFechar, aoAlterar, navegadorLogo = navegadorReal as Navegador }: {
     conta: Conta; empresa: EmpresaSessao; avisar?: (m: string) => void; aoFechar?: () => void;
+    /** Há dados digitados e ainda não salvos (o App confirma antes de fechar ou trocar de painel). */
+    aoAlterar?: (alterado: boolean) => void;
     /** Testes: substitui o navegador (abrir/desenhar/codificar a imagem). */
     navegadorLogo?: Navegador;
   } = $props();
@@ -51,7 +55,14 @@
     const e = empresa.atual;
     if (e && !iniciado) untrack(() => { iniciado = true; preencherPerfil(e); preencherConfig(e); });
   });
+  const mudouPerfil = $derived(!!atual && edita && JSON.stringify(perfil) !== JSON.stringify(rascunhoDoPerfil(atual.perfil)));
+  const mudouCfg = $derived.by(() => {
+    const salvo = atual?.configComercial as Record<string, unknown> | undefined;
+    return !!salvo && edita && Object.keys(cfg).some((k) => (cfg[k] ?? null) !== (salvo[k] ?? null));
+  });
+  $effect(() => aoAlterar?.(mudouPerfil || mudouCfg));
   async function atualizar() {
+    if ((mudouPerfil || mudouCfg) && !confirm("Atualizar descarta o que você mudou e ainda não salvou. Continuar?")) return;
     await carregar();
     const e = empresa.atual;
     if (e && !erroCarga) { preencherPerfil(e); preencherConfig(e); erroLogo = null; avisar("Dados da empresa atualizados."); }
@@ -155,19 +166,11 @@
   ] as const;
 </script>
 
-<section class="docs emp" id="empresa" tabindex="-1" aria-labelledby="empresa-titulo">
-  <div class="dpane">
-    <div class="topo">
-      <h2 class="tit" id="empresa-titulo">Empresa</h2>
-      <span class="sp"></span>
-      <button class="btn sm" type="button" disabled={empresa.carregando || !!salvando} onclick={atualizar}>{empresa.carregando ? "Atualizando…" : "Atualizar"}</button>
-      {#if aoFechar}<button class="btn sm ghost" type="button" onclick={aoFechar}>Fechar painel</button>{/if}
-    </div>
-
+<PainelLateral id="empresa" titulo="Empresa" {atualizar} atualizando={empresa.carregando} podeAtualizar={!salvando} {aoFechar}>
     {#if !atual}
       {#if erroCarga}
-        <p class="msg erro" role="alert">{erroCarga}</p>
-        <button class="btn sm" type="button" onclick={carregar}>Tentar de novo</button>
+        <div class="falha"><p class="msg erro" role="alert">{erroCarga}</p>
+        <button class="btn" type="button" onclick={carregar}>Tentar de novo</button></div>
       {:else}
         <p class="hint" role="status">Carregando os dados da empresa…</p>
       {/if}
@@ -249,7 +252,7 @@
 
         {#if erroPerfil}<p class="msg erro" role="alert">{erroPerfil}</p>{/if}
         {#if edita}
-          <div class="acoes"><button class="btn pri" type="submit" disabled={salvando === "perfil"}>{salvando === "perfil" ? "Salvando…" : "Salvar identidade"}</button></div>
+          <div class="acoes salvar" class:pendente={mudouPerfil}><button class="btn pri" type="submit" disabled={salvando === "perfil"}>{salvando === "perfil" ? "Salvando…" : "Salvar identidade"}</button>{#if mudouPerfil}<span class="hint">Há mudanças não salvas.</span>{/if}</div>
         {/if}
       </form>
 
@@ -289,21 +292,17 @@
         {/each}
         {#if erroCfg}<p class="msg erro" role="alert">{erroCfg}</p>{/if}
         {#if edita}
-          <div class="acoes"><button class="btn pri" type="submit" disabled={salvando === "config"}>{salvando === "config" ? "Salvando…" : "Salvar padrão"}</button></div>
+          <div class="acoes salvar" class:pendente={mudouCfg}><button class="btn pri" type="submit" disabled={salvando === "config"}>{salvando === "config" ? "Salvando…" : "Salvar padrão"}</button>{#if mudouCfg}<span class="hint">Há mudanças não salvas.</span>{/if}</div>
         {/if}
       </form>
     {/if}
-  </div>
-</section>
+</PainelLateral>
 
 <style>
-  .topo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-  .tit { font-size: 20px; margin: 0; }
-  .sp { flex: 1; }
-  .bloco { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); max-width: 960px; }
-  .sub { margin: 0 0 2px; font-size: 17px; }
-  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 16px; margin-top: 10px; }
-  .num-grade { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+  .bloco + .bloco { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .sub { margin: 0 0 2px; font-size: 20px; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px 16px; margin-top: 10px; }
+  .num-grade { grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); align-items: end; }
   .campo.largo { grid-column: 1 / -1; }
   .grupo { border: 1px solid var(--line); border-radius: 6px; margin: 12px 0 0; padding: 4px 12px 12px; }
   .grupo legend { padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -317,6 +316,11 @@
   .logo-prev { max-width: 240px; max-height: 96px; width: auto; height: auto; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 6px; }
   .meta { color: var(--muted); font-size: 12px; }
   .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  /* Com mudança pendente, o Salvar do bloco fica preso ao pé do painel: não é preciso rolar o formulário (nem fechar o teclado). */
+  .salvar { align-items: center; margin-top: 16px; }
+  .salvar.pendente { position: sticky; bottom: -32px; margin-inline: -16px; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--line); }
+  @container (min-width: 520px) { .salvar.pendente { bottom: -40px; margin-inline: -24px; padding-inline: 24px; } }
+  .salvar .hint { margin: 0; }
   .msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); margin: 10px 0 0; }
   .erro, .erro-campo { color: var(--danger); }
   .erro { border-color: var(--danger); }

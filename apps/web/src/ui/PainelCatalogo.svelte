@@ -212,7 +212,7 @@
       {@const o = origem(i)}
       <li class="cat-item">
         <span class="sw" style:background={i.cor}></span>
-        <div><b>{i.nome}</b><small>{i.fab} · {i.ref} · <span class="origem {o}">{ROTULO[o]}</span>{#if i.source === "ia-nao-verificado"} · <span class="selo-ia" title={SELO_IA} data-testid="selo-ia">sugerido pela IA<span class="sr">. {SELO_IA}</span></span>{/if}</small>
+        <div><b>{i.nome}</b><small>{i.fab} · {i.ref} · <span class="origem {o}">{ROTULO[o]}</span>{#if i.source === "ia-nao-verificado"}{" "}· <span class="selo-ia" title={SELO_IA} data-testid="selo-ia">sugerido pela IA<span class="sr">. {SELO_IA}</span></span>{/if}</small>
           <button type="button" class="link" aria-expanded={compatAberta === i.ref} aria-label="Compatibilidade de {i.nome}" data-testid="compat-abrir" onclick={() => (compatAberta = compatAberta === i.ref ? null : i.ref)}>Compatibilidade{regrasPorItem.get(i.ref) ? ` (${regrasPorItem.get(i.ref)})` : ""}</button></div>
         <span class="preco">{preco(i)}</span>
         {#if o === "empresa" && podeEditar}
@@ -223,7 +223,7 @@
         {/if}
       </li>
     {:else}
-      <li class="hint">Nada encontrado.</li>
+      <li class="hint"><span>Nada encontrado.</span> Confira a referência ou escolha “Todos” no filtro.</li>
     {/each}
   </ul>
   {#if mostrarSugerir}
@@ -250,8 +250,8 @@
         <p class="hint" id="sugDica" data-testid="sugerir-dica">
           {#if !iaPronta}Verificando o assistente de IA…
           {:else if !iaDisponivel}{estadoIaCat ? dicaIndisponivel(estadoIaCat as EstadoIa) : "Assistente indisponível no momento. O restante do editor segue funcionando normalmente."} Você ainda pode cadastrar o item à mão.
-          {:else if semCreditosIa}{#if creditosIa?.plano === null}Sem plano ativo: assine um plano para usar a IA.{:else}Sem consultas de IA neste mês.{#if dataRenovacao(creditosIa?.renovaEm)} Elas renovam em {dataRenovacao(creditosIa?.renovaEm)}.{/if}{/if} Você ainda pode cadastrar o item à mão.
-          {:else}A IA procura o item nas suas fichas e tabelas e preenche o que achar; preço só vem com fonte. Nada é gravado sem você conferir.{#if creditosIa} Restam {consultas(creditosIa.restantes)} neste mês; se falhar, a consulta volta.{/if}
+          {:else if semCreditosIa}{#if creditosIa?.plano === null}Sem plano ativo: assine um plano para usar a IA.{:else}Sem consultas de IA neste mês.{#if dataRenovacao(creditosIa?.renovaEm)}{" "}Elas renovam em {dataRenovacao(creditosIa?.renovaEm)}.{/if}{/if} Você ainda pode cadastrar o item à mão.
+          {:else}A IA procura o item nas suas fichas e tabelas e preenche o que achar; preço só vem com fonte. Nada é gravado sem você conferir.{#if creditosIa}{" "}Restam {consultas(creditosIa.restantes)} neste mês; se falhar, a consulta volta.{/if}
           {/if}
         </p>
         <p class="progresso" role="status" aria-live="polite" data-testid="sugerir-progresso">
@@ -458,7 +458,6 @@
   .compat-linha { grid-column: 1 / -1; }
   .link { background: none; border: 0; padding: 0; margin-top: 2px; font: inherit; font-size: 12px; color: var(--ink); text-decoration: underline; cursor: pointer; }
   .link:focus-visible { outline: 2px solid var(--pencil); outline-offset: 2px; }
-  .chip[aria-pressed="true"] { border-color: var(--pencil); background: var(--surface2); }
   .origem.empresa { color: var(--ok); font-weight: 600; }
   .origem.navegador { color: var(--ink); }
   .local { margin-top: 10px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px; display: grid; gap: 6px; }

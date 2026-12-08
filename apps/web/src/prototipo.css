@@ -104,14 +104,19 @@ textarea.inp{ resize:vertical; min-height:80px; }
 
 /* docs */
 .docs{ background:var(--surface); }
-.dtabs{ display:flex; gap:2px; padding:0 14px; border-bottom:1px solid var(--line); overflow-x:auto; position:sticky; top:0; background:var(--surface); z-index:10; }
+.dtabs{ display:flex; gap:2px; padding:0 14px; overflow-x:auto; background:var(--surface); }
 .dtabs button{ background:none; border:0; padding:12px 12px 10px; cursor:pointer; color:var(--muted); font-weight:500; border-bottom:3px solid transparent; white-space:nowrap; font-size:15px; }
 .dtabs button[aria-selected="true"]{ color:var(--ink); border-bottom-color:var(--pencil); }
-.dpane{ padding:18px 14px 40px; max-width:1240px; margin:0 auto; }
+.dpane{ padding:24px 24px 48px; max-width:1280px; margin:0 auto; }
 .dpane[hidden]{ display:none; }
 .dhead{ display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
 .dhead h2{ font-size:26px; }
 .dhead .sp{ flex:1; }
+.dpane h3{ font-size:20px; margin:0 0 8px; scroll-margin-top:64px; }
+/* estados (R17) e mensagens */
+.vazio{ margin:8px 0; padding:16px; border:1px dashed var(--line); border-radius:8px; color:var(--muted); }
+.falha{ display:grid; justify-items:start; gap:10px; margin:8px 0 14px; }
+.falha > p{ margin:0; justify-self:stretch; }
 .tbl-wrap{ overflow-x:auto; border:1px solid var(--line); border-radius:6px; }
 table{ border-collapse:collapse; width:100%; font-size:14px; }
 th,td{ padding:7px 10px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
@@ -119,8 +124,7 @@ th{ background:var(--surface2); font-weight:600; font-size:13px; color:var(--mut
 td.n,th.n{ text-align:right; font-variant-numeric:tabular-nums; }
 tr.sub td{ background:var(--surface2); font-weight:600; }
 tr:last-child td{ border-bottom:0; }
-.quote{ display:grid; grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr); gap:18px; align-items:start; }
-.totbox{ border:1px solid var(--line); border-radius:6px; padding:14px; background:var(--surface2); position:sticky; top:64px; }
+.totbox{ border:1px solid var(--line); border-radius:6px; padding:14px; background:var(--surface2); }
 .totbox .big{ font-family:"Barlow Condensed",sans-serif; font-size:40px; font-weight:700; line-height:1; margin:6px 0 2px; font-variant-numeric:tabular-nums; }
 .totline{ display:flex; justify-content:space-between; font-size:14px; padding:3px 0; font-variant-numeric:tabular-nums; }
 .totline.b{ font-weight:600; border-top:1px solid var(--line); margin-top:4px; padding-top:6px; }
@@ -142,18 +146,28 @@ tr:last-child td{ border-bottom:0; }
 .note{ font-size:13px; color:var(--muted); border-left:3px solid var(--pencil); padding:4px 10px; margin:10px 0; background:var(--surface2); }
 .toast{ position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); background:var(--ink); color:var(--surface); padding:9px 14px; border-radius:6px; font-size:14px; z-index:100; opacity:0; transition:opacity .2s; pointer-events:none; max-width:90vw; }
 .toast.show{ opacity:1; }
-dialog{ border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); padding:0; width:min(560px,92vw); }
-dialog::backdrop{ background:rgba(10,15,16,.45); }
+/* --topo-legal: altura do aviso de exclusão da conta (0 sem ele). Nenhum diálogo nem o seu fundo o cobrem. */
+dialog{ border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); padding:0; width:min(560px,92vw); top:var(--topo-legal,0px); max-height:calc(100% - var(--topo-legal,0px) - 2em); }
+dialog::backdrop{ top:var(--topo-legal,0px); background:rgba(10,15,16,.45); }
 dialog .dh{ padding:14px 16px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; }
-dialog .db{ padding:14px 16px; max-height:65vh; overflow:auto; }
+dialog .db{ padding:14px 16px; max-height:calc(65vh - var(--topo-legal,0px)/2); overflow:auto; }
 dialog .df{ padding:10px 16px; border-top:1px solid var(--line); display:flex; justify-content:flex-end; gap:8px; }
 .plist{ list-style:none; padding:0; margin:0; }
 .plist li{ display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
 .plist li .grow{ flex:1; }
 
 @media (max-width: 767.98px){
-  .quote,.cols2{ grid-template-columns:minmax(0,1fr); }
-  .totbox{ position:static; }
+  .cols2{ grid-template-columns:minmax(0,1fr); }
+  .dpane h3{ font-size:19px; }
+  /* Tabela em cartões: cada linha vira um bloco; a célula diz o próprio rótulo (data-rotulo). */
+  .tbl-wrap.cartoes{ border:0; overflow:visible; }
+  .cartoes :is(table,tbody){ display:block; }
+  .cartoes thead{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .cartoes tr{ display:grid; grid-template-columns:repeat(auto-fit,minmax(88px,1fr)); gap:6px 12px; padding:12px 0; border-bottom:1px solid var(--line); }
+  .cartoes tr:last-child{ border-bottom:0; }
+  .cartoes td{ display:block; padding:0; border:0; white-space:normal; overflow-wrap:anywhere; text-align:left!important; }
+  .cartoes td.tit{ grid-column:1/-1; font-size:15px; font-weight:600; }
+  .cartoes td[data-rotulo]::before{ content:attr(data-rotulo); display:block; font-size:12px; color:var(--muted); }
   .sheets{ grid-template-columns:minmax(0,1fr); }
 }
 @media (prefers-reduced-motion: reduce){ .toast{ transition:none; } }

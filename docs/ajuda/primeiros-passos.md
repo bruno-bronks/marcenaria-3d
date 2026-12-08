@@ -48,6 +48,8 @@ O projeto é salvo sozinho, a cada alteração. Os detalhes de cada passo estão
 
 No computador, a barra do topo tem os menus **Projeto**, **Empresa** e o da sua conta. No celular e no tablet, toque no botão **Menu**, o de três riscos, no canto da barra do topo: ele mostra os mesmos grupos.
 
+**Produção**, **Dados da empresa**, **Equipe** e **Plano** abrem num painel por cima do editor, um de cada vez. Para voltar, clique no **X** do painel ou tecle Esc. Se você mudou algo e não salvou, o Esquadro pergunta antes de fechar.
+
 ## Abrir, duplicar e arquivar projetos
 
 No menu **Projeto**, clique em **Projetos** para ver a lista.

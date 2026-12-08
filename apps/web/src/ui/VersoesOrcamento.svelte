@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import type { Conta } from "../lib/conta.svelte";
   import type { Sincronizador } from "../lib/sincronizador.svelte";
   import { ROTULO_STATUS, criarOrcamentos, type ResumoOrcamento } from "../lib/orcamentos";
@@ -17,6 +18,7 @@
   let carregando = $state(false);
   let emitindo = $state(false);
   let erro = $state<{ mensagem: string; refs?: string[] } | null>(null);
+  let falhouLista = $state(false);
   let envio = $state<{ id: string; versao: number; url: string } | null>(null);
   const mensagemWhats = (v: number, url: string) => `Olá! Segue a sua proposta (versão ${v}). Veja o projeto em 3D e aprove por aqui: ${url}`;
 
@@ -26,12 +28,14 @@
 
   async function carregar(id: string) {
     if (!comercial) return;
+    const tentando = falhouLista;   // nova tentativa depois de falhar ao listar: o erro sai se der certo
     carregando = true;
     const r = await orcamentos.listar(id);
     carregando = false;
-    if (r.ok) versoes = r.itens; else erro = r;
+    falhouLista = !r.ok;
+    if (r.ok) { versoes = r.itens; if (tentando) erro = null; } else erro = r;
   }
-  $effect(() => { const id = projetoId; if (comercial) void carregar(id); else versoes = []; });
+  $effect(() => { const id = projetoId; if (comercial) untrack(() => void carregar(id)); else versoes = []; });
 
   async function emitir() {
     if (medidasEstimadas) { erro = { mensagem: MENSAGEM_MEDIDAS_ESTIMADAS }; return; }
@@ -90,38 +94,44 @@
 
 <section class="versoes" aria-labelledby="tituloVersoes">
   <div class="topo">
-    <h3 id="tituloVersoes" class="sub">Orçamentos emitidos</h3>
+    <h3 id="tituloVersoes">Orçamentos emitidos</h3>
     {#if comercial}
-      <button class="btn pri sm" type="button" disabled={emitindo || bloqueado || medidasEstimadas} title={bloqueado ? "Há peças maiores que a chapa" : undefined}
+      <button class="btn pri emitir" type="button" disabled={emitindo || bloqueado || medidasEstimadas} title={bloqueado ? "Há peças maiores que a chapa" : undefined}
         aria-describedby={medidasEstimadas ? "orc-medidas-estimadas" : undefined} onclick={emitir}>{emitindo ? "Emitindo…" : "Emitir orçamento"}</button>
     {/if}
   </div>
   {#if conta.estado === "carregando"}
     <p class="hint">Verificando sua conta…</p>
+  {:else if conta.estado === null}
+    <p class="vazio">Sem conexão com o servidor. O preço acima continua valendo neste navegador; para emitir e enviar o orçamento, espere a conexão voltar.</p>
   {:else if !conta.autenticado}
     <p class="hint">Entre na sua conta para emitir orçamentos. Cada emissão congela preços e condições numa versão (v1, v2…), que não muda depois.</p>
+    <button class="btn pri" type="button" onclick={() => conta.entrar()}>Entrar para emitir</button>
   {:else if !comercial}
-    <p class="hint">Orçamentos ficam com o dono e os projetistas.</p>
+    <p class="vazio">Orçamentos ficam com o dono e os projetistas. Fale com eles para emitir ou consultar uma versão.</p>
   {:else}
     <p class="hint">Emitir congela os preços e as condições de agora numa versão que não muda mais. Alterou o projeto? Emita uma nova versão.</p>
     {#if medidasEstimadas}<p class="aviso" role="note" id="orc-medidas-estimadas" data-testid="orc-medidas-estimadas">{MENSAGEM_MEDIDAS_ESTIMADAS}</p>{/if}
-    {#if erro}<p class="erro" role="alert">{erro.mensagem}{#if erro.refs?.length}<br><small>{erro.refs.join(", ")}</small>{/if}</p>{/if}
+    {#if erro}<div class="falha"><p class="erro" role="alert">{erro.mensagem}{#if erro.refs?.length}<br><small>{erro.refs.join(", ")}</small>{/if}</p>
+      {#if falhouLista}<button class="btn" type="button" disabled={carregando} onclick={() => carregar(projetoId)}>Tentar de novo</button>{/if}</div>{/if}
     {#if carregando && !versoes.length}
       <p class="hint">Carregando versões…</p>
     {:else if versoes.length}
       <ul class="lista" aria-label="Versões do orçamento">
         {#each versoes as o (o.id)}
           <li class:apagada={o.status === "substituido" || o.status === "expirado" || o.status === "cancelado"}>
-            <div>
-              <b>v{o.versao}</b> · {brl(o.total / 100)}
+            <div class="dados">
+              <b>v{o.versao}</b> · <b>{brl(o.total / 100)}</b>
               <span class="status {o.status}">{ROTULO_STATUS[o.status]}</span>
               <small>emitido em {data(o.emitidoEm)} · válido até {data(o.validoAte)} · revisão {o.projetoRev}</small>
             </div>
+            <div class="acoes">
             {#if o.status === "emitido" || o.status === "enviado"}
-              <button class="btn sm pri" type="button" title="Gera o link para o cliente ver em 3D e aprovar pelo celular" onclick={() => enviarAoCliente(o)}>Enviar ao cliente</button>
-            {:else}<span></span>{/if}
-            <button class="btn sm" type="button" onclick={() => abrirProposta(o)}>Abrir proposta</button>
-            <button class="btn sm ghost" type="button" title={o.status === "emitido" || o.status === "enviado" ? "Resumo + link para o cliente ver em 3D e aprovar" : "Resumo da versão"} onclick={() => whatsapp(o)}>WhatsApp</button>
+              <button class="btn" type="button" title="Gera o link para o cliente ver em 3D e aprovar pelo celular" onclick={() => enviarAoCliente(o)}>Enviar ao cliente</button>
+            {/if}
+            <button class="btn" type="button" onclick={() => abrirProposta(o)}>Abrir proposta</button>
+            <button class="btn" type="button" title={o.status === "emitido" || o.status === "enviado" ? "Resumo + link para o cliente ver em 3D e aprovar" : "Resumo da versão"} onclick={() => whatsapp(o)}>WhatsApp</button>
+            </div>
           </li>
         {/each}
       </ul>
@@ -137,21 +147,24 @@
           <p class="hint">Quem tiver este link vê a proposta até a validade. Gerar outro link desativa este.</p>
         </div>
       {/if}
-    {:else}
-      <p class="hint">Nenhuma versão emitida ainda.</p>
+    {:else if !falhouLista}
+      <p class="vazio">Nenhuma versão emitida ainda. Confira o preço e use “Emitir orçamento” para criar a v1 e enviar ao cliente.</p>
     {/if}
   {/if}
 </section>
 
 <style>
-  .versoes { margin-top: 18px; }
-  .topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-  .lista li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .topo { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+  .topo h3 { margin: 0; }
+  .emitir { min-height: 42px; padding-inline: 18px; font-size: 15px; font-weight: 600; }
+  .lista { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+  .lista li { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
+  .dados { flex: 1 1 220px; min-width: 0; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
   .envio { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--pencil); border-radius: 8px; display: grid; gap: 6px; }
-  .envio .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 767.98px) { .emitir { flex: 1 1 100%; justify-content: center; } .lista .acoes { flex: 1 1 100%; } .lista .acoes .btn { flex: 1 1 auto; padding-inline: 8px; } }
   .lista small { display: block; color: var(--muted); font-size: 12px; }
-  .apagada { opacity: 0.6; }
+  .apagada .dados, .apagada b { color: var(--muted); font-weight: 400; }
   .status { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); margin-left: 6px; }
   .status.aprovado { border-color: var(--ok); color: var(--ok); font-weight: 700; }
   .status.ajuste_pedido { border-color: var(--pencil); }

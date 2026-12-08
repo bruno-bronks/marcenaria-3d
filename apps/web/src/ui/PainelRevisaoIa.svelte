@@ -87,7 +87,7 @@
   </p>
   {#if creditos}
     <p class="creditos" data-testid="rev-creditos">
-      Cada revisão usa <b>1 consulta</b>; se falhar, a consulta volta. Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
+      Cada revisão usa <b>1 consulta</b>; se falhar, a consulta volta. Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)}{" "}Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}
     </p>
   {/if}
 
@@ -132,8 +132,8 @@
 {/if}
 
 <style>
-  .ia { display: grid; gap: 10px; max-width: 960px; padding-top: 14px; border-top: 1px solid var(--line); }
-  h3 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .ia { display: grid; gap: 10px; align-content: start; padding: 18px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+  h3 { margin: 0; }
   h4 { margin: 0; font-size: 17px; }
   h4:focus { outline: none; }
   .creditos { margin: 0; font-size: 13px; color: var(--muted); }

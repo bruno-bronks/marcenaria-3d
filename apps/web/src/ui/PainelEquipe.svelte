@@ -6,7 +6,11 @@
     type Membro, type PapelEquipe, type RascunhoConvite,
   } from "../lib/equipe";
 
-  let { conta, avisar = () => {}, api = criarEquipeApi(), aoFechar }: {
+  import PainelLateral from "./PainelLateral.svelte";
+
+  let { conta, avisar = () => {}, api = criarEquipeApi(), aoFechar, aoAlterar }: {
+    /** Há convite digitado ou papéis mudados e ainda não salvos (o App confirma antes de fechar ou trocar de painel). */
+    aoAlterar?: (alterado: boolean) => void;
     conta: Conta; avisar?: (m: string) => void; api?: ReturnType<typeof criarEquipeApi>; aoFechar?: () => void;
   } = $props();
 
@@ -37,6 +41,14 @@
 
   const papeisDe = (m: Membro) => edicao[m.id] ?? m.papeis;
   const mudou = (m: Membro) => !!edicao[m.id] && edicao[m.id]!.join() !== m.papeis.join();
+
+  const papeisPendentes = $derived(membros.some(mudou));
+  const convitePendente = $derived(!!rascunho.nome.trim() || !!rascunho.email.trim() || rascunho.papeis.join() !== "projetista");
+  $effect(() => aoAlterar?.(pode && (papeisPendentes || convitePendente)));
+  function atualizar() {
+    if (papeisPendentes && !confirm("Atualizar descarta os papéis que você mudou e ainda não salvou. Continuar?")) return;
+    return carregar();
+  }
 
   function alternar(m: Membro, p: PapelEquipe, caixa: HTMLInputElement) {
     const novos = alternarPapel(papeisDe(m), p);
@@ -103,20 +115,12 @@
   }
 </script>
 
-<section class="docs equipe" id="equipe" tabindex="-1" aria-labelledby="equipe-titulo">
-  <div class="dpane">
-    <div class="topo">
-      <h2 class="tit" id="equipe-titulo">Equipe</h2>
-      <span class="sp"></span>
-      <button class="btn sm" type="button" disabled={carregando || !pode} onclick={carregar}>{carregando ? "Atualizando…" : "Atualizar"}</button>
-      {#if aoFechar}<button class="btn sm ghost" type="button" onclick={aoFechar}>Fechar painel</button>{/if}
-    </div>
-
+<PainelLateral id="equipe" titulo="Equipe" {atualizar} atualizando={carregando} podeAtualizar={pode} {aoFechar}>
     {#if !pode}
-      <p class="hint">Só o dono da empresa gerencia a equipe.</p>
+      <p class="vazio"><span>Só o dono da empresa gerencia a equipe.</span> Fale com ele para convidar alguém ou mudar o seu papel.</p>
     {:else}
       <p class="hint">Mudanças de papel e remoções valem no próximo acesso da pessoa, em até 15 minutos. A empresa sempre precisa de pelo menos um dono ativo.</p>
-      {#if erro}<p class="msg erro" role="alert">{erro}</p>{/if}
+      {#if erro}<div class="falha"><p class="msg erro" role="alert">{erro}</p><button class="btn" type="button" disabled={carregando} onclick={carregar}>Tentar de novo</button></div>{/if}
       {#if erroAcao}<p class="msg erro" role="alert">{erroAcao}</p>{/if}
 
       <form class="bloco convite" onsubmit={convidar} novalidate aria-labelledby="equipe-convidar">
@@ -125,12 +129,12 @@
         <div class="grade">
           <div class="campo">
             <label class="lab" for="eq-nome">Nome</label>
-            <input id="eq-nome" type="text" maxlength="80" autocomplete="off" bind:value={rascunho.nome} aria-invalid={!!errosConvite.nome} aria-describedby={errosConvite.nome ? "eq-nome-erro" : undefined} />
+            <input id="eq-nome" class="inp" type="text" maxlength="80" autocomplete="off" bind:value={rascunho.nome} aria-invalid={!!errosConvite.nome} aria-describedby={errosConvite.nome ? "eq-nome-erro" : undefined} />
             {#if errosConvite.nome}<p class="erro-campo" id="eq-nome-erro">{errosConvite.nome}</p>{/if}
           </div>
           <div class="campo">
             <label class="lab" for="eq-email">E-mail</label>
-            <input id="eq-email" type="email" maxlength="120" autocomplete="off" bind:value={rascunho.email} aria-invalid={!!errosConvite.email} aria-describedby={errosConvite.email ? "eq-email-erro" : undefined} />
+            <input id="eq-email" class="inp" type="email" maxlength="120" autocomplete="off" bind:value={rascunho.email} aria-invalid={!!errosConvite.email} aria-describedby={errosConvite.email ? "eq-email-erro" : undefined} />
             {#if errosConvite.email}<p class="erro-campo" id="eq-email-erro">{errosConvite.email}</p>{/if}
           </div>
         </div>
@@ -139,7 +143,7 @@
           {#each PAPEIS_EQUIPE as p (p)}
             <label class="papel" title={DESCRICAO_PAPEL[p]}>
               <input type="checkbox" checked={rascunho.papeis.includes(p)} onchange={() => (rascunho.papeis = alternarPapel(rascunho.papeis, p))} />
-              {ROTULO_PAPEL[p]} <small>— {DESCRICAO_PAPEL[p]}</small>
+              <span>{ROTULO_PAPEL[p]} <small>— {DESCRICAO_PAPEL[p]}</small></span>
             </label>
           {/each}
           {#if errosConvite.papeis}<p class="erro-campo" id="eq-papeis-erro">{errosConvite.papeis}</p>{/if}
@@ -148,7 +152,7 @@
       </form>
 
       <div class="bloco">
-        <h3 class="sub">Membros{#if carregou} ({membros.length}){/if}</h3>
+        <h3 class="sub">Membros{#if carregou}{" "}({membros.length}){/if}</h3>
         {#if carregando && !carregou}
           <p class="hint" role="status">Carregando a equipe…</p>
         {:else if membros.length}
@@ -156,7 +160,7 @@
             {#each membros as m (m.id)}
               <li class="cartao" data-testid="membro">
                 <div class="info">
-                  <b>{m.nome || m.email}</b>{#if m.voce} <span class="selo">você</span>{/if}
+                  <b>{m.nome || m.email}</b>{#if m.voce}{" "}<span class="selo">você</span>{/if}
                   <span class="selo situacao {m.situacao}">{ROTULO_SITUACAO[m.situacao]}</span>
                   <small>{m.email}</small>
                 </div>
@@ -183,38 +187,37 @@
             {/each}
           </ul>
         {:else if carregou}
-          <p class="hint">Nenhum membro ainda.</p>
+          <p class="vazio">Nenhum membro ainda. Use “Convidar pessoa” para chamar alguém.</p>
         {/if}
       </div>
     {/if}
-  </div>
-</section>
+</PainelLateral>
 
 <style>
-  .topo { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-  .tit { font-size: 20px; margin: 0; }
-  .sp { flex: 1; }
-  .bloco { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); max-width: 960px; }
-  .sub { margin: 0 0 2px; font-size: 17px; }
-  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; margin-top: 10px; }
+  .bloco { margin-top: 20px; }
+  .bloco + .bloco { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .sub { margin: 0 0 2px; font-size: 20px; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px 16px; margin-top: 10px; }
   .papeis { border: 1px solid var(--line); border-radius: 6px; margin: 12px 0 0; padding: 4px 12px 10px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
   .papeis legend { padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-  .papeis.linha { border: 0; padding: 0; margin: 0; grid-column: 1 / -1; }
-  .papel { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+  .papeis.linha { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .papel { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; }
+  .papel input { flex: none; }
+  @media (max-width: 767.98px), (pointer: coarse) { .papel { min-height: 44px; } }
   .papel small { color: var(--muted); }
   .lista { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
-  .cartao { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+  .convite .papeis { display: grid; gap: 4px; }
+  .cartao { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
   .info small { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
   .selo { font-size: 11px; padding: 1px 7px; margin-left: 4px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
   .situacao.pendente { border-color: var(--pencil); color: var(--ink); }
   .situacao.inativo { border-color: var(--danger); color: var(--danger); }
-  .acoes { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-  .convite .acoes { justify-content: flex-start; margin-top: 10px; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .convite .acoes { margin-top: 14px; }
   .msg { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); margin: 10px 0 0; }
   .erro, .erro-campo { color: var(--danger); }
   .erro { border-color: var(--danger); }
   .erro-campo { font-size: 13px; margin: 4px 0 0; width: 100%; }
   input[aria-invalid="true"] { border-color: var(--danger); }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  @media (max-width: 640px) { .cartao { grid-template-columns: 1fr; } .acoes { justify-content: flex-start; } }
 </style>

@@ -16,6 +16,7 @@
     ROTULO_CONFIANCA, ROTULO_ETAPA_RASCUNHO, ROTULO_PONTO, ROTULO_REFERENCIA, gerarRascunho, problemaDaEntrada,
     type ProgressoRascunho, type RascunhoFotos, type TipoReferencia,
   } from "../lib/rascunho-fotos";
+  import { rolavel } from "../lib/rolavel";
   import { brl, medidas } from "../lib/formato";
 
   let { editor, creditos = null, disponivel = true, bloqueado = false, ocupado = $bindable(false), aoTerminar, avisar, f,
@@ -232,7 +233,7 @@
 
       <p class="msg lgpd" role="note" data-testid="rf-lgpd">{AVISO_LGPD}</p>
       <p class="creditos" data-testid="rf-custo">
-        Cada rascunho usa <b>{consultas(CUSTO_RASCUNHO)}</b>; se falhar, a consulta volta.{#if creditos} Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)} Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}{/if}
+        Cada rascunho usa <b>{consultas(CUSTO_RASCUNHO)}</b>; se falhar, a consulta volta.{#if creditos}{" "}Restam <b>{num(creditos.restantes)}</b> de {num(creditos.limite)} neste mês.{#if dataRenovacao(creditos.renovaEm)}{" "}Renovam em {dataRenovacao(creditos.renovaEm)}.{/if}{/if}
       </p>
       <div class="acoes">
         {#if fase === "enviando"}
@@ -272,7 +273,7 @@
       {/if}
 
       <h4 class="diff-titulo">O que muda no projeto</h4>
-      <div class="rolavel">
+      <div class="rolavel" use:rolavel={"Ambiente: atual e estimado"}>
         <table aria-label="Ambiente: atual e estimado">
           <thead><tr><th scope="col">Medida</th><th scope="col">Atual (mm)</th><th scope="col">Estimado (mm)</th></tr></thead>
           <tbody>
@@ -298,7 +299,7 @@
         <div><dt>Chapas</dt><dd>{r.validacao.resumo.chapas}</dd></div>
         <div><dt>Valor estimado</dt><dd>{brl(r.validacao.resumo.totalCentavos / 100)}</dd></div>
       </dl>
-      <div class="rolavel">
+      <div class="rolavel" use:rolavel={"Módulos do rascunho"}>
         <table aria-label="Módulos do rascunho">
           <thead><tr><th scope="col">Tipo</th><th scope="col">Nome</th><th scope="col">Medidas (L×A×P, mm)</th><th scope="col">Posição</th></tr></thead>
           <tbody>
@@ -312,7 +313,7 @@
       <h4 class="diff-titulo">Aberturas e pontos estimados</h4>
       <p class="hint">Portas, janelas e pontos de água, esgoto, luz e gás <b>não entram no projeto</b> nesta versão: use a lista para conferir na obra. A posição é medida do canto esquerdo da parede, olhando para ela.</p>
       {#if r.aberturas.length}
-        <div class="rolavel">
+        <div class="rolavel" use:rolavel={"Aberturas estimadas"}>
           <table aria-label="Aberturas estimadas">
             <thead><tr><th scope="col">Tipo</th><th scope="col">Parede</th><th scope="col">Posição (mm)</th><th scope="col">Largura × altura (mm)</th><th scope="col">Peitoril (mm)</th></tr></thead>
             <tbody>
@@ -327,7 +328,7 @@
         </div>
       {:else}<p class="hint" data-testid="rf-sem-aberturas">Nenhuma porta, janela ou passagem identificada.</p>{/if}
       {#if r.pontos.length}
-        <div class="rolavel">
+        <div class="rolavel" use:rolavel={"Pontos estimados"}>
           <table aria-label="Pontos estimados">
             <thead><tr><th scope="col">Tipo</th><th scope="col">Parede</th><th scope="col">Posição (mm)</th><th scope="col">Altura do chão (mm)</th></tr></thead>
             <tbody>
@@ -360,8 +361,8 @@
 </section>
 
 <style>
-  .ia { display: grid; gap: 10px; max-width: 960px; padding-top: 14px; border-top: 1px solid var(--line); }
-  h3 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .ia { display: grid; gap: 10px; align-content: start; padding: 18px; border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+  h3 { margin: 0; }
   h4 { margin: 0; font-size: 17px; }
   h4:focus { outline: none; }
   .form { display: grid; gap: 8px; }

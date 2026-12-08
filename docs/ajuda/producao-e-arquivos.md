@@ -57,7 +57,7 @@ Quando o cliente aprova um orçamento, o Esquadro cria uma ordem de produção. 
 3. Cada ordem mostra o código, o nome do projeto e a versão da proposta.
 4. Para avançar a ordem, clique em **Iniciar produção**, depois em **Marcar pronta** e por fim em **Marcar entregue**.
 5. Para encerrar uma ordem sem produzir, clique em **Cancelar**.
-6. Clique em **Atualizar** para ver as ordens mais recentes. Para voltar ao editor, clique em **Fechar painel**.
+6. Clique em **Atualizar** para ver as ordens mais recentes. Para voltar ao editor, clique no **X** do painel ou tecle Esc.
 
 Só o dono e a produção mudam o estado das ordens. Os projetistas acompanham a fila.
 
