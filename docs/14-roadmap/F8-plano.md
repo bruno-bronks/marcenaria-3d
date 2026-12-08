@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Em andamento: F8.1 implantada; F8.2 implantada (exclusão **desligada**); F8.4 pronta para revisão; F8.3 aguarda o Bronks |
+| Status | Em andamento: F8.1 implantada; F8.2 implantada (exclusão **desligada**); F8.4 implantada; F8.3 aprovada (Termos 2026-12-08), com a cobrança aberta |
 | Requisitos | RF-070…RF-074 (SPEC-007 R9–R11, v1.5), SPEC-006 R6 (v1.8) |
 | Especificação | [SPEC-007](../02-spec-driven/specs/SPEC-007-identidade-tenancy.md), [SPEC-006](../02-spec-driven/specs/SPEC-006-assistente-ia.md), [ADR-0031](../04-arquitetura/adr/ADR-0031-planos-bronze-prata-ouro-e-exclusao-do-teste.md), Z47, Z48 |
 | Critério de saída | Os três planos valem no servidor e na tela; teste de 7 dias do Bronze; conta de teste nunca paga apagada 24 h depois do fim do teste, com avisos antes; contas antigas e pagantes nunca apagadas por essa regra; Termos atualizados e revisados pelo Bronks antes de ligar a exclusão |

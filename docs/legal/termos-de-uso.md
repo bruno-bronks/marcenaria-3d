@@ -1,11 +1,11 @@
 <!--
-Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-11-14, sem revisão jurídica.
-Versão anterior: 2026-11-11 (antes dos planos e da cobrança).
-Versão: 2026-11-14 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
+Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-12-08, sem revisão jurídica.
+Versão anterior: 2026-11-14 (planos antigos; teste de 14 dias).
+Versão: 2026-12-08 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
 -->
 # Termos de Uso do Esquadro
 
-**Versão de 14 de novembro de 2026**
+**Versão de 8 de dezembro de 2026**
 
 Estes termos regem o uso do **Esquadro** (https://marcenaria.bronks.ia.br), fornecido pela **Bronks Technology Comércio e Serviço de Informática Ltda.**, CNPJ 12.658.744/0001-87, com sede no Rio de Janeiro/RJ. Ao criar uma conta, você declara que leu e aceita estes termos e a [Política de Privacidade](politica-de-privacidade.md).
 
@@ -43,20 +43,32 @@ Não é permitido:
 - revender o acesso sem acordo.
 
 ## 6. Planos e pagamento
-1. **Planos.** Há um plano gratuito (Inicial) e planos pagos. Os limites de cada plano (pessoas na equipe e projetos ativos) e os preços aparecem no serviço, no painel **Plano**, **antes** da contratação. Nenhuma cobrança é feita sem a escolha do dono da conta.
-2. **Teste.** Toda conta nova começa com **14 dias do plano Oficina**, sem cobrança e sem pedir cartão. Ao fim do teste, sem pagamento, a conta passa ao plano Inicial.
+1. **Planos.** Há três planos pagos. Os preços, o número de pessoas na equipe, as consultas de IA e os projetos novos por mês de cada plano aparecem no serviço, no painel **Plano**, **antes** da contratação. Nenhuma cobrança é feita sem a escolha do dono da conta.
+
+   | Plano | Mensal | Anual | Pessoas | Consultas de IA por mês | Projetos novos por mês |
+   |---|---|---|---|---|---|
+   | Bronze | R$ 297,00 | R$ 2.970,00 | 1 | 1 | 3 |
+   | Prata | R$ 397,00 | R$ 3.970,00 | 2 | 3 | 5 |
+   | Ouro | R$ 549,00 | R$ 5.490,00 | 3 | 5 | 10 |
+
+   - Cada uso do assistente de IA (gerar, revisar, perguntar, sugerir item ou rascunho por fotos) gasta 1 consulta. As consultas e os projetos novos voltam a zero no dia 1 de cada mês, no horário de Brasília, e não acumulam.
+   - Só o dono da conta convida pessoas, até o limite do plano.
+2. **Teste.** Toda conta nova começa com **7 dias do plano Bronze**, sem cobrança e sem pedir cartão.
+   - **Se nenhum pagamento for feito até o fim do teste, a conta e todos os seus dados (projetos, catálogo, orçamentos, propostas, documentos e equipe) são apagados definitivamente 24 horas depois do fim do teste.** O serviço avisa no painel e por e-mail ao dono da conta: a partir do 5º dia do teste e de novo quando o teste termina, com a hora prevista da exclusão.
+   - Um pagamento confirmado antes da exclusão mantém a conta.
+   - Exporte os arquivos de que precisar antes do fim do teste.
 3. **Pagamento.**
    - A cobrança é por período, **mensal** ou **anual**, por link de pagamento da InfinitePay, com Pix ou cartão (o anual pode ser parcelado no cartão, nas condições da InfinitePay).
    - **Não há renovação automática nem débito automático:** a cada período, o dono gera um novo link e paga.
    - O plano passa a valer quando a InfinitePay confirma o pagamento. Um pagamento feito durante o teste começa a contar no fim do teste.
    - Na troca de um plano pago por outro, o tempo que falta do plano anterior é convertido em dias do novo plano, na proporção dos preços mensais.
-4. **Vencimento.** Depois do fim do período pago há **7 dias de carência**, com o plano mantido. Passada a carência, a conta passa ao plano Inicial:
+4. **Vencimento.** Depois do fim do período pago há **7 dias de carência**, com o plano mantido. Passada a carência, a conta fica **só para consulta**:
    - **nada é apagado:** os projetos, orçamentos, propostas e exportações continuam acessíveis e editáveis;
-   - enquanto a conta estiver acima dos limites do plano Inicial, só fica impedido **criar ou reativar projetos** e **convidar pessoas**. Arquivar projetos libera vagas.
+   - fica impedido **criar projetos**, **convidar pessoas** e **usar o assistente de IA** até um novo pagamento.
 5. **Desistência e reembolso.** O dono pode desistir de um pagamento em até **7 dias** depois de feito e receber o valor de volta, pedindo pelo contato no fim destes termos (art. 49 do Código de Defesa do Consumidor, quando aplicável). Fora desse prazo, o período já pago não é reembolsado, salvo quando a lei exigir.
 6. **Preços.** Os preços podem mudar. A mudança vale só para os próximos períodos e é avisada no serviço com pelo menos **30 dias** de antecedência.
 7. **Nota fiscal.** A nota fiscal do serviço é emitida pela Bronks Technology em nome da marcenaria, com os dados do perfil da empresa.
-8. **Dados.** Os dados só são apagados quando a conta é encerrada, com aviso prévio de 30 dias (item 9).
+8. **Dados.** Fora o caso do teste sem pagamento (item 2), os dados só são apagados quando a conta é encerrada, com aviso prévio de 30 dias (item 9). Cópias de segurança podem guardar dados apagados por até **7 dias** depois da exclusão, e então são substituídas.
 
 ## 7. Disponibilidade
 Buscamos manter o serviço disponível, mas pode haver interrupções para manutenção ou por falhas. O editor funciona sem internet e sincroniza ao reconectar. Recomendamos exportar os arquivos de produção de que precisar.

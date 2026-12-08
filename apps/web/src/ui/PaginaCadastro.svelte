@@ -129,7 +129,7 @@
     {:else}
       <section class="cd-cartao" aria-labelledby="cd-titulo">
         <h1 id="cd-titulo">Criar conta da marcenaria</h1>
-        <p class="cd-lead"><span>Você vai receber um e-mail para confirmar o endereço e criar sua senha.</span></p>
+        <p class="cd-lead"><span>Você vai receber um e-mail para confirmar o endereço e criar sua senha.</span> <span>O teste dura 7 dias.</span></p>
 
         <form novalidate onsubmit={submeter} aria-busy={enviando}>
           <div class="cd-campo">

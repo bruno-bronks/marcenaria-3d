@@ -1,11 +1,11 @@
 <!--
-Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-11-14, sem revisão jurídica.
-Versão anterior: 2026-11-11 (antes dos planos e da cobrança).
-Versão: 2026-11-14 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
+Texto redigido a partir do funcionamento real do sistema e aprovado pelo controlador em 2026-12-08, sem revisão jurídica.
+Versão anterior: 2026-11-14 (planos antigos; teste de 14 dias).
+Versão: 2026-12-08 (precisa ser igual a VERSAO_TERMOS do cadastro-svc).
 -->
 # Política de Privacidade do Esquadro
 
-**Versão de 14 de novembro de 2026**
+**Versão de 8 de dezembro de 2026**
 
 Esta política explica quais dados pessoais o Esquadro trata, por que, com quem compartilha e como você exerce seus direitos, conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, "LGPD").
 
@@ -39,7 +39,7 @@ Não usamos os dados para publicidade, não vendemos dados e não fazemos perfis
 |---|---|---|
 | Hostinger | Servidor (VPS) onde o Esquadro e o banco de dados funcionam | Brasil |
 | InfinitePay (CloudWalk) | Pagamento da assinatura (Pix e cartão). Quem paga informa os dados direto na página da InfinitePay; o Esquadro só recebe a confirmação | Brasil |
-| Brevo (Sendinblue SAS) | Envio dos e-mails do serviço (convites, confirmação de e-mail) | União Europeia (França) |
+| Brevo (Sendinblue SAS) | Envio dos e-mails do serviço (convites, confirmação de e-mail e avisos do fim do teste) | União Europeia (França) |
 | Cloudflare (Turnstile) | Verificação antirrobô no formulário de cadastro | Estados Unidos e rede global |
 | ImprovMX | Encaminhamento dos e-mails enviados aos endereços do domínio (por exemplo, este canal de privacidade) | Fora do Brasil |
 
@@ -49,6 +49,7 @@ O login (Zitadel) funciona no nosso próprio servidor, sem fornecedor de identid
 Os dados do serviço ficam em servidor no Brasil. Alguns fornecedores tratam dados fora do país, sempre o mínimo necessário: o Brevo trata o nome e o e-mail para enviar os e-mails do serviço, a Cloudflare trata dados técnicos da verificação antirrobô, e o ImprovMX trata mensagens enviadas aos nossos endereços. Essas transferências seguem o art. 33 da LGPD e se apoiam nas garantias contratuais de proteção de dados oferecidas por esses fornecedores e na necessidade para executar o contrato com você.
 
 ## 7. Por quanto tempo guardamos
+- **Conta de teste sem pagamento:** os dados da conta, inclusive orçamentos e dados de clientes finais, são apagados 24 horas depois do fim do teste de 7 dias. Os prazos dos dois tópicos seguintes não se aplicam a ela. As cópias de segurança do banco são substituídas em até 7 dias. Ficam só um registro técnico da exclusão, sem dados pessoais (identificadores da organização e das cobranças geradas, data e motivo), e os registros de acesso que a lei manda guardar.
 - **Conta e perfil:** enquanto a conta estiver ativa; depois do encerramento, por até 6 meses para backup e segurança, salvo obrigação legal de guarda.
 - **Orçamentos emitidos e aprovações:** pelo prazo necessário para comprovar a relação comercial e cumprir obrigações legais e fiscais da marcenaria (em geral, 5 anos). Na exclusão, os dados pessoais do cliente final são anonimizados e os valores são mantidos.
 - **Pagamentos da assinatura:** pelo prazo exigido pela legislação fiscal (em geral, 5 anos), mesmo depois do encerramento da conta.

@@ -87,7 +87,7 @@ describe("conversor Markdown", () => {
 
 describe("páginas legais geradas de docs/legal", () => {
   it("a versão vem do comentário do topo e é a mesma nos dois documentos", () => {
-    expect(versaoDoDocumento(termosMd)).toBe("2026-11-14");
+    expect(versaoDoDocumento(termosMd)).toBe("2026-12-08");
     expect(versaoDoDocumento(privacidadeMd)).toBe(versaoDoDocumento(termosMd));
     expect(() => versaoDoDocumento("# sem versão")).toThrow(/Versão/);
   });
@@ -105,8 +105,9 @@ describe("páginas legais geradas de docs/legal", () => {
     expect(html).not.toContain("RASCUNHO");
     expect(html).not.toMatch(/%LEGAL_|LEGAL_CONTEUDO/);
     expect(html).toContain("<title>Termos de Uso do Esquadro</title>");
-    expect(html).toContain("Versão de 14 de novembro de 2026");
-    expect(html).toContain('<time datetime="2026-11-14">14 de novembro de 2026</time>');
+    expect(html).toContain("Versão de 8 de dezembro de 2026");
+    for (const [n, item] of [[2, "Teste"], [3, "Pagamento"], [4, "Vencimento"], [5, "Desistência e reembolso"]]) expect(html).toContain(`<ol start="${n}"><li><strong>${item}.`);
+    expect(html).toContain('<time datetime="2026-12-08">8 de dezembro de 2026</time>');
     expect(html).toContain('<a href="/privacidade">Política de Privacidade</a>');
     expect(html).not.toContain(".md");
     expect(html).not.toContain("<script");

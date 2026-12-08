@@ -125,6 +125,8 @@ export function markdownParaHtml(md: string, op: OpcoesMarkdown = {}): string {
     const lista = RE_LISTA.test(linha) ? RE_LISTA : RE_NUMERADA.test(linha) ? RE_NUMERADA : null;
     if (lista) {
       const tag = lista === RE_LISTA ? "ul" : "ol";
+      // A sublista ou a tabela parte a numeração em várias listas: cada uma continua do número escrito (contratos citam "item 2").
+      const inicio = tag === "ol" ? Number(/\d+/.exec(linha)![0]) : 1;
       const itens: string[] = [];
       while (i < linhas.length && linhas[i]!.trim()) {
         const l = linhas[i]!;
@@ -134,7 +136,7 @@ export function markdownParaHtml(md: string, op: OpcoesMarkdown = {}): string {
         else if (itens.length) itens[itens.length - 1] += ` ${l.trim()}`;               // continuação do item
         i++;
       }
-      html.push(`<${tag}>${itens.map((t) => `<li>${inline(t, op)}</li>`).join("")}</${tag}>`);
+      html.push(`<${tag}${inicio > 1 ? ` start="${inicio}"` : ""}>${itens.map((t) => `<li>${inline(t, op)}</li>`).join("")}</${tag}>`);
       continue;
     }
 

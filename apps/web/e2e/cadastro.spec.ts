@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-const VERSAO = "2026-11-14";
+const VERSAO = "2026-12-08";
 const MENSAGEM = "Se o e-mail puder ser usado, você vai receber um convite para definir a senha.";
 
 /** CSP que o nginx envia em `location = /cadastro` (fonte única: o próprio arquivo). */
@@ -227,8 +227,8 @@ test("/termos e /privacidade renderizam, sem o rascunho, com vigência, tabelas 
   await page.goto("/termos");
   await expect(page.getByRole("heading", { level: 1, name: "Termos de Uso do Esquadro" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "1. O serviço" })).toBeVisible();
-  await expect(page.getByText("Versão de 14 de novembro de 2026")).toBeVisible();
-  await expect(page.getByText(/em vigor desde/)).toContainText("14 de novembro de 2026");
+  await expect(page.getByText("Versão de 8 de dezembro de 2026")).toBeVisible();
+  await expect(page.getByText(/em vigor desde/)).toContainText("8 de dezembro de 2026");
   await expect(page.getByText("RASCUNHO TÉCNICO")).toHaveCount(0);
   await expect(page).toHaveTitle("Termos de Uso do Esquadro");
   expect(await graves(page)).toEqual([]);

@@ -77,7 +77,7 @@ Cada plano permite um número de pessoas na equipe, contando quem já entrou e o
 
 ## Assinar ou mudar de plano
 
-Se a cobrança estiver aberta para a sua conta, o painel **Plano** mostra os botões para assinar, mensal ou anual. O pagamento é feito na página da InfinitePay, por Pix ou cartão. Ao voltar, o Esquadro confere o pagamento e o plano passa a valer. Se a cobrança ainda não estiver aberta, o painel avisa que a assinatura pelo app abre em breve.
+O painel **Plano** mostra ao dono os botões para assinar, mensal ou anual. O pagamento é feito na página da InfinitePay, por Pix ou cartão. Ao voltar, o Esquadro confere o pagamento e o plano passa a valer.
 
 ## Consultas de IA
 

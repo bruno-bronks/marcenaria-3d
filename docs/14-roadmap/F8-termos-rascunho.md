@@ -1,4 +1,4 @@
-# Rascunho dos Termos de Uso v2026-12 (F8.3) — para revisão do Bronks
+# Rascunho dos Termos de Uso v2026-12 (F8.3) — aprovado e aplicado
 
 Este arquivo **não é publicado**. Ele traz só os trechos que mudam em `docs/legal/termos-de-uso.md`. Depois da aprovação, o texto entra nos Termos com nova data de versão, e `VERSAO_TERMOS` do cadastro-svc é atualizada junto. A exclusão em 24 h só vale para contas criadas a partir dessa versão (ADR-0031).
 
@@ -41,5 +41,5 @@ Recomendação: como a exclusão é irreversível, vale uma leitura por advogado
 1. Os backups do banco ficam guardados por uma semana (confere com o `preparar-postgres.sh`: 7 dias).
 2. O cliente recebe e-mail de aviso antes da exclusão (SPEC-007 R11b, ADR-0032).
 
-## Falta
-A aprovação do texto pelo Bronks, de preferência depois da leitura por um advogado.
+## Aprovação
+Aprovado pelo Bronks em 2026-12-08, sem revisão de advogado. Aplicado em `docs/legal` como versão 2026-12-08. A exclusão automática continua desligada até autorização expressa.

@@ -188,7 +188,7 @@ describe("service worker (public/sw.js)", () => {
 
 describe("plugin das páginas públicas", () => {
   it("a versão vigente vem de docs/legal e é a que o cadastro envia", () => {
-    expect(versaoLegalVigente()).toBe("2026-11-14");
+    expect(versaoLegalVigente()).toBe("2026-12-08");
   });
 
   it("dev e preview reescrevem /cadastro, /termos e /privacidade para o .html, preservando a consulta", () => {
