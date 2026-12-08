@@ -600,6 +600,7 @@ avisoAceito : Empresa × AVISO ⇸ INSTANTE
 
 - Z47 é testado com empresas aleatórias (cortesia, pagas, antigas sem a marca, em teste, com o teste vencido há menos e há mais de 24 h): só as excluíveis somem, as vizinhas ficam intactas e rodar duas vezes dá o mesmo estado.
 - Implementação (F8.2): `excluir` é a função `assinatura.excluir_conta_de_teste` (migração 15). Ela avalia `excluivel` de novo com a assinatura travada. `nuncaPagou a` quer dizer sem plano pago e sem crédito registrado. `dadosDe` cobre toda tabela com `tenant_id`: se uma tabela ficar fora da lista, a função recusa. Uma confirmação de pagamento em andamento (trava da empresa) faz `excluir (e, t) = s`, sem efeito nesta volta.
+- Implementação (F8.4): `avisoAceito` é a tabela `assinatura.aviso_exclusao` (migração 16), com chave (empresa, tipo) e `aceito_em` sempre do relógio do banco. A função de exclusão confere Z49 com a assinatura travada e, além disso, espera a hora anunciada no e-mail.
 
 ### Flecha de prateleira (SPEC-001 R20–R25)
 
@@ -671,6 +672,7 @@ Cada invariante vira uma propriedade executada com **fast-check** (TS) e, no `ia
 | Z38 | débitos concorrentes e repetidos em ordem aleatória: soma do mês ≤ limite; mesmo `execucaoId` debita uma vez | `services/projeto-svc/test/creditos-ia.test.ts` |
 | Z37 | módulos válidos: cotas externas = medidas do módulo; cadeias somam largura e altura com valores positivos; furos da vista lateral = furos A/B da lateral esquerda | `packages/core/test/croqui.prop.test.ts` |
 | Z47 | empresas aleatórias (cortesia, pagas, antigas sem a marca, em teste, vencidas há menos e há mais de 24 h) × rotina de exclusão repetida e concorrente: só as excluíveis somem, vizinhas intactas, idempotente | `services/projeto-svc/test/exclusao-teste.test.ts`, `packages/core/test/assinatura.prop.test.ts` |
+| Z49 | aviso ausente, recente ou de 23 h, pagamento depois do aviso, provedor fora, repetição e concorrência: só exclui com o `exclusao_24h` aceito há 23 h; um registro por aviso | `services/projeto-svc/test/exclusao-teste.test.ts` |
 | Z48 | projetos criados em instantes aleatórios em volta da virada do mês (fuso de Brasília): a vaga zera no dia 1; arquivar não devolve; desarquivar não gasta | `services/projeto-svc/test/limite-projetos.test.ts` |
 | Z29, Z31 | `efetivo` total e monótono no relógio dentro de cada faixa; crédito nunca termina antes de `agora + ciclo`; conversão proporcional nunca negativa | `packages/core/test/assinatura.prop.test.ts` |
 | Z30 | webhook e retorno repetidos, em ordem aleatória e concorrentes: um crédito por cobrança e por transação | `services/projeto-svc/test/assinatura.test.ts` |

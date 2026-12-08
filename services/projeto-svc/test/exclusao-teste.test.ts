@@ -20,7 +20,7 @@ import { criarServicoAssinatura } from "../src/modulos/assinatura/servico";
 import { criarServicoCreditosIa } from "../src/modulos/assinatura/creditos-ia";
 import type { InfinitePay } from "../src/modulos/assinatura/infinitepay";
 import {
-  criarRemovedorDeOrganizacao, criarRotinaExclusao, excluirConta, iniciarExclusaoSeHabilitada, type ResumoVolta,
+  criarEnviadorDeAvisos, criarRemovedorDeOrganizacao, criarRotinaExclusao, excluirConta, iniciarExclusaoSeHabilitada, type AvisoExclusao, type ResumoVolta, type TipoAviso,
 } from "../src/modulos/assinatura/exclusao-teste";
 
 const HORA = 3_600_000;
@@ -39,7 +39,12 @@ beforeAll(async () => {
   su = new pg.Client({ connectionString: inject("urlSu") });
   await su.connect();
 });
-afterAll(async () => { await su.end(); await pool.end(); });
+afterAll(async () => {
+  // As mensagens semeadas nas empresas que sobraram encheriam o lote da outbox dos outros arquivos (o banco é o mesmo).
+  await su.query("DELETE FROM public.outbox WHERE assunto = 'esquadro.teste'");
+  await su.end();
+  await pool.end();
+});
 
 // ---------- descoberta genérica das tabelas da empresa ----------
 const AUDITORIA = "assinatura.exclusoes_conta";
@@ -68,7 +73,7 @@ interface Empresa { tipo: Tipo; org: string; tenant: string; cobranca: string }
 const CORTESIA = new Set<string>();
 
 /** Semeia TODAS as tabelas da empresa (superusuário: passa por cima do RLS, como um backup restaurado). */
-async function semear(tipo: Tipo, desvioH = 0): Promise<Empresa> {
+async function semear(tipo: Tipo, desvioH = 0, avisos: "aceitos" | "nenhum" = "aceitos"): Promise<Empresa> {
   const org = novaOrg(), t = tenantDaOrganizacao(org);
   if (tipo === "cortesia") CORTESIA.add(t);
   const agora = Date.now();
@@ -81,6 +86,11 @@ async function semear(tipo: Tipo, desvioH = 0): Promise<Empresa> {
   const q = (sql: string, p: unknown[]) => su.query(sql, p);
   await q(`INSERT INTO assinatura.assinatura (tenant_id, fim_teste, plano_pago, fim_pago, excluir_ao_fim_do_teste, organizacao) VALUES ($1, $2, $3, $4, $5, $6)`,
     [t, new Date(fimTeste), paga ? "bronze" : null, paga ? new Date(agora - 20 * DIA_MS) : null, tipo !== "sem_marca", tipo === "sem_organizacao" ? null : org]);
+  // Z49: por padrão os dois avisos já foram aceitos há mais de 23 h, e quem decide é só Z47.
+  if (avisos === "aceitos") {
+    await aceitar(t, "teste_acabando", 4 * 24);
+    await aceitar(t, "exclusao_24h", 24);
+  }
   const cobranca = randomUUID();
   await q(`INSERT INTO assinatura.cobranca (id, tenant_id, plano, ciclo, valor, url, criada_em) VALUES ($1, $2, 'bronze', 'mensal', 29700, 'https://checkout.infinitepay.io/x', $3)`,
     [cobranca, t, new Date(tipo === "cobranca_recente" ? agora - 2 * HORA : agora - 5 * DIA_MS)]);
@@ -108,6 +118,13 @@ async function semear(tipo: Tipo, desvioH = 0): Promise<Empresa> {
   return { tipo, org, tenant: t, cobranca };
 }
 
+/** Registro do aviso com o aceite (e a hora anunciada) no passado: só o superusuário consegue. */
+const aceitar = (tenant: string, tipo: TipoAviso, horasAtras: number, anunciadaHorasAtras = horasAtras - 24) =>
+  su.query("INSERT INTO assinatura.aviso_exclusao (tenant_id, tipo, aceito_em, anunciada_para) VALUES ($1, $2, now() - make_interval(secs => $3), now() - make_interval(secs => $4))",
+    [tenant, tipo, horasAtras * 3600, anunciadaHorasAtras * 3600]);
+const avisosDe = async (tenant: string) =>
+  (await su.query<{ tipo: string; aceito_em: Date; anunciada_para: Date }>("SELECT tipo, aceito_em, anunciada_para FROM assinatura.aviso_exclusao WHERE tenant_id = $1 ORDER BY tipo", [tenant])).rows;
+
 /** Em série: o cliente do superusuário é um só (consultas paralelas no mesmo cliente são obsoletas no pg). */
 async function semearTodas(lista: ReadonlyArray<{ tipo: Tipo; desvio?: number }>): Promise<Empresa[]> {
   const r: Empresa[] = [];
@@ -115,19 +132,22 @@ async function semearTodas(lista: ReadonlyArray<{ tipo: Tipo; desvio?: number }>
   return r;
 }
 
-interface Rotina { rotina: ReturnType<typeof criarRotinaExclusao>; removidas: string[]; logs: string[]; falharZitadel: { vezes: number } }
-function montarRotina(cortesia: Iterable<string> = CORTESIA): Rotina {
+interface Rotina { rotina: ReturnType<typeof criarRotinaExclusao>; removidas: string[]; logs: string[]; falharZitadel: { vezes: number }; enviados: AvisoExclusao[] }
+/** `aoAvisar`: o cadastro-svc simulado (padrão: aceita tudo); rejeitar = não aceito. */
+function montarRotina(cortesia: Iterable<string> = CORTESIA, aoAvisar: (a: AvisoExclusao) => Promise<void> = async () => {}, prazoAvisosMs?: number, banco: pg.Pool = pool): Rotina {
+  const enviados: AvisoExclusao[] = [];
   const removidas: string[] = [], logs: string[] = [];
   const falharZitadel = { vezes: 0 };
   const registrar = (nivel: string) => (o: object, m: string) => { logs.push(JSON.stringify({ nivel, m, ...o })); };
   const rotina = criarRotinaExclusao({
-    pool, cortesia: new Set(cortesia), log: { info: registrar("info"), warn: registrar("warn"), error: registrar("error") },
+    pool: banco, prazoAvisosMs, cortesia: new Set(cortesia), log: { info: registrar("info"), warn: registrar("warn"), error: registrar("error") },
     removerOrganizacao: async (o) => {
       if (falharZitadel.vezes > 0) { falharZitadel.vezes--; throw new Error("cadastro-svc respondeu 503"); }
       removidas.push(o);
     },
+    enviarAviso: async (a) => { enviados.push(a); await aoAvisar(a); },
   });
-  return { rotina, removidas, logs, falharZitadel };
+  return { rotina, removidas, logs, falharZitadel, enviados };
 }
 const registro = async (tenant: string) =>
   (await su.query("SELECT organizacao, motivo, zitadel_pendente, cobrancas::text[] AS cobrancas FROM assinatura.exclusoes_conta WHERE tenant_id = $1", [tenant])).rows[0];
@@ -137,7 +157,7 @@ describe("Z47 — só as excluíveis somem; vizinhas intactas em TODAS as tabela
     const amostra = await semearTodas([{ tipo: "paga" }, { tipo: "vencida_mais_24h" }]);
     const d = await digitais(amostra.map((e) => e.tenant));
     const tabelas = await tabelasDaEmpresa();
-    expect(tabelas.length).toBeGreaterThanOrEqual(19);
+    expect(tabelas.length).toBeGreaterThanOrEqual(20);
     for (const tab of tabelas) expect([tab, [...d.values()].some((x) => tab in x)]).toEqual([tab, true]);
   });
 
@@ -276,6 +296,201 @@ describe("Z47 — concorrência", () => {
     expect(await servico.confirmar(e.cobranca, "T-atrasada", "slug", "webhook")).toBe("desconhecida");
     expect((await digitais([e.tenant])).get(e.tenant)).toEqual({});
     expect((await registro(e.tenant)).cobrancas).toEqual([e.cobranca]);
+  });
+});
+
+describe("Z49 — ninguém é excluído sem o e-mail exclusao_24h aceito há 23 h; um registro por aviso (F8.4, R11b)", () => {
+  const daEmpresa = (r: Rotina, e: Empresa) => r.enviados.filter((a) => a.organizacao === e.org);
+
+  it("propriedade: excluída ⇔ exclusao_24h aceito há 23 h ou mais, hora anunciada já passou e sem pagamento depois do aviso", async () => {
+    await fc.assert(fc.asyncProperty(fc.record({
+      aceitoH: fc.oneof(fc.constant(null), fc.constantFrom(0, 22.99, 23.01, 24), fc.double({ min: 0, max: 72, noNaN: true })),
+      // Minutos em relação à hora anunciada: negativo = ainda não chegou.
+      anunciadaMin: fc.constantFrom(-60, -1, 1, 60),
+      acabando: fc.boolean(), pagou: fc.boolean(),
+    }), async ({ aceitoH, anunciadaMin, acabando, pagou }) => {
+      fc.pre(aceitoH === null || Math.abs(aceitoH - 23) > 0.005);
+      const e = await semear("vencida_mais_24h", 0, "nenhum");
+      if (acabando) await aceitar(e.tenant, "teste_acabando", 96);   // este nunca libera a exclusão
+      if (aceitoH !== null) await aceitar(e.tenant, "exclusao_24h", aceitoH, anunciadaMin / 60);
+      if (pagou) await su.query("UPDATE assinatura.assinatura SET plano_pago = 'bronze', fim_pago = now() + interval '30 days' WHERE tenant_id = $1", [e.tenant]);
+      const antes = await digitais([e.tenant]);
+      const esperada = aceitoH !== null && aceitoH >= 23 && anunciadaMin > 0 && !pagou;
+      // As candidatas dizem o mesmo que a função (senão ocupariam o LIMIT à toa).
+      const lista = (await pool.query("SELECT tenant_id FROM assinatura.candidatas_exclusao_teste(100000)")).rows.map((x) => x.tenant_id);
+      expect(lista.includes(e.tenant)).toBe(esperada);
+      expect(await excluirConta(pool, e.tenant, e.org, false)).toBe(esperada ? "excluida" : "nao_excluivel");
+      expect((await digitais([e.tenant])).get(e.tenant)).toEqual(esperada ? {} : antes.get(e.tenant));
+      if (esperada) expect(await excluirConta(pool, e.tenant, e.org, false)).toBe("repetida");   // não depende mais do aviso, que sumiu junto
+    }), { numRuns: 30 });
+  });
+
+  it("vencida sem aviso: a volta manda o exclusao_24h (só organização, tipo e instantes) e não exclui; 23 h depois, com a hora anunciada passada, exclui", async () => {
+    const e = await semear("vencida_mais_24h", 0, "nenhum");
+    const r = montarRotina();
+    const antes = Date.now();
+    await r.rotina.executar();
+    const [aviso, ...resto] = daEmpresa(r, e);
+    expect(resto).toEqual([]);
+    expect(Object.keys(aviso!).sort()).toEqual(["exclusaoEm", "fimTeste", "organizacao", "tipo"]);
+    expect(aviso!.tipo).toBe("exclusao_24h");
+    expect(Math.abs(Date.parse(aviso!.exclusaoEm) - (antes + 24 * HORA))).toBeLessThan(60_000);   // atrasou: envio + 24 h
+    const reg = await avisosDe(e.tenant);
+    expect(reg.map((x) => x.tipo)).toEqual(["exclusao_24h"]);
+    expect(reg[0]!.anunciada_para.toISOString()).toBe(aviso!.exclusaoEm);
+    expect(Math.abs(reg[0]!.aceito_em.getTime() - antes)).toBeLessThan(60_000);
+    expect(await registro(e.tenant)).toBeUndefined();
+    await r.rotina.executar();   // repetir não reenvia nem reescreve
+    expect(daEmpresa(r, e)).toHaveLength(1);
+    expect(await avisosDe(e.tenant)).toEqual(reg);
+    expect(await registro(e.tenant)).toBeUndefined();
+    await su.query("UPDATE assinatura.aviso_exclusao SET aceito_em = aceito_em - interval '24 hours', anunciada_para = anunciada_para - interval '24 hours 1 minute' WHERE tenant_id = $1", [e.tenant]);
+    await r.rotina.executar();
+    expect((await digitais([e.tenant])).get(e.tenant)).toEqual({});
+    expect(r.logs.join("\n")).not.toContain(EMAIL);
+  });
+
+  it("quem recebe o quê: teste_acabando só do 5º dia ao fim do teste; exclusao_24h depois; nunca cortesia, paga, sem marca ou sem organização", async () => {
+    const cedo = await semear("em_teste", 1, "nenhum");        // faltam 3 dias e 1 h
+    const quinto = await semear("em_teste", -1, "nenhum");     // faltam 2 dias e 23 h
+    const vencida = await semear("vencida_menos_24h", 0, "nenhum");
+    const fora = [] as Empresa[];
+    for (const t of ["cortesia", "paga", "sem_marca", "sem_organizacao"] as const) fora.push(await semear(t, 0, "nenhum"));
+    const r = montarRotina();
+    await r.rotina.executar();
+    expect(daEmpresa(r, cedo)).toEqual([]);
+    const a = daEmpresa(r, quinto);
+    expect(a.map((x) => x.tipo)).toEqual(["teste_acabando"]);
+    expect(Date.parse(a[0]!.exclusaoEm) - Date.parse(a[0]!.fimTeste)).toBe(24 * HORA);
+    expect(daEmpresa(r, vencida).map((x) => x.tipo)).toEqual(["exclusao_24h"]);   // passou da janela: nada de teste_acabando
+    for (const e of fora) { expect([e.tipo, daEmpresa(r, e)]).toEqual([e.tipo, []]); expect(await avisosDe(e.tenant)).toEqual([]); }
+  });
+
+  it("provedor fora: nada é registrado nem excluído, o log mostra aviso.pendente com o código; quando volta, envia; as outras empresas não esperam", async () => {
+    const ruim = await semear("vencida_mais_24h", 0, "nenhum"), boa = await semear("vencida_mais_24h", 0, "nenhum"), pronta = await semear("vencida_mais_24h");
+    const estado = { fora: true };
+    const r = montarRotina(CORTESIA, async (a) => { if (estado.fora && a.organizacao === ruim.org) throw new Error("cadastro-svc respondeu 503 AVISO_PROVEDOR_INDISPONIVEL"); });
+    const v = (await r.rotina.executar())!;
+    expect(v.avisosPendentes).toBe(1);
+    expect(v.avisosAceitos).toBeGreaterThanOrEqual(1);
+    expect(await avisosDe(ruim.tenant)).toEqual([]);
+    expect(await registro(ruim.tenant)).toBeUndefined();
+    expect(await avisosDe(boa.tenant)).toHaveLength(1);
+    expect(await registro(pronta.tenant)).toBeDefined();   // a falha do aviso não impede a exclusão de quem já foi avisado
+    const pendente = r.logs.find((l) => l.includes("aviso.pendente"))!;
+    expect(JSON.parse(pendente)).toMatchObject({ nivel: "warn", tenant: ruim.tenant, tipo: "exclusao_24h" });
+    expect(pendente).toContain("AVISO_PROVEDOR_INDISPONIVEL");
+    estado.fora = false;
+    await r.rotina.executar();
+    expect(await avisosDe(ruim.tenant)).toHaveLength(1);
+  });
+
+  it("envio lento: o prazo da volta corta os avisos seguintes, e a exclusão de quem já foi avisado acontece", async () => {
+    for (let i = 0; i < 3; i++) await semear("vencida_mais_24h", 0, "nenhum");
+    const pronta = await semear("vencida_mais_24h");
+    const r = montarRotina(CORTESIA, () => new Promise((ok) => setTimeout(ok, 100)), 50);
+    await r.rotina.executar();
+    expect(r.enviados).toHaveLength(1);
+    expect(r.logs.join("\n")).toContain("aviso.prazo_da_volta");
+    expect(await registro(pronta.tenant)).toBeDefined();
+    await montarRotina().rotina.executar();   // limpa os devidos para os próximos testes
+  });
+
+  it("LIMIT: as devidas são sorteadas, então quem falha sempre não tira a vez das outras", async () => {
+    const es = [] as Empresa[];
+    for (let i = 0; i < 4; i++) es.push(await semear("vencida_mais_24h", 0, "nenhum"));
+    const vistas = new Set<string>();
+    for (let i = 0; i < 1000 && !es.every((e) => vistas.has(e.tenant)); i++) vistas.add((await pool.query("SELECT * FROM assinatura.avisos_exclusao_devidos(1)")).rows[0].tenant_id);
+    expect(es.every((e) => vistas.has(e.tenant))).toBe(true);
+    await montarRotina().rotina.executar();
+  });
+
+  it("pagou (ou está confirmando o pagamento) entre a lista e o envio: não recebe o e-mail", async () => {
+    const a = await semear("vencida_menos_24h", 0, "nenhum"), b = await semear("vencida_menos_24h", 0, "nenhum");
+    // Quem for enviada primeiro faz a outra pagar antes da vez dela.
+    const r = montarRotina(CORTESIA, async (x) => {
+      const outra = x.organizacao === a.org ? b : x.organizacao === b.org ? a : null;
+      if (outra) await su.query("UPDATE assinatura.assinatura SET plano_pago = 'bronze', fim_pago = now() + interval '30 days' WHERE tenant_id = $1", [outra.tenant]);
+    });
+    await r.rotina.executar();
+    expect(daEmpresa(r, a).length + daEmpresa(r, b).length).toBe(1);
+    const c = await semear("vencida_menos_24h", 0, "nenhum");
+    const r2 = montarRotina();
+    await criarRepositorioAssinatura(pool).comTravaDePagamento!(c.tenant, async () => { await r2.rotina.executar(); });
+    expect(daEmpresa(r2, c)).toEqual([]);
+    await r2.rotina.executar();
+    expect(daEmpresa(r2, c)).toHaveLength(1);
+  });
+
+  it("aceito, mas o registro no banco falhou: a volta seguinte grava sem mandar o e-mail de novo", async () => {
+    const e = await semear("vencida_menos_24h", 0, "nenhum");
+    const r = montarRotina(CORTESIA, async (a) => { if (a.organizacao === e.org) await su.query("REVOKE INSERT (tenant_id, tipo, anunciada_para) ON assinatura.aviso_exclusao FROM esquadro_app"); });
+    try { await r.rotina.executar(); }
+    finally { await su.query("GRANT INSERT (tenant_id, tipo, anunciada_para) ON assinatura.aviso_exclusao TO esquadro_app"); }
+    expect(await avisosDe(e.tenant)).toEqual([]);
+    expect(r.logs.join("\n")).toContain("aviso.pendente");
+    await r.rotina.executar();
+    expect(daEmpresa(r, e)).toHaveLength(1);
+    const [reg] = await avisosDe(e.tenant);
+    expect(reg!.anunciada_para.toISOString()).toBe(daEmpresa(r, e)[0]!.exclusaoEm);
+  });
+
+  it("concorrência: quatro rotinas ao mesmo tempo, repetidas → um e-mail e um registro por empresa", async () => {
+    const es = [] as Empresa[];
+    for (let i = 0; i < 3; i++) es.push(await semear("vencida_menos_24h", 0, "nenhum"));
+    // Um pool por "réplica": com o mesmo, quatro voltas disputariam as 5 conexões.
+    const pools = Array.from({ length: 4 }, () => criarPool(inject("urlApp")));
+    try {
+      const rs = pools.map((p) => montarRotina(CORTESIA, () => new Promise((ok) => setTimeout(ok, 20)), undefined, p));
+      for (let i = 0; i < 2; i++) await Promise.all(rs.map((r) => r.rotina.executar()));
+      for (const e of es) {
+        expect(rs.flatMap((r) => daEmpresa(r, e))).toHaveLength(1);
+        expect(await avisosDe(e.tenant)).toHaveLength(1);
+      }
+    } finally { await Promise.all(pools.map((p) => p.end())); }
+  });
+
+  it("papéis do banco: a aplicação não escolhe, reescreve nem apaga o aceite, e não vê nem grava o de outra empresa", async () => {
+    const e = await semear("vencida_menos_24h"), vizinha = await semear("vencida_menos_24h"), nova = await semear("vencida_menos_24h", 0, "nenhum");
+    const c = await pool.connect();
+    const recusa = async (sql: string, p: unknown[], erro: RegExp) => {
+      await c.query("SAVEPOINT s");
+      await expect(c.query(sql, p), sql).rejects.toThrow(erro);
+      await c.query("ROLLBACK TO SAVEPOINT s");
+    };
+    try {
+      await c.query("BEGIN");
+      await c.query("SELECT set_config('app.tenant_id', $1, true)", [nova.tenant]);
+      await recusa("INSERT INTO assinatura.aviso_exclusao (tenant_id, tipo, anunciada_para, aceito_em) VALUES ($1, 'exclusao_24h', now(), now() - interval '2 days')", [nova.tenant], /permission denied/);
+      await recusa("INSERT INTO assinatura.aviso_exclusao (tenant_id, tipo, anunciada_para) VALUES ($1, 'outro', now())", [nova.tenant], /check constraint/);
+      await recusa("INSERT INTO assinatura.aviso_exclusao (tenant_id, tipo, anunciada_para) VALUES ($1, 'exclusao_24h', now())", [vizinha.tenant], /row-level security/);
+      await recusa("UPDATE assinatura.aviso_exclusao SET aceito_em = now() - interval '2 days'", [], /permission denied/);
+      await recusa("DELETE FROM assinatura.aviso_exclusao", [], /permission denied/);
+      await c.query("SELECT set_config('app.tenant_id', $1, true)", [e.tenant]);
+      const vistos = (await c.query("SELECT DISTINCT tenant_id FROM assinatura.aviso_exclusao")).rows;
+      expect(vistos).toEqual([{ tenant_id: e.tenant }]);
+    } finally { await c.query("ROLLBACK"); c.release(); }
+    const rls = (await su.query("SELECT relrowsecurity AS r, relforcerowsecurity AS f FROM pg_class WHERE oid = 'assinatura.aviso_exclusao'::regclass")).rows[0];
+    expect(rls).toEqual({ r: true, f: true });
+    await montarRotina().rotina.executar();
+  });
+
+  it("cliente de POST /interno/avisos: segredo no Authorization, corpo mínimo; só 204 confirma; o erro leva o código e nada do corpo", async () => {
+    const pedidos: Array<{ url: string; init: RequestInit }> = [];
+    let resposta = () => new Response(null, { status: 204 });
+    const f = (async (url: string, init: RequestInit) => { pedidos.push({ url, init }); return resposta(); }) as unknown as typeof fetch;
+    const enviar = criarEnviadorDeAvisos({ url: "http://cadastro-svc", segredo: "s".repeat(64), fetch: f });
+    const aviso: AvisoExclusao = { organizacao: "398856000000000123", tipo: "exclusao_24h", fimTeste: "2026-12-22T17:30:00.000Z", exclusaoEm: "2026-12-23T17:30:00.000Z" };
+    await enviar(aviso);
+    expect(pedidos[0]!.url).toBe("http://cadastro-svc/interno/avisos");
+    expect(pedidos[0]!.init.method).toBe("POST");
+    expect((pedidos[0]!.init.headers as Record<string, string>).authorization).toBe(`Bearer ${"s".repeat(64)}`);
+    expect(JSON.parse(pedidos[0]!.init.body as string)).toEqual(aviso);
+    resposta = () => new Response(JSON.stringify({ codigo: "AVISO_SEM_DESTINATARIO", detail: EMAIL }), { status: 409 });
+    await expect(enviar(aviso)).rejects.toThrow(/^cadastro-svc respondeu 409 AVISO_SEM_DESTINATARIO$/);
+    resposta = () => new Response(JSON.stringify({ codigo: EMAIL }), { status: 503 });
+    await expect(enviar(aviso)).rejects.toThrow(/^cadastro-svc respondeu 503$/);
+    for (const status of [200, 202, 404]) { resposta = () => new Response("<html>", { status }); await expect(enviar(aviso)).rejects.toThrow(String(status)); }
   });
 });
 
@@ -460,9 +675,16 @@ describe("marca na criação (R9a) e avisos na API (R11a)", () => {
     // Do 5º dia em diante, o dono recebe o aviso do fim do teste junto com a data da exclusão.
     relogio = TERMOS + 4 * DIA_MS;
     expect((await get(nova)).json()).toMatchObject({ aviso: { tipo: "teste_acabando" }, exclusaoEm: a.exclusaoEm });
-    // Depois do fim do teste (últimas 24 h): expirada, com exclusaoEm.
+    // Depois do fim do teste, sem o e-mail aceito (R11b): a exclusão não vem antes de agora + 24 h.
     relogio = TERMOS + 7.5 * DIA_MS;
-    expect((await get(nova, "/v1/assinatura", ["projetista"])).json()).toMatchObject({ situacao: "expirada", exclusaoEm: a.exclusaoEm });
+    expect((await get(nova, "/v1/assinatura", ["projetista"])).json()).toMatchObject({ situacao: "expirada", exclusaoEm: new Date(relogio + EXCLUSAO_ESPERA_MS).toISOString() });
+    // Aceito: a hora da tela é a do e-mail e não anda mais.
+    const anunciada = new Date(relogio + EXCLUSAO_ESPERA_MS + 1234);
+    await su.query("INSERT INTO assinatura.aviso_exclusao (tenant_id, tipo, anunciada_para) VALUES ($1, 'exclusao_24h', $2)", [tenantDaOrganizacao(nova), anunciada]);
+    for (const d of [7.5, 8, 9]) {
+      relogio = TERMOS + d * DIA_MS;
+      expect((await get(nova, "/v1/assinatura", ["projetista"])).json()).toMatchObject({ exclusaoEm: anunciada.toISOString() });
+    }
     // A marca nunca muda depois, nem que os Termos "voltem" na configuração.
     expect(await marca(nova)).toEqual({ m: true, organizacao: nova });
   });

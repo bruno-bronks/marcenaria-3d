@@ -5,6 +5,8 @@ import { TESTE_DIAS, DIA_MS, creditar, planoDoIdGravado, type Ciclo, type Plano,
 import { comTenant } from "../../adapters/out/db/pool";
 
 export interface FatosAssinatura { fimTeste: number; planoPago: PlanoId | null; fimPago: number | null; excluirAoFimDoTeste: boolean }
+/** `exclusaoAnunciadaPara`: hora da exclusão no e-mail `exclusao_24h` já aceito pelo provedor (R11b); null = sem aceite. */
+export interface FatosComAviso extends FatosAssinatura { exclusaoAnunciadaPara: number | null }
 
 /**
  * Gravado só na criação da assinatura (R9a, F8.2) e nunca mais alterado (Z47; gatilho marca_imutavel da migração 15):
@@ -34,7 +36,7 @@ export const REAPROVEITAR_LINK_MS = 7 * DIA_MS;
 
 export interface RepositorioAssinatura {
   /** Lê a assinatura; sem linha, cria com o teste de 7 dias a partir de `agora` (R9a) e a marca dada (F8.2; padrão: sem marca). */
-  obterOuCriar(tenant: string, agora: number, marca?: MarcaNaCriacao): Promise<FatosAssinatura>;
+  obterOuCriar(tenant: string, agora: number, marca?: MarcaNaCriacao): Promise<FatosComAviso>;
   /** Link mais recente ainda não creditado e com menos de 7 dias (filtrado por plano e ciclo, se informados). */
   cobrancaPendente(tenant: string, agora: number, filtro?: { plano: PlanoId; ciclo: Ciclo }): Promise<Cobranca | null>;
   /** `criadaEm`: do mesmo relógio que `cobrancaPendente` usa (nunca o `now()` do banco: dois relógios divergem). */
@@ -106,8 +108,9 @@ export function criarRepositorioAssinatura(pool: pg.Pool): RepositorioAssinatura
     obterOuCriar: (tenant, agora, marca = SEM_MARCA) => comTenant(pool, tenant, async (c) => {
       // ON CONFLICT: dois primeiros acessos simultâneos criam uma linha só, e os dois leem a mesma.
       await garantirAssinatura(c, tenant, agora, marca);
-      const { rows } = await c.query<Linha>(`SELECT ${COLUNAS_ASSINATURA} FROM assinatura.assinatura`);
-      return daLinha(rows[0]!);
+      const { rows } = await c.query<Linha & { anunciada_para: Date | null }>(`SELECT ${COLUNAS_ASSINATURA},
+        (SELECT v.anunciada_para FROM assinatura.aviso_exclusao v WHERE v.tipo = 'exclusao_24h') AS anunciada_para FROM assinatura.assinatura`);
+      return { ...daLinha(rows[0]!), exclusaoAnunciadaPara: rows[0]!.anunciada_para?.getTime() ?? null };
     }),
 
     cobrancaPendente: (tenant, agora, filtro) => comTenant(pool, tenant, async (c) => {

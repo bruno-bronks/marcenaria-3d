@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Aprovado (v1.5: planos Bronze, Prata e Ouro; exclusão do teste nunca pago) |
+| Status | Aprovado (v1.6: planos Bronze, Prata e Ouro; exclusão do teste nunca pago, com e-mail antes) |
 | Requisitos | RF-033, RF-070…RF-074, RNF-020, RNF-022, RNF-023 |
 | Contexto | Identidade (genérico, comprado) + Comercial (planos, aprovação) |
 | Serviço | Zitadel (IdP, ADR-0015), `bff` (sessão), `cadastro-svc` (autocadastro e equipe, ADR-0020), `projeto-svc` (módulos `comercial` e `empresa`) |
@@ -40,7 +40,7 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
   - limites de 5 cadastros por IP por hora, 20 por IP por dia e 200 por dia no total.
 
   Estourou o limite: 429 com `Retry-After`. Nos três casos o IdP não é chamado.
-- **R22.** Só o `cadastro-svc` tem credencial administrativa do IdP (`IAM_ORG_MANAGER`), e ele só recebe tráfego do BFF. Exceção (v1.5.2, F8.2): o `projeto-svc` chama a rota interna de remoção da organização da conta excluída (R11a), com segredo compartilhado, nunca pelo BFF.
+- **R22.** Só o `cadastro-svc` tem credencial administrativa do IdP (`IAM_ORG_MANAGER`), e ele só recebe tráfego do BFF. Exceção (v1.5.2, F8.2): o `projeto-svc` chama as rotas internas de remoção da organização da conta excluída (R11a) e de aviso por e-mail (R11b, v1.6.1), com segredo compartilhado, nunca pelo BFF.
 
 ### Equipe (RF-071)
 - **R23.** O `dono` convida por e-mail com um ou mais papéis (R5), altera papéis e remove membros, **sempre na própria empresa**: a organização vem do token, nunca da requisição.
@@ -114,7 +114,7 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
   - outro plano pago: o que resta do período pago do plano anterior vira dias do novo plano, na proporção dos preços mensais (arredondado para baixo), e o fim do pago passa a ser `agora + dias convertidos + ciclo`. O plano novo vale na hora.
 - **R11. Vencimento.**
   - Carência de 7 dias depois do fim do pago (R9b).
-  - Avisos **no app**, para o dono: a partir do 5º dia do teste, nos 7 dias antes do vencimento e durante a carência. Os serviços do Esquadro não enviam e-mail (ADR-0020 §4).
+  - Avisos **no app**, para o dono: a partir do 5º dia do teste, nos 7 dias antes do vencimento e durante a carência. A única exceção por e-mail é R11b (ADR-0032).
   - Depois da carência, a situação é `expirada` (R9c): só leitura. Os dados de quem **já pagou** só são apagados se a conta for encerrada, com aviso de 30 dias.
 - **R11a. Exclusão do teste nunca pago** (v1.5, ADR-0031, Z47). Uma empresa é excluída quando, ao mesmo tempo:
   - `excluirAoFimDoTeste = true`, não é cortesia e **nunca teve pagamento confirmado**;
@@ -170,6 +170,12 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
 | T-SPEC-007-26 | Webhook de pagamento em confirmação quando a rotina chega à empresa | A rotina pula a empresa; o crédito entra; ela nunca mais é excluível |
 | T-SPEC-007-27 | `DELETE /interno/organizacoes/{id}` no `cadastro-svc` sem segredo, com segredo errado ou com token de usuário | 401, sem chamar o Zitadel; com o segredo: 204, e repetir também dá 204 |
 | T-SPEC-007-28 | Conta excluída, token ainda válido, `GET /v1/assinatura` | 410 `CONTA_EXCLUIDA`; nenhum teste novo criado |
+| T-SPEC-007-29 | Empresa excluível sem `exclusao_24h`, com ele aceito há 22,9 h, há 23 h, e com pagamento depois do aviso | Só a de 23 h é excluída (Z49) |
+| T-SPEC-007-30 | Provedor de e-mail fora durante uma volta | Nada registrado nem excluído; log `aviso.pendente`; as outras empresas seguem; a volta seguinte tenta de novo |
+| T-SPEC-007-31 | Quatro rotinas ao mesmo tempo, repetidas | Um e-mail e um registro por empresa e tipo |
+| T-SPEC-007-32 | `POST /interno/avisos` para uma empresa com dois donos ativos, um dono bloqueado e um projetista | Um e-mail para cada dono ativo, nunca dois endereços na mesma mensagem; nada pessoal no log |
+| T-SPEC-007-33 | `POST /interno/avisos` sem segredo, com corpo fora do esquema, sem dono ativo, sem a chave do Brevo | 401, 422, 409 `AVISO_SEM_DESTINATARIO`, 503 `AVISO_NAO_CONFIGURADO`; nenhum e-mail |
+| T-SPEC-007-34 | A aplicação tenta gravar `aceito_em` no passado, alterar ou apagar um aviso | Recusado pelo banco |
 
 ## Decisões de implementação (F8.1, 2026-12-06)
 - **Ids antigos.** `oficina` → `prata`, `industria` → `ouro`, `inicial` → sem plano. A migração 14 do `projeto-svc` troca os ids gravados em `assinatura.plano_pago` e `assinatura.cobranca.plano`; a leitura também aplica o mapeamento (`planoDoIdGravado`) por segurança.
@@ -187,7 +193,15 @@ Detalhe técnico em [ADR-0031, "Implementação da exclusão"](../../04-arquitet
 - **Avisos (R11).** `exclusaoEm` em `GET /v1/assinatura` vem para todos os papéis (contrato 1.28.0). O dono vê o aviso do 5º dia ("Seu teste termina em … Assine um plano para manter seus projetos.") e, nas últimas 24 h, uma faixa presa no topo com a data e a hora de Brasília e o botão "Assinar". Os outros papéis veem a mesma faixa, sem botão, pedindo para falar com o dono.
 - **Chave.** O serviço recusa subir com `EXCLUSAO_TESTE_HABILITADA=true` sem a cobrança aberta, sem `TERMOS_EXCLUSAO_DESDE`, sem o banco ou sem a URL e o segredo do `cadastro-svc`.
 
+## Decisões de implementação (F8.4, 2026-12-07)
+Detalhe técnico em [ADR-0032, "Implementação"](../../04-arquitetura/adr/ADR-0032-email-de-aviso-antes-da-exclusao.md).
+- **Janelas.** `teste_acabando` só entre o 5º dia e o fim do teste; `exclusao_24h` a partir do fim do teste. Quem perdeu a primeira janela recebe só o segundo.
+- **`exclusaoEm` (contrato 1.28.1).** Durante o teste: fim do teste + 24 h. Teste vencido e aviso ainda não aceito: agora + 24 h. Aviso aceito: a hora escrita no e-mail, que não muda mais. A exclusão não acontece antes dessa hora.
+- **Donos.** Usuário humano ativo da organização, com o papel `dono` e o convite aceito. Basta o provedor aceitar para um deles.
+- **Sem a chave do Brevo.** O `cadastro-svc` sobe e responde 503 ao aviso; nada é excluído.
+
 ## Histórico
+- v1.6.1 (2026-12-07) — Decisões de implementação da F8.4; T-SPEC-007-29 a 34.
 - v1.6 (2026-12-07) — R11b: e-mail aos donos antes da exclusão, condição para excluir (ADR-0032, Z49).
 - v1.5.2 (2026-12-07) — Decisões de implementação da F8.2; R22 com a exceção da rota interna; T-SPEC-007-25 a 28.
 - v1.5.1 (2026-12-06) — Decisões de implementação da F8.1; T-SPEC-007-17, 18, 20 e 22 com os planos novos; T-SPEC-007-23 e 24.

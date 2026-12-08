@@ -46,7 +46,7 @@ export {
 export {
   IDS_PLANO, PLANOS_PADRAO, PLANO_CORTESIA, PLANO_TESTE, IDS_PLANO_ANTIGOS, planoDoIdGravado,
   DIA_MS, TESTE_DIAS, CARENCIA_DIAS, AVISO_TESTE_DIAS, AVISO_VENCIMENTO_DIAS, EXCLUSAO_ESPERA_MS, VALOR_MINIMO,
-  planoEfetivo, avisoDaAssinatura, excluivel, exclusaoPrevista, NOME_CICLO, novaAssinatura, planoPorId, podeCrescer, limiteDoRecurso, verificarCrescimento,
+  planoEfetivo, avisoDaAssinatura, excluivel, exclusaoComAviso, exclusaoPrevista, NOME_CICLO, novaAssinatura, planoPorId, podeCrescer, limiteDoRecurso, verificarCrescimento,
   somarMeses, mesesDoCiclo, valorDoCiclo, creditar, validarPlanos,
   CUSTO_IA_DECIMOS, TIPOS_USO_IA, DESLOCAMENTO_BRASILIA_MS, mesDeReferenciaIa, inicioDoMesEmBrasilia, limiteIaDecimos,
   type TipoUsoIa, type MesIa, type PlanoId, type Ciclo, type Situacao, type Plano, type Assinatura, type Efetivo, type Aviso,

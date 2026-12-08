@@ -6,13 +6,14 @@
 //   Turnstile (400/503) → registro no limite → saga → resposta 202 idêntica, segurada até um tempo mínimo.
 import { isIP } from "node:net";
 import { randomInt } from "node:crypto";
-import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import type { Config } from "./config";
 import { TurnstileIndisponivel, type VerificadorTurnstile } from "./adapters/out/turnstile";
 import { CadastroIndisponivel, type SagaCadastro } from "./application/cadastro";
 import type { Limitador } from "./application/limites";
 import { TokenInvalido, type Autenticador, type Identidade } from "@esquadro/identidade";
 import { ErroEquipe, ErroLimitePlano, ErroPlanoExpirado, type Ator, type Equipe, type Papel } from "./application/equipe";
+import { AvisoIndisponivel, SemDestinatario, TIPOS_AVISO, instantesValidos, type AvisoExclusao, type Avisos } from "./application/avisos";
 import { OrganizacaoProtegida, RemocaoIndisponivel, segredoConfere, segredoDoCabecalho, type RemocaoDeOrganizacao } from "./application/remocao-conta";
 
 export const NOME_SERVICO = "cadastro-svc";
@@ -37,6 +38,8 @@ export interface Dependencias {
   autenticar?: Autenticador | null;
   /** F8.2: remoção da organização de uma conta de teste excluída (rota interna do projeto-svc); ausente → 503. */
   remocao?: RemocaoDeOrganizacao | null;
+  /** F8.4: e-mail aos donos antes da exclusão (rota interna do projeto-svc); ausente (sem BREVO_API_KEY) → 503. */
+  avisos?: Avisos | null;
   /** Prontidão: o token do Zitadel pode ser obtido. */
   pronto?: () => Promise<boolean>;
   atraso?: Atraso;
@@ -124,10 +127,19 @@ const ESQUEMA_CONVITE = {
 } as const;
 const ESQUEMA_PAPEIS = { type: "object", additionalProperties: false, required: ["papeis"], properties: { papeis: LISTA_PAPEIS } } as const;
 
+/** AvisoExclusao (R11b): organização, tipo e dois instantes; mais nada. */
+const INSTANTE = { type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$" } as const;
+const ESQUEMA_AVISO = {
+  type: "object", additionalProperties: false, required: ["organizacao", "tipo", "fimTeste", "exclusaoEm"],
+  properties: {
+    organizacao: { type: "string", pattern: "^[0-9]{1,30}$" }, tipo: { type: "string", enum: [...TIPOS_AVISO] }, fimTeste: INSTANTE, exclusaoEm: INSTANTE,
+  },
+} as const;
+
 const ATOR = Symbol("ator");
 type ComAtor = { [ATOR]?: Ator };
 
-export function criarApp({ config, saga, turnstile, limites, equipe = null, autenticar = null, remocao = null, pronto = async () => true, atraso = ATRASO_PADRAO,
+export function criarApp({ config, saga, turnstile, limites, equipe = null, autenticar = null, remocao = null, avisos = null, pronto = async () => true, atraso = ATRASO_PADRAO,
   dormir = (ms) => new Promise((r) => setTimeout(r, ms)), agora = Date.now, destinoLog }: Dependencias): FastifyInstance {
   const app = Fastify({
     logger: {
@@ -295,19 +307,18 @@ export function criarApp({ config, saga, turnstile, limites, equipe = null, aute
     });
   });
 
-  // ---------- rota interna (F8.2, ADR-0031 §6) ----------
+  // ---------- rotas internas (F8.2, ADR-0031 §6; F8.4, ADR-0032) ----------
   // Só o projeto-svc chama (NetworkPolicy; o BFF e o nginx só repassam /v1/*), com o segredo compartilhado do Secret
   // cadastro-interno no Authorization. Nunca com token de usuário. A organização vem do caminho: a decisão de excluir
   // (Z47) é do projeto-svc, que a conferiu numa transação; aqui só se protege a organização dona do projeto.
-  app.delete<{ Params: { id: string } }>("/interno/organizacoes/:id", {
-    onRequest: async (req, reply) => {
-      if (!config.segredoInterno) return problema(reply, 503, "SERVICO_INDISPONIVEL", "Rota interna desligada");
-      if (!segredoConfere(segredoDoCabecalho(req.headers.authorization), config.segredoInterno)) {
-        req.log.warn({ motivo: "segredo" }, "interno.recusado");
-        return problema(reply, 401, "NAO_AUTENTICADO", "Não autorizado");
-      }
-    },
-  }, async (req, reply) => {
+  const exigirSegredo = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!config.segredoInterno) return problema(reply, 503, "SERVICO_INDISPONIVEL", "Rota interna desligada");
+    if (!segredoConfere(segredoDoCabecalho(req.headers.authorization), config.segredoInterno)) {
+      req.log.warn({ motivo: "segredo" }, "interno.recusado");
+      return problema(reply, 401, "NAO_AUTENTICADO", "Não autorizado");
+    }
+  };
+  app.delete<{ Params: { id: string } }>("/interno/organizacoes/:id", { onRequest: exigirSegredo }, async (req, reply) => {
     const id = req.params.id;
     if (!/^[0-9]{1,30}$/.test(id)) return problema(reply, 422, "REQUISICAO_INVALIDA", "Organização inválida");
     if (!remocao) return problema(reply, 503, "SERVICO_INDISPONIVEL", "O provedor de identidade não está configurado");
@@ -319,6 +330,28 @@ export function criarApp({ config, saga, turnstile, limites, equipe = null, aute
       if (e instanceof OrganizacaoProtegida) return problema(reply, 403, "ORGANIZACAO_PROTEGIDA", "Esta organização não pode ser removida");
       if (!(e instanceof RemocaoIndisponivel)) req.log.error({ erro: e instanceof Error ? e.name : typeof e }, "conta.remocao_erro_inesperado");
       return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível remover agora");
+    }
+  });
+
+  // Aviso por e-mail antes da exclusão (R11b). 204 = o provedor aceitou para ao menos um dono. As recusas distinguem "sem
+  // destinatário" (409) de "indisponível" (503), sempre sem endereços.
+  app.post<{ Body: AvisoExclusao }>("/interno/avisos", { onRequest: exigirSegredo, schema: { body: ESQUEMA_AVISO } }, async (req, reply) => {
+    const { organizacao, tipo } = req.body;
+    if (!instantesValidos(req.body)) return problema(reply, 422, "REQUISICAO_INVALIDA", "Instantes inválidos");
+    if (!avisos) return problema(reply, 503, "AVISO_NAO_CONFIGURADO", "O envio de e-mail não está configurado");
+    try {
+      const r = await avisos(req.body, req.log);
+      req.log.info({ organizacao, tipo, ...r }, "aviso.enviado");
+      return reply.code(204).send();
+    } catch (e) {
+      if (e instanceof OrganizacaoProtegida) return problema(reply, 403, "ORGANIZACAO_PROTEGIDA", "Esta organização não recebe avisos");
+      if (e instanceof SemDestinatario) {
+        req.log.warn({ organizacao, tipo }, "aviso.sem_destinatario");
+        return problema(reply, 409, "AVISO_SEM_DESTINATARIO", "A organização não tem dono ativo com e-mail");
+      }
+      if (e instanceof AvisoIndisponivel && e.origem === "email") return problema(reply, 503, "AVISO_PROVEDOR_INDISPONIVEL", "O provedor de e-mail não aceitou o envio");
+      if (!(e instanceof AvisoIndisponivel)) req.log.error({ erro: e instanceof Error ? e.name : typeof e }, "aviso.erro_inesperado");
+      return problema(reply, 503, "SERVICO_INDISPONIVEL", "Não foi possível enviar o aviso agora");
     }
   });
 

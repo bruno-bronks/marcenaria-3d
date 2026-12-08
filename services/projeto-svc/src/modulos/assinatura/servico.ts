@@ -2,7 +2,7 @@
 // projetos novos no mês (Z48) e, pelo cadastro-svc, para o limite de usuários (ADR-0021 §5).
 import { randomUUID } from "node:crypto";
 import {
-  NOME_CICLO, avisoDaAssinatura, exclusaoPrevista, planoEfetivo, planoPorId, valorDoCiclo, type Assinatura, type Aviso, type Ciclo, type Efetivo, type Plano, type PlanoId,
+  NOME_CICLO, avisoDaAssinatura, exclusaoComAviso, planoEfetivo, planoPorId, valorDoCiclo, type Assinatura, type Aviso, type Ciclo, type Efetivo, type Plano, type PlanoId,
 } from "@esquadro/core";
 import type { Cobranca, MarcaNaCriacao, RepositorioAssinatura, ResultadoCredito } from "./repositorio";
 import type { InfinitePay } from "./infinitepay";
@@ -40,7 +40,7 @@ export type ResultadoConfirmacao = ResultadoCredito | "nao_confirmada" | "descon
 
 /**
  * `plano` null = situação expirada (sem plano). `instante`: o "agora" usado no cálculo (mesmo relógio do mês, Z48).
- * `exclusaoEm`: R11a, quando a conta de teste nunca paga pode ser excluída (null = a regra não vale para ela).
+ * `exclusaoEm`: R11a/R11b, quando a conta de teste nunca paga pode ser excluída, a mesma hora do e-mail (null = a regra não vale).
  */
 export interface EstadoAssinatura { fatos: Assinatura; efetivo: Efetivo; plano: Plano | null; aviso: Aviso; instante: number; exclusaoEm: number | null }
 
@@ -110,7 +110,7 @@ export function criarServicoAssinatura({ repo, config, infinitepay = null, agora
       const efetivo = planoEfetivo(fatos, t);
       return {
         fatos, efetivo, plano: efetivo.plano === null ? null : planoPorId(config.planos, efetivo.plano), aviso: avisoDaAssinatura(fatos, t), instante: t,
-        exclusaoEm: exclusaoPrevista(fatos),
+        exclusaoEm: exclusaoComAviso(fatos, t, f.exclusaoAnunciadaPara),
       };
     },
   };

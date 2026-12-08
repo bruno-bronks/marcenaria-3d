@@ -10,6 +10,8 @@ import { limitesDosConvites } from "./application/limites";
 import { autenticadorOidc } from "@esquadro/identidade";
 import { criarLeitorDeLimite, ProjetoSvcIndisponivel } from "./adapters/out/projeto-svc";
 import { criarRemocaoDeOrganizacao } from "./application/remocao-conta";
+import { criarAvisos } from "./application/avisos";
+import { criarEnviadorBrevo } from "./adapters/out/brevo";
 
 const config = lerConfig(process.env);
 const c = config.cadastro;
@@ -29,6 +31,11 @@ const app = criarApp({
   autenticar: c ? autenticadorOidc({ issuer: c.zitadelUrl, audiencia: c.projetoId }) : null,
   // F8.2: remoção da organização de conta de teste excluída, pela rota interna (só com o Secret cadastro-interno).
   remocao: c && zitadel ? criarRemocaoDeOrganizacao({ zitadel, orgDonaId: c.orgDonaId }) : null,
+  // F8.4 (R11b): e-mail aos donos antes da exclusão, só com a chave do Brevo (Secret cadastro-brevo).
+  avisos: c && zitadel && config.brevoChave ? criarAvisos({
+    zitadel, projetoId: c.projetoId, orgDonaId: c.orgDonaId, urlApp: config.urlApp,
+    enviar: criarEnviadorBrevo({ chave: config.brevoChave, remetente: config.remetente }),
+  }) : null,
   pronto: async () => { await zitadel?.token(); return zitadel !== null; },
 });
 
@@ -47,7 +54,7 @@ process.on("SIGINT", () => void encerrar("SIGINT"));
 
 try {
   await app.listen({ port: config.porta, host: config.host });
-  if (config.cadastro) app.log.info({ zitadel: config.cadastro.zitadelUrl }, "cadastro-svc pronto");
+  if (config.cadastro) app.log.info({ zitadel: config.cadastro.zitadelUrl, avisosPorEmail: config.brevoChave !== null }, "cadastro-svc pronto");
   else app.log.error({ faltando: config.faltando }, "cadastro-svc SEM configuração: /readyz falha e /v1/cadastro responde 503");
 } catch (e) {
   app.log.fatal({ err: e }, "falha ao iniciar");

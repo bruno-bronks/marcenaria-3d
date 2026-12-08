@@ -6,8 +6,8 @@ imagem:
   digest: "sha256:5f2d8c1a9b35655c9cfa69f425cecb11b44139af8b59c657a8199f240eba39ea"   # 0.1.0-60abb96
 replicas: 1                  # 1 réplica: limites e trava por e-mail ficam em memória (ADR-0020)
 # ADR-0020: único serviço com a credencial administrativa do Zitadel (IAM_ORG_MANAGER). Sem banco.
-# Entrada: o pod do bff (rotas /v1/*) e, desde a F8.2 (ADR-0031), o pod do projeto-svc, que só usa a rota interna
-# DELETE /interno/organizacoes/{id} com o segredo compartilhado (Secret cadastro-interno). Porta http (8080).
+# Entrada: o pod do bff (rotas /v1/*) e, desde a F8.2 (ADR-0031), o pod do projeto-svc, que só usa as rotas internas
+# DELETE /interno/organizacoes/{id} e POST /interno/avisos (F8.4, ADR-0032) com o segredo compartilhado (Secret cadastro-interno). Porta http (8080).
 servico:
   tipo: ClusterIP
 entradaDaObservabilidade: false   # sem /metrics; só o bff e o projeto-svc entram (R22, F8.2)
@@ -29,6 +29,9 @@ env:
   TURNSTILE_HOSTNAME: marcenaria.bronks.ia.br
   # Versão (data) dos Termos de Uso e da Política de Privacidade publicados; o formulário envia a mesma.
   VERSAO_TERMOS: "2026-11-14"
+  # F8.4 (ADR-0032): e-mails aos donos antes da exclusão da conta de teste. Remetente verificado no Brevo; link só do app.
+  AVISO_REMETENTE: "Esquadro <nao-responda@marcenaria.bronks.ia.br>"
+  APP_URL: https://marcenaria.bronks.ia.br
   # F3.5a (ADR-0021 §5): limite de usuários do plano, lido no projeto-svc com o token do dono. Sem ele, convites falham fechados.
   PROJETO_SVC_URL: http://projeto-svc     # Service no mesmo namespace (porta 80)
 # Secrets criados pelo dono da VPS direto no servidor (nunca no Git).
@@ -38,6 +41,9 @@ envDeSecret:
   - { nome: TURNSTILE_SECRET, secret: cadastro-turnstile, chave: TURNSTILE_SECRET }
   # F8.2: segredo da rota interna (o mesmo Secret do projeto-svc). Opcional: sem ele a rota responde 503 e o resto segue.
   - { nome: CADASTRO_INTERNO_SEGREDO, secret: cadastro-interno, chave: SEGREDO, opcional: true }
+  # F8.4: chave da API do Brevo (não a de SMTP). Opcional: sem ela POST /interno/avisos responde 503 e nenhuma conta de
+  # teste é excluída (Z49); o resto segue.
+  - { nome: BREVO_API_KEY, secret: cadastro-brevo, chave: API_KEY, opcional: true }
 saidaPara:
   - to:
       - podSelector:
@@ -48,10 +54,10 @@ saidaPara:
       - ipBlock: { cidr: 2.25.140.67/32 }   # Zitadel pelo nginx do host (https://auth.bronks.ia.br, TLS verificado)
     ports:
       - { port: 443, protocol: TCP }
-  # Cloudflare Turnstile (POST https://challenges.cloudflare.com/turnstile/v0/siteverify). Os IPs da Cloudflare são
+  # Brevo (https://api.brevo.com, F8.4) e Cloudflare Turnstile (POST https://challenges.cloudflare.com/turnstile/v0/siteverify). Os IPs da Cloudflare são
   # anycast e mudam, então não dá para fixar /32: libera a internet pública SÓ na 443, sem redes privadas, link-local
   # e CGNAT (nada do cluster nem da rede interna da VPS). Quando houver egress por FQDN (Cilium) ou proxy de saída,
-  # trocar por challenges.cloudflare.com.
+  # trocar por challenges.cloudflare.com e api.brevo.com.
   - to:
       - ipBlock:
           cidr: 0.0.0.0/0

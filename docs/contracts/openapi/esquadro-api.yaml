@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Esquadro 3D API
-  version: 1.28.0
+  version: 1.28.1
   summary: API pública (via BFF) do Esquadro 3D.
   description: |
     Contrato v1 dos caminhos críticos. Fonte da verdade para clientes, servidores e testes.
@@ -4427,7 +4427,9 @@ components:
           type: [string, 'null']
           format: date-time
           description: >-
-            R11a (1.28.0): instante a partir do qual a conta de teste nunca paga pode ser apagada (fim do teste + 24 h).
+            R11a/R11b (1.28.0; regra do instante na 1.28.1): instante a partir do qual a conta de teste nunca paga pode
+            ser apagada. Durante o teste, é o fim do teste + 24 h. Com o teste vencido e o e-mail de aviso ainda não
+            aceito pelo provedor, é 24 h depois desta leitura; aceito, é a hora escrita no e-mail e não muda mais.
             Vem para todos os papéis quando a conta nasceu sob os Termos com exclusão em 24 h (marca gravada no
             primeiro acesso), não é cortesia e nunca pagou; null nos demais casos. O app mostra o aviso a partir do 5º
             dia do teste (dono) e a faixa fixa nas últimas 24 h (dono com "Assinar"; os outros papéis, falar com o dono).

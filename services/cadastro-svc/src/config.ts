@@ -2,6 +2,7 @@
 // Diferente dos outros serviços, configuração de cadastro ausente NÃO derruba o processo: o serviço sobe, /healthz
 // responde, /readyz falha e POST /v1/cadastro responde 503. Nunca aceita um cadastro sem poder verificá-lo.
 import { createPrivateKey, type KeyObject } from "node:crypto";
+import type { Remetente } from "./adapters/out/brevo";
 
 const NIVEIS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 export type NivelLog = (typeof NIVEIS)[number];
@@ -40,6 +41,15 @@ export interface Config {
    * (Secret cadastro-interno, opcional). Ausente = rota desligada (503); o resto do serviço funciona igual.
    */
   segredoInterno: string | null;
+  /**
+   * F8.4 (ADR-0032): chave da API do Brevo (Secret cadastro-brevo, opcional). Ausente ou malformada = POST /interno/avisos
+   * responde 503 e nenhuma conta é excluída (Z49); o cadastro e a equipe não podem cair por causa dela.
+   */
+  brevoChave: string | null;
+  /** AVISO_REMETENTE, no formato "Nome <e-mail>". */
+  remetente: Remetente;
+  /** APP_URL: o único link dos e-mails. */
+  urlApp: string;
   /** Nomes (só os nomes) das variáveis ausentes ou inválidas. */
   faltando: string[];
 }
@@ -79,6 +89,18 @@ function lerSegredoInterno(v: string | undefined): string | null {
   return v.trim();
 }
 
+function lerRemetente(v: string | undefined): Remetente {
+  const m = /^([^<>"\x00-\x1f\x7f]{1,80}) <([a-z0-9._+-]{1,64}@[a-z0-9.-]{3,253})>$/.exec(v?.trim() || "Esquadro <nao-responda@marcenaria.bronks.ia.br>");
+  if (!m) throw new Error("AVISO_REMETENTE precisa ser Nome <e-mail>");
+  return { nome: m[1]!, email: m[2]! };
+}
+
+function lerUrlApp(v: string | undefined): string {
+  const u = v?.trim() || "https://marcenaria.bronks.ia.br";
+  if (!/^https:\/\/[a-z0-9.-]+$/.test(u)) throw new Error("APP_URL precisa ser https://<host>, sem caminho");
+  return u;
+}
+
 export function lerConfig(env: Record<string, string | undefined>): Config {
   const porta = Number(env.PORT ?? "8080");
   if (!Number.isInteger(porta) || porta < 1 || porta > 65535) throw new Error(`PORT inválida: ${env.PORT}`);
@@ -108,6 +130,9 @@ export function lerConfig(env: Record<string, string | undefined>): Config {
     host: env.HOST ?? "0.0.0.0",
     projetoSvcUrl: lerUrlInterna(env.PROJETO_SVC_URL),
     segredoInterno: lerSegredoInterno(env.CADASTRO_INTERNO_SEGREDO),
+    brevoChave: /^[\x21-\x7e]{16,256}$/.test(env.BREVO_API_KEY?.trim() ?? "") ? env.BREVO_API_KEY!.trim() : null,
+    remetente: lerRemetente(env.AVISO_REMETENTE),
+    urlApp: lerUrlApp(env.APP_URL),
     nivelLog,
     versao: env.SERVICE_VERSION ?? "0.0.0-dev",
     cadastro: faltando.length === 0 && chave

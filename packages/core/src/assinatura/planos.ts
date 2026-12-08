@@ -115,6 +115,16 @@ export function exclusaoPrevista(a: Assinatura): number | null {
     ? a.fimTeste + EXCLUSAO_ESPERA_MS : null;
 }
 
+/**
+ * R11b (F8.4, ADR-0032 §4): instante da exclusão mostrado ao usuário, o mesmo na tela e no e-mail. `anunciadaPara` é a
+ * hora escrita no e-mail `exclusao_24h` aceito pelo provedor (null = ainda sem aceite). Sem o aceite, a exclusão não
+ * acontece antes de 24 h a partir de agora (ou do fim do teste, se ele ainda não acabou). null: a regra não vale.
+ */
+export function exclusaoComAviso(a: Assinatura, agora: number, anunciadaPara: number | null): number | null {
+  const base = exclusaoPrevista(a);
+  return base === null ? null : Math.max(base, anunciadaPara ?? (agora >= a.fimTeste ? agora + EXCLUSAO_ESPERA_MS : base));
+}
+
 export function planoPorId(planos: readonly Plano[], id: PlanoId): Plano {
   const p = planos.find((x) => x.id === id);
   if (!p) throw new Error(`plano desconhecido: ${id}`);

@@ -87,6 +87,25 @@ function situacao(u: UsuarioDaOrganizacao, a: Autorizacao): Situacao {
   if (u.estado === "LOCKED" || u.estado === "INACTIVE" || !a.ativa) return "inativo";
   return u.estado === "INITIAL" || !u.aceitou ? "pendente" : "ativo";
 }
+
+/** Membro = usuário humano da organização com autorização no projeto (R23a); o resto da organização fica de fora. */
+function membrosDaOrganizacao(usuarios: UsuarioDaOrganizacao[], autorizacoes: Autorizacao[]) {
+  const porId = new Map(usuarios.filter((u) => u.humano).map((u) => [u.userId, u]));
+  return autorizacoes.flatMap((a) => {
+    const u = porId.get(a.userId);
+    // Sem usuário: autorização de usuário de outra organização ou de máquina.
+    return u ? [{ usuario: u, autorizacao: a, papeis: ordenarPapeis(a.papeis), situacao: situacao(u, a) }] : [];
+  });
+}
+
+/** E-mails dos donos ativos (R11b), sem repetir. */
+export function emailsDosDonosAtivos(usuarios: UsuarioDaOrganizacao[], autorizacoes: Autorizacao[]): string[] {
+  const emails = membrosDaOrganizacao(usuarios, autorizacoes)
+    .filter((m) => m.usuario.estado === "ACTIVE" && m.situacao === "ativo" && m.papeis.includes("dono"))
+    .map((m) => m.usuario.email.trim().toLowerCase()).filter((e) => e !== "");
+  return [...new Set(emails)];
+}
+
 const donoAtivo = (m: Membro) => m.situacao === "ativo" && m.papeis.includes("dono");
 
 export function criarEquipe({ zitadel, projetoId, orgDonaId, trava, limites, limiteUsuarios = null, agora = () => new Date(),
@@ -100,16 +119,9 @@ export function criarEquipe({ zitadel, projetoId, orgDonaId, trava, limites, lim
         zitadel.autorizacoesDaOrganizacao(projetoId, ator.organizacao),
       ]);
     } catch (e) { log.error({ passo: "ler", erro: resumoErro(e) }, "equipe.falha"); throw INDISPONIVEL(); }
-    const porId = new Map(usuarios.filter((u) => u.humano).map((u) => [u.userId, u]));
-    const lista: Interno[] = [];
-    for (const a of autorizacoes) {
-      const u = porId.get(a.userId);
-      if (!u) continue;   // autorização de usuário de outra organização ou de máquina: fora da equipe
-      lista.push({
-        usuario: u, autorizacao: a,
-        membro: { id: u.userId, nome: u.nome, email: u.email, papeis: ordenarPapeis(a.papeis), situacao: situacao(u, a), voce: u.userId === ator.sujeito },
-      });
-    }
+    const lista: Interno[] = membrosDaOrganizacao(usuarios, autorizacoes).map(({ usuario: u, autorizacao, papeis, situacao }) => ({
+      usuario: u, autorizacao, membro: { id: u.userId, nome: u.nome, email: u.email, papeis, situacao, voce: u.userId === ator.sujeito },
+    }));
     return lista.sort((x, y) => x.membro.nome.localeCompare(y.membro.nome, "pt-BR") || x.membro.id.localeCompare(y.membro.id));
   }
 

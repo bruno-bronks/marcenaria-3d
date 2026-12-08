@@ -39,7 +39,7 @@ env:
   EXCLUSAO_TESTE_HABILITADA: "false"
   # TERMOS_EXCLUSAO_DESDE: "2026-12-20T12:00:00-03:00"   # só depois da publicação dos Termos v2026-12 (F8.3)
   EXCLUSAO_TESTE_INTERVALO_MIN: "15"
-  CADASTRO_SVC_URL: http://cadastro-svc   # rota interna DELETE /interno/organizacoes/{id} (Service, porta 80)
+  CADASTRO_SVC_URL: http://cadastro-svc   # rotas internas: remover organização (F8.2) e avisar por e-mail (F8.4)
 # Postgres nativo da VPS (ADR-0014): credenciais só no Secret criado pelo preparar-postgres.sh
 envDeSecret:
   - { nome: DATABASE_URL, secret: postgres-projeto, chave: DATABASE_URL }
@@ -51,7 +51,7 @@ envDeSecret:
 saidaPara:
   - to:
       - podSelector:
-          matchLabels: { app.kubernetes.io/name: cadastro-svc }   # F8.2: remoção da organização (rota interna)
+          matchLabels: { app.kubernetes.io/name: cadastro-svc }   # F8.2/F8.4: rotas internas (remover organização e avisos)
     ports:
       - { port: 8080, protocol: TCP }
   - to:

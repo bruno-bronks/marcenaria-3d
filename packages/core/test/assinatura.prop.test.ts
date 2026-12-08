@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
-  CARENCIA_DIAS, DIA_MS, EXCLUSAO_ESPERA_MS, IDS_PLANO, PLANOS_PADRAO, avisoDaAssinatura, creditar, excluivel, exclusaoPrevista, inicioDoMesEmBrasilia,
+  CARENCIA_DIAS, DIA_MS, EXCLUSAO_ESPERA_MS, IDS_PLANO, PLANOS_PADRAO, avisoDaAssinatura, creditar, excluivel, exclusaoComAviso, exclusaoPrevista, inicioDoMesEmBrasilia,
   limiteDoRecurso, planoEfetivo, planoPorId, somarMeses, verificarCrescimento, type Assinatura, type Ciclo, type PlanoId, type Recurso,
 } from "../src";
 
@@ -136,6 +136,16 @@ describe("Z47 — excluível (parte pura)", () => {
         expect(em).toBe(a.fimTeste + EXCLUSAO_ESPERA_MS);
         expect(excluivel(a, t)).toBe(t >= em);
       }
+    }));
+  });
+
+  it("exclusaoComAviso (R11b, Z49): antes do aceite, max(fim do teste, agora) + 24 h; depois, a hora do e-mail, nunca antes do fim do teste + 24 h", () => {
+    fc.assert(fc.property(arbAssinatura, arbAgora, arbAgora, (a, t, anunciada) => {
+      const base = exclusaoPrevista(a), sem = exclusaoComAviso(a, t, null), com = exclusaoComAviso(a, t, anunciada);
+      if (base === null) { expect([sem, com]).toEqual([null, null]); return; }
+      expect(sem).toBe(Math.max(a.fimTeste, t) + EXCLUSAO_ESPERA_MS);
+      expect(com).toBe(Math.max(base, anunciada));
+      expect(exclusaoComAviso(a, t + DIA_MS, anunciada)).toBe(com);   // aceito: a hora não anda mais
     }));
   });
 
