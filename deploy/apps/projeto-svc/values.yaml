@@ -27,8 +27,8 @@ env:
   OIDC_ISSUER: https://auth.bronks.ia.br
   # F3.5a (ADR-0021): a organização dona do Esquadro tem o plano Indústria de cortesia, sem vencimento. Não é segredo.
   ASSINATURA_CORTESIA: "398858314491953198"
-  # Valores dos planos ainda provisórios (padrão do código): a cobrança fica desligada até os definitivos e os Termos novos.
-  COBRANCA_HABILITADA: "false"
+  # Cobrança aberta em 2026-12-08: planos definitivos e Termos 2026-12-08 aprovados pelo Bronks.
+  COBRANCA_HABILITADA: "true"
   # F3.5b (ADR-0021 §6): InfiniteTag da conta da Bronks Technology (CNPJ), sem o $. Pública: só cria links e confirma.
   INFINITEPAY_HANDLE: bruno-fernandes-x3v
   APP_URL: https://marcenaria.bronks.ia.br   # retorno do navegador e webhook da cobrança
