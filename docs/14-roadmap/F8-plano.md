@@ -49,4 +49,5 @@
 | Runbook | [rb-exclusao-teste](../12-observabilidade/runbooks/rb-exclusao-teste.md) |
 | Ligar | Depende da F8.3 (Termos revisados e publicados) e de `COBRANCA_HABILITADA=true` |
 | E-mail de aviso antes da exclusão | Pendência (A3) |
+| F8.4 — E-mail antes da exclusão | Dois e-mails aos donos pelo Brevo (R11b, ADR-0032, Z49); sem o aviso aceito, ninguém é excluído | Criar a chave de API do Brevo e o Secret |
 | F8.3 — Termos de Uso | Nova versão dos itens 6 e 8 (planos, teste, exclusão em 24 h) | **Revisar e aprovar o texto** (é contrato com o cliente) |

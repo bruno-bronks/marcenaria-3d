@@ -122,6 +122,11 @@ Garantir que cada pessoa veja e faça só o que deve, dentro da sua empresa, e q
 
   A exclusão apaga todos os dados da empresa (projetos, revisões, catálogo, orçamentos, links públicos, documentos da base de conhecimento, créditos e cobranças pendentes) e a organização no Zitadel, com os usuários que só pertencem a ela. Fica só um registro mínimo, sem dados pessoais (id da organização, instante da exclusão e motivo), para auditoria. A exclusão é idempotente e roda numa rotina periódica, ligada só por `EXCLUSAO_TESTE_HABILITADA=true`.
   - Nas últimas 24 h, o app mostra ao dono uma faixa fixa com a hora da exclusão e o botão "Assinar". Um pagamento confirmado antes da exclusão cancela a exclusão.
+- **R11b. E-mail antes da exclusão** (v1.6, ADR-0032, Z49). Os donos de uma empresa sujeita a R11a (marcada, sem cortesia, sem pagamento) recebem dois e-mails:
+  - `teste_acabando`: a partir do 5º dia do teste, com a data do fim do teste e da exclusão;
+  - `exclusao_24h`: quando o teste termina, com a hora da exclusão.
+
+  Cada aviso é registrado uma vez por empresa, sem endereço nem nome. **A empresa só pode ser excluída 23 h depois de o provedor aceitar o `exclusao_24h`** para pelo menos um dono. Sem isso (provedor fora, sem dono com e-mail), a exclusão espera e o log mostra a pendência. O e-mail leva ao app, nunca a um link de pagamento direto.
 
 ### Aprovação do cliente (RF-074) e contrato (RF-073)
 - **R12.** Link público por orçamento `enviado`: token aleatório de 256 bits, armazenado com hash, validade = validade do orçamento, revogável.
@@ -183,6 +188,7 @@ Detalhe técnico em [ADR-0031, "Implementação da exclusão"](../../04-arquitet
 - **Chave.** O serviço recusa subir com `EXCLUSAO_TESTE_HABILITADA=true` sem a cobrança aberta, sem `TERMOS_EXCLUSAO_DESDE`, sem o banco ou sem a URL e o segredo do `cadastro-svc`.
 
 ## Histórico
+- v1.6 (2026-12-07) — R11b: e-mail aos donos antes da exclusão, condição para excluir (ADR-0032, Z49).
 - v1.5.2 (2026-12-07) — Decisões de implementação da F8.2; R22 com a exceção da rota interna; T-SPEC-007-25 a 28.
 - v1.5.1 (2026-12-06) — Decisões de implementação da F8.1; T-SPEC-007-17, 18, 20 e 22 com os planos novos; T-SPEC-007-23 e 24.
 - v1.5 (2026-12-06) — R9–R11a: planos Bronze, Prata e Ouro, teste de 7 dias, situação `expirada`, projetos novos por mês e exclusão do teste nunca pago (ADR-0031).

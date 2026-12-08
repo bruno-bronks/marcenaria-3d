@@ -590,6 +590,12 @@ excluivel(a, t) = a.excluirAoFimDoTeste ∧ ¬ a.cortesia ∧ nuncaPagou a ∧ t
 ∀ e : Empresa; t : INSTANTE | excluivel (assinatura e, t) •
     let s' == excluir (e, t) • dadosDe (s', e) = ∅ ∧ (∀ o : Empresa | o ≠ e • dadosDe (s', o) = dadosDe (s, o))
 ∀ e : Empresa; t : INSTANTE • excluir (excluir (e, t), t) = excluir (e, t)
+
+-- (Z49) ninguém é excluído sem o e-mail aceito pelo provedor pelo menos 23 h antes, e cada aviso é registrado uma vez
+AVISO ::= teste_acabando | exclusao_24h
+avisoAceito : Empresa × AVISO ⇸ INSTANTE
+∀ e : Empresa; t : INSTANTE • excluir (e, t) ≠ ∅ ⇒
+    (e, exclusao_24h) ∈ dom avisoAceito ∧ t ≥ avisoAceito (e, exclusao_24h) + 23 h
 ```
 
 - Z47 é testado com empresas aleatórias (cortesia, pagas, antigas sem a marca, em teste, com o teste vencido há menos e há mais de 24 h): só as excluíveis somem, as vizinhas ficam intactas e rodar duas vezes dá o mesmo estado.
