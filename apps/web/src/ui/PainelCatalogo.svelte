@@ -448,8 +448,10 @@
 </dialog>
 
 <style>
-  .cat-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 52vh; overflow: auto; }
-  .cat-list.curta { max-height: 40vh; }
+  .cat-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  /* Rolagem dentro da rolagem só na faixa ampla: na folha e no painel lateral ela prenderia o dedo. */
+  @media (min-width: 1200px) { .cat-list { max-height: 52vh; overflow: auto; } }
+  .cat-list.curta { max-height: 40vh; overflow: auto; }
   .cat-item { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .cat-item small { display: block; color: var(--muted); font-size: 12px; }
   .preco { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }

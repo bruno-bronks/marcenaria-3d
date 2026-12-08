@@ -245,6 +245,7 @@ test("celular: perguntar e fichas numa tela de 390 px, sem rolagem lateral na p√
   await page.setViewportSize({ width: 390, height: 844 });
   await simular(page, { docs: [doc({ titulo: "Ficha com um t√≠tulo bem comprido para testar a quebra de linha no celular", nomeArquivo: "nome-de-arquivo-muito-comprido-para-testar-a-quebra.pdf" })] });
   await page.goto("/");
+  await page.getByRole("button", { name: "Documentos", exact: true }).click();   // barra inferior (SPEC-009 R8)
   await page.getByRole("tab", { name: "Assistente IA" }).click();
   await perguntar(page);
   await expect(page.getByTestId("perg-resposta")).toBeVisible();

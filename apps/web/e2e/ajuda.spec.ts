@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { abrirMenuConta } from "./menus";
 
 /** CSP que o nginx envia em `location ~ ^/ajuda/([a-z0-9-]+)(\.html)?$` (fonte única: o próprio arquivo). */
 function cspDaAjuda(): string {
@@ -84,6 +85,7 @@ test("páginas com tabela (Móvel na foto e Perguntas frequentes) também passam
 
 test("o editor tem o link Ajuda na barra do topo, que abre /ajuda em nova aba", async ({ page, context }) => {
   await page.goto("/");
+  await abrirMenuConta(page);
   const link = page.getByRole("banner").getByRole("link", { name: /^Ajuda/ });
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", "/ajuda");

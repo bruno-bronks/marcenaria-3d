@@ -194,6 +194,7 @@ describe("Projetos: arquivar e desarquivar (R9c)", () => {
     const f = servidor();
     const agendar = vi.fn();
     const { avisar } = await barra(["projetista"], f, { agendar, listarSoNaNuvem: async () => [], situacao: "sincronizado" });
+    await fireEvent.click(screen.getByRole("button", { name: "Projeto" }));
     await fireEvent.click(screen.getByRole("button", { name: "Projetos" }));
     const arquivadosLista = await vi.waitFor(() => screen.getByRole("list", { name: "Projetos arquivados" }));
     expect(within(arquivadosLista).getByText("Cozinha antiga")).toBeTruthy();
@@ -209,6 +210,7 @@ describe("Projetos: arquivar e desarquivar (R9c)", () => {
 
   it("papel leitura vê os arquivados, mas sem os botões", async () => {
     await barra(["leitura"], servidor(), { agendar: vi.fn(), listarSoNaNuvem: async () => [], situacao: "somente-leitura" });
+    await fireEvent.click(screen.getByRole("button", { name: "Projeto" }));
     await fireEvent.click(screen.getByRole("button", { name: "Projetos" }));
     const lista = await vi.waitFor(() => screen.getByRole("list", { name: "Projetos arquivados" }));
     expect(within(lista).queryByRole("button", { name: "Desarquivar" })).toBeNull();

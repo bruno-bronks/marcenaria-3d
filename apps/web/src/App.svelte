@@ -20,6 +20,9 @@
   import PainelCatalogo from "./ui/PainelCatalogo.svelte";
   import PainelModulos from "./ui/PainelModulos.svelte";
   import FaixaMedidasEstimadas from "./ui/FaixaMedidasEstimadas.svelte";
+  import AvisoDemonstracao from "./ui/AvisoDemonstracao.svelte";
+  import Icone from "./ui/Icone.svelte";
+  import { faixa } from "./lib/faixa.svelte";
 
   let { editor, conta, sync, catalogoNuvem, compatibilidadeApi, temaInicial, aoTrocarTema, empresa = criarEmpresaSessao(), assinaturaApi = criarAssinaturaApi() }: {
     editor: Editor; conta: Conta; sync: Sincronizador; catalogoNuvem?: CatalogoNuvem; compatibilidadeApi?: CompatibilidadeApi; temaInicial: "light" | "dark"; aoTrocarTema: (t: "light" | "dark") => void;
@@ -46,12 +49,44 @@
   const avisoPlano = $derived(expirada ?? (assinatura ? textoDoAviso(assinatura) : null));
   const botaoPlano = $derived(exclusao ? (souDono ? "Assinar" : null) : expirada && souDono ? "Assinar" : "Ver plano");
 
-  /** Os painéis Produção e Empresa ficam abaixo dos Documentos: abre, rola até o painel e põe o foco lá. */
-  async function irPara(id: string) {
+  // Casca do editor (SPEC-009 R8–R12). `area` é o que a faixa compacta mostra; `lado`, a aba do painel lateral da média. Na
+  // ampla, as duas são ignoradas. Nada é desmontado: src/editor.css esconde o resto por data-area e data-lado, e assim a
+  // câmera, a seleção e os textos digitados sobrevivem à mudança de faixa.
+  type Painel = "producao" | "empresa" | "equipe" | "plano";
+  let pedida = $state<"3d" | "montar" | "props" | "documentos" | Painel>("3d");
+  let lado = $state<"montar" | "props">("montar");
+  let folhaAlta = $state(false);
+  const painelAberto = $derived<Record<Painel, boolean>>({
+    producao: producaoAberta && conta.autenticado, empresa: empresaAberta && conta.autenticado, equipe: equipeAberta && conta.autenticado, plano: planoAberto && conta.autenticado,
+  });
+  // Um painel que fechou (ou a conta que saiu) devolve o 3D.
+  const area = $derived(pedida in painelAberto && !painelAberto[pedida as Painel] ? "3d" : pedida);
+  let painelMontar = $state<HTMLElement>();
+  let painelProps = $state<HTMLElement>();
+
+  async function abrirFolha(qual: "montar" | "props") {
+    if (faixa.compacta && area === qual) return voltarAo3d();   // segundo toque no item da barra inferior fecha a folha
+    if (area !== "montar" && area !== "props") folhaAlta = false;
+    pedida = qual; lado = qual;
+    await tick();
+    (qual === "montar" ? painelMontar : painelProps)?.focus({ preventScroll: true });
+  }
+  /** Na compacta, o foco volta ao item da barra inferior que tinha sido aberto (os painéis da empresa voltam ao 3D). */
+  async function voltarAo3d() {
+    const veio = area;
+    pedida = "3d";
+    await tick();
+    if (faixa.compacta) document.getElementById(veio === "montar" || veio === "props" || veio === "documentos" ? `area-${veio}` : "area-3d")?.focus();
+  }
+  function adicionarPrimeiro() { aba = "mod"; pedida = "3d"; return abrirFolha("montar"); }
+
+  /** Documentos e os painéis da empresa ficam abaixo do 3D (na compacta, no lugar dele): mostra, rola até lá e põe o foco. */
+  async function irPara(id: "documentos" | Painel) {
+    pedida = id;
     await tick();
     const alvo = document.getElementById(id);
     if (!alvo) return;
-    const suave = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const suave = !faixa.compacta && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     alvo.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
     alvo.focus({ preventScroll: true });
   }
@@ -107,45 +142,84 @@
   });
 
   function atalhos(e: KeyboardEvent) {
+    // Esc já usado por um menu, ou diálogo aberto: o atalho não é para o projeto.
+    if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
     const alvo = e.target as HTMLElement;
+    // Esc fecha a folha, os documentos ou o painel da faixa compacta antes de limpar a seleção (mesmo de dentro de um campo).
+    if (e.key === "Escape" && faixa.compacta && area !== "3d") { e.preventDefault(); void voltarAo3d(); return; }
     if (alvo.closest("input, select, textarea")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) editor.refazer(); else editor.desfazer(); }
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); editor.refazer(); }
-    else if ((e.key === "Delete") && editor.selecao.moduloId) editor.removerModulo(editor.selecao.moduloId);
+    // Delete só apaga o módulo com o foco na montagem (ou em lugar nenhum): nunca num botão de menu, de navegação ou de documento.
+    else if (e.key === "Delete" && editor.selecao.moduloId && !alvo.closest("header, nav, .paginas")) editor.removerModulo(editor.selecao.moduloId);
     else if (e.key === "Escape") editor.selecionar(null);
   }
 </script>
 
 <svelte:window onkeydown={atalhos} />
 
-<BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} aoAbrirEquipe={abrirEquipe} aoAbrirPlano={abrirPlano} {empresa} {assinaturaApi} />
-{#if avisoPlano}<div class="faixa-plano" class:expirada={!!expirada} class:exclusao={!!exclusao} role="status"><span>{avisoPlano}</span>{#if botaoPlano} <button class="btn sm" class:pri={!!expirada && souDono} type="button" onclick={abrirPlano}>{botaoPlano}</button>{/if}</div>{/if}
-<FaixaMedidasEstimadas {editor} {conta} {avisar} />
-<main class="ws">
-  <aside class="panel left" aria-label="Montagem do projeto">
-    <div class="ptabs" role="tablist" aria-label="Painéis">
-      {#each [["mod", "Módulos"], ["cat", "Catálogo"], ["amb", "Ambiente"]] as [id, r] (id)}
-        <button type="button" role="tab" id="ptab-{id}" aria-controls="ppane-{id}" aria-selected={aba === id} onclick={() => (aba = id as typeof aba)}>{r}</button>
-      {/each}
+{#snippet faixaPlano()}
+  <div class="faixa-plano" class:expirada={!!expirada} class:exclusao={!!exclusao} role="status"><span>{avisoPlano}</span>{#if botaoPlano} <button class="btn sm" class:pri={!!expirada && souDono} type="button" onclick={abrirPlano}>{botaoPlano}</button>{/if}</div>
+{/snippet}
+{#snippet botoesFolha()}
+  <div class="folha-botoes">
+    <button class="btn ghost" type="button" aria-label={folhaAlta ? "Diminuir o painel" : "Aumentar o painel"} onclick={() => (folhaAlta = !folhaAlta)}><Icone nome={folhaAlta ? "seta" : "subir"} tamanho={22} /></button>
+    <button class="btn ghost" type="button" aria-label="Fechar e voltar ao 3D" onclick={voltarAo3d}><Icone nome="fechar" tamanho={22} /></button>
+  </div>
+{/snippet}
+
+<div class="casca" data-area={area} data-lado={lado} class:folha-alta={folhaAlta}>
+  <!-- Aviso legal de exclusão da conta: acima da barra, onde nenhum menu, gaveta ou folha o cobre. -->
+  {#if exclusao}{@render faixaPlano()}{/if}
+  <BarraTopo {editor} {tema} aoTrocarTema={trocarTema} {avisar} {conta} {sync} aoAbrirProducao={abrirProducao} aoAbrirEmpresa={abrirEmpresa} aoAbrirEquipe={abrirEquipe} aoAbrirPlano={abrirPlano} {empresa} {assinaturaApi} />
+  <AvisoDemonstracao {conta} />
+  {#if avisoPlano && !exclusao}{@render faixaPlano()}{/if}
+  <FaixaMedidasEstimadas {editor} {conta} {avisar} />
+  <div class="conteudo">
+    <div class="rolagem">
+      <main class="ws">
+        <nav class="areas" aria-label="Áreas do editor">
+          <button type="button" id="area-3d" class="so-compacta" aria-current={area === "3d" ? "true" : undefined} onclick={() => (pedida = "3d")}><Icone nome="cubo" tamanho={22} />3D</button>
+          <button type="button" id="area-montar" aria-current={(faixa.compacta ? area : lado) === "montar" ? "true" : undefined} onclick={() => abrirFolha("montar")}><Icone nome="montar" tamanho={22} />Montar</button>
+          <button type="button" id="area-props" aria-current={(faixa.compacta ? area : lado) === "props" ? "true" : undefined} onclick={() => abrirFolha("props")}><Icone nome="ajustes" tamanho={22} />Propriedades</button>
+          <button type="button" id="area-documentos" class="so-compacta" aria-current={area === "documentos" ? "true" : undefined} onclick={() => irPara("documentos")}><Icone nome="documento" tamanho={22} />Documentos</button>
+        </nav>
+        <aside class="panel left" aria-label="Montagem do projeto" tabindex="-1" bind:this={painelMontar}>
+          <div class="folha-cab">
+            <div class="ptabs" role="tablist" aria-label="Painéis">
+              {#each [["mod", "Módulos"], ["cat", "Catálogo"], ["amb", "Ambiente"]] as [id, r] (id)}
+                <button type="button" role="tab" id="ptab-{id}" aria-controls="ppane-{id}" aria-selected={aba === id} onclick={() => (aba = id as typeof aba)}>{r}</button>
+              {/each}
+            </div>
+            {@render botoesFolha()}
+          </div>
+          <div role="tabpanel" id="ppane-{aba}" aria-labelledby="ptab-{aba}">
+            {#if aba === "mod"}<PainelModulos {editor} />{:else if aba === "cat"}<PainelCatalogo {editor} {conta} nuvem={catalogoNuvem} compatibilidade={compatibilidadeApi} {avisar} />{:else}<PainelAmbiente {editor} />{/if}
+          </div>
+        </aside>
+        <Palco {editor} {tema} nomeEmpresa={empresa.atual?.perfil.nome ?? null} aoTocarModulo={() => (lado = "props")} aoEditar={() => abrirFolha("props")} aoMontar={adicionarPrimeiro} />
+        <aside class="panel right" aria-label="Propriedades" tabindex="-1" bind:this={painelProps}>
+          <div class="folha-cab"><h2>Propriedades</h2>{@render botoesFolha()}</div>
+          <Inspetor {editor} />
+        </aside>
+      </main>
+      <div class="paginas">
+        <Documentos {editor} {conta} {sync} {avisar} {empresa} />
+        {#if painelAberto.producao}<PainelProducao {conta} {avisar} aoFechar={() => { producaoAberta = false; void voltarAo3d(); }} />{/if}
+        {#if painelAberto.empresa}<PainelEmpresa {conta} {empresa} {avisar} aoFechar={() => { empresaAberta = false; void voltarAo3d(); }} />{/if}
+        {#if painelAberto.equipe}<PainelEquipe {conta} {avisar} aoFechar={() => { equipeAberta = false; void voltarAo3d(); }} />{/if}
+        {#if painelAberto.plano}<PainelPlano {conta} api={assinaturaApi} aoFechar={() => { planoAberto = false; void voltarAo3d(); }} aoCarregar={(a) => (assinatura = a)} />{/if}
+      </div>
     </div>
-    <div role="tabpanel" id="ppane-{aba}" aria-labelledby="ptab-{aba}">
-      {#if aba === "mod"}<PainelModulos {editor} />{:else if aba === "cat"}<PainelCatalogo {editor} {conta} nuvem={catalogoNuvem} compatibilidade={compatibilidadeApi} {avisar} />{:else}<PainelAmbiente {editor} />{/if}
-    </div>
-  </aside>
-  <Palco {editor} {tema} nomeEmpresa={empresa.atual?.perfil.nome ?? null} />
-  <aside class="panel right" aria-label="Propriedades"><Inspetor {editor} /></aside>
-</main>
-<Documentos {editor} {conta} {sync} {avisar} {empresa} />
-{#if producaoAberta && conta.autenticado}<PainelProducao {conta} {avisar} aoFechar={() => (producaoAberta = false)} />{/if}
-{#if empresaAberta && conta.autenticado}<PainelEmpresa {conta} {empresa} {avisar} aoFechar={() => (empresaAberta = false)} />{/if}
-{#if equipeAberta && conta.autenticado}<PainelEquipe {conta} {avisar} aoFechar={() => (equipeAberta = false)} />{/if}
-{#if planoAberto && conta.autenticado}<PainelPlano {conta} api={assinaturaApi} aoFechar={() => (planoAberto = false)} aoCarregar={(a) => (assinatura = a)} />{/if}
-<div class="toast" class:show={!!aviso} role="status" aria-live="polite">{aviso ?? ""}</div>
+  </div>
+  <div class="toast" class:show={!!aviso} role="status" aria-live="polite">{aviso ?? ""}</div>
+</div>
 
 <style>
-  .faixa-plano { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 6px 16px; font-size: 13px;
+  .faixa-plano { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 12px; font-size: 13px; line-height: 1.35;
     background: var(--surface); border-bottom: 2px solid var(--pencil); color: var(--ink); }
+  .faixa-plano .btn { flex: none; }
   .faixa-plano.expirada { border-bottom-color: var(--danger); font-weight: 600; }
-  /* R11a: a faixa da exclusão fica presa no topo enquanto a página rola. */
-  .faixa-plano.exclusao { position: sticky; top: 0; z-index: 20; border-bottom-width: 3px; }
+  /* R11a: a faixa da exclusão fica presa no topo se a página rolar (telas muito baixas). */
+  .faixa-plano.exclusao { position: sticky; top: 0; z-index: 30; border-bottom-width: 3px; }
 </style>

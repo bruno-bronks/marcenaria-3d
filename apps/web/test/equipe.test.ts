@@ -177,12 +177,14 @@ describe("botão Equipe na barra", () => {
 
   it("só o dono vê; abre o painel", async () => {
     const abrir = await barra({ autenticado: true, papeis: ["dono"] });
+    await fireEvent.click(screen.getByRole("button", { name: "Empresa" }));
     await fireEvent.click(screen.getByRole("button", { name: "Equipe" }));
     expect(abrir).toHaveBeenCalled();
   });
 
   it.each([["demonstração", { autenticado: false }], ["projetista", { autenticado: true, papeis: ["projetista"] }], ["offline", null]] as const)("%s não vê", async (_n, estado) => {
     await barra(estado as EstadoSessao | null);
+    expect(screen.queryByRole("button", { name: "Empresa" })).toBeNull();   // sem nenhum item, o menu Empresa nem aparece
     expect(screen.queryByRole("button", { name: "Equipe" })).toBeNull();
   });
 });

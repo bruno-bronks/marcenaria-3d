@@ -2,6 +2,7 @@
 // (Bronze, Prata e Ouro) em navegador real, com sessão e API simuladas.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { editorPronto, escolherNoMenu } from "./menus";
 
 const PLANOS = [
   { id: "bronze", nome: "Bronze", mensal: 29700, anual: 297000, usuarios: 1, projetosNoMes: 3, creditosIa: 1 },
@@ -62,9 +63,9 @@ test("dono: faixa avisa o fim do teste e leva ao painel Plano, com os três plan
 test("projetista: sem faixa nem preços, mas vê o plano e o uso do mês pela barra", async ({ page }) => {
   await simular(page, ["projetista"]);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Projetos" })).toBeVisible();
+  await editorPronto(page);
   await expect(page.locator(".faixa-plano")).toHaveCount(0);
-  await page.getByRole("button", { name: "Plano", exact: true }).click();
+  await escolherNoMenu(page, "Plano");
   const painel = page.getByRole("region", { name: "Plano" });
   await expect(painel.getByText("2 de 3")).toBeVisible();
   await expect(painel.getByRole("table")).toHaveCount(0);

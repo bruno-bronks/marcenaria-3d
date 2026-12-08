@@ -120,8 +120,9 @@ describe("Conta (barra do topo)", () => {
     const { servico, conta } = contaCom({ autenticado: true, usuario: { nome: "Bruno Bronks", email: "b@exemplo.com" }, papeis: ["dono", "producao"] });
     render(Conta, { conta, avisar: () => {} });
     await tick();
-    expect(screen.getByLabelText("Conta de Bruno Bronks")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Conta de Bruno Bronks" })).toBeTruthy();
     expect(screen.getByText("BB")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Conta de Bruno Bronks" }));
     expect(screen.getByText("Dono · Produção")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Sair" }));
     expect(servico.sair).toHaveBeenCalled();
@@ -180,6 +181,7 @@ describe("modo demonstração (meio-termo)", () => {
     URL.revokeObjectURL = () => {};
     render(BarraTopo, { editor: ed, tema: "light", aoTrocarTema: () => {}, avisar: () => {}, conta });
     await tick();
+    await fireEvent.click(screen.getByRole("button", { name: "Projeto" }));
     await fireEvent.click(screen.getByRole("button", { name: "Exportar projeto" }));
     return { criarUrl };
   }
@@ -187,6 +189,7 @@ describe("modo demonstração (meio-termo)", () => {
   it("F6.2: a barra do topo tem o link Ajuda, que abre /ajuda em nova aba sem dar acesso à janela de origem (com e sem login)", async () => {
     for (const estado of [{ autenticado: true, usuario: { nome: "B" } }, { autenticado: false }] as const) {
       await barra(estado);
+      await fireEvent.click(screen.getByRole("button", { name: /^(Conta de |Ajuda e tema)/ }));
       const link = screen.getByRole("link", { name: /^Ajuda/ }) as HTMLAnchorElement;
       expect(link.getAttribute("href")).toBe("/ajuda");
       expect(link.target).toBe("_blank");

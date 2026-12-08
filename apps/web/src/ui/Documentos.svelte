@@ -18,12 +18,19 @@
   let escolhida = $state<(typeof todasAbas)[number][0]>("orc");
   const aba = $derived(escolhida);
   const abas = todasAbas;
+  let secao: HTMLElement;
+  /** A faixa de abas fica à vista no pé da tela, sob o 3D: escolher uma aba dali traz o conteúdo para cima. */
+  function escolher(id: typeof escolhida) {
+    escolhida = id;
+    if (secao.getBoundingClientRect().top < innerHeight * 0.6) return;
+    secao.scrollIntoView?.({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
 </script>
 
-<section class="docs" id="documentos" tabindex="-1" aria-label="Documentos do projeto">
+<section class="docs" bind:this={secao} id="documentos" tabindex="-1" aria-label="Documentos do projeto">
   <div class="dtabs" role="tablist" aria-label="Documentos do projeto">
     {#each abas as [id, rotulo] (id)}
-      <button type="button" role="tab" id="aba-{id}" aria-controls="painel-{id}" aria-selected={aba === id} onclick={() => (escolhida = id)}>{rotulo}</button>
+      <button type="button" role="tab" id="aba-{id}" aria-controls="painel-{id}" aria-selected={aba === id} onclick={() => escolher(id)}>{rotulo}</button>
     {/each}
   </div>
   <div class="dpane" role="tabpanel" id="painel-{aba}" aria-labelledby="aba-{aba}">

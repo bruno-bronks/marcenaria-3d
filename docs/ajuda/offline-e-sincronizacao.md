@@ -45,18 +45,18 @@ O indicador de estado, ao lado do nome do projeto, mostra em que pé está:
 
 1. No primeiro computador, entre na conta e deixe o indicador chegar a **Salvo na nuvem**.
 2. No segundo computador, entre na mesma conta.
-3. Clique em **Projetos**.
+3. No menu **Projeto**, clique em **Projetos**.
 4. Em **Na nuvem, ainda não neste navegador**, clique em **Baixar e abrir** no projeto que você quer.
 
 Evite editar o mesmo projeto nos dois computadores ao mesmo tempo. Termine em um, espere o **Salvo na nuvem** e só então abra no outro.
 
 ## Cuidado com projetos só neste navegador
 
-Um projeto que existe só neste navegador pode ser perdido se você limpar os dados do navegador, trocar de aparelho ou apagar o projeto. Se ele é importante, entre na conta para guardá-lo na nuvem, ou clique em **Exportar projeto** e guarde o arquivo.
+Um projeto que existe só neste navegador pode ser perdido se você limpar os dados do navegador, trocar de aparelho ou apagar o projeto. Se ele é importante, entre na conta para guardá-lo na nuvem, ou use **Exportar projeto**, no menu **Projeto**, e guarde o arquivo.
 
 ## Voltar a ficar online
 
-Quando a internet volta, não precisa fazer nada. O editor percebe, envia as alterações pendentes e o indicador volta para **Salvo na nuvem**. Se o indicador mostrar **Sessão expirada**, clique nele para entrar de novo.
+Quando a internet volta, não precisa fazer nada. O editor percebe, envia as alterações pendentes e o indicador volta para **Salvo na nuvem**. Se o indicador mostrar **Sessão expirada**, clique em **Entrar**.
 
 ## Próximo passo
 

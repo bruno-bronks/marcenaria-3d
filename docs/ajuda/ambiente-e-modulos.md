@@ -4,14 +4,27 @@ O projeto é feito de um ambiente (o cômodo) e de módulos (balcões, aéreos, 
 
 ## A tela do editor
 
+No computador:
+
 - À esquerda ficam as abas **Módulos**, **Catálogo** e **Ambiente**.
 - No centro fica a cena 3D.
 - À direita fica o painel de propriedades do módulo selecionado.
-- Abaixo da cena ficam os **Documentos**: orçamento, lista de material, plano de corte, arquivos e assistente de IA.
+- Abaixo da cena ficam os **Documentos**: orçamento, lista de material, plano de corte, arquivos e assistente de IA. As abas deles aparecem no pé da tela.
 
-Na cena 3D, arraste para girar, role para aproximar e clique numa peça para selecionar. Para mover um módulo, selecione-o e arraste. A tecla Esc cancela o movimento.
+No tablet, a cena fica ao lado de um painel com **Montar** (módulos, catálogo e ambiente) e **Propriedades**.
 
-Acima da cena há botões para mudar a visão e o que aparece:
+No celular, a cena ocupa a tela e a barra de baixo leva a cada parte:
+
+- **3D** mostra só a cena.
+- **Montar** abre os módulos, o catálogo e o ambiente.
+- **Propriedades** abre as medidas e os materiais do módulo selecionado. Depois de tocar num módulo da cena, use também o botão **Editar**, com o nome dele.
+- **Documentos** abre o orçamento, a lista de material, o plano de corte, os arquivos e o assistente de IA.
+
+Para ver mais do painel aberto, toque na seta ao lado do X. O X volta à cena.
+
+Na cena 3D, arraste para girar, role para aproximar (no celular, use dois dedos) e clique numa peça para selecionar. Para mover um módulo, selecione-o e arraste. A tecla Esc cancela o movimento.
+
+Sobre a cena há botões para mudar a visão e o que aparece. Quando a cena é estreita, parte deles fica em **Ferramentas**:
 
 - **3D**, **Frente** e **Planta** trocam o ponto de vista.
 - **Abrir portas**, **Cotas** e **Paredes** ligam e desligam cada recurso.

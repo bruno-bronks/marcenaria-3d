@@ -13,7 +13,7 @@ Você precisa de:
 
 ## Passo a passo
 
-1. Clique em **Móvel na foto**. Se houver um módulo selecionado, escolha **Projeto inteiro** ou **Só este módulo**.
+1. Clique em **Móvel na foto**. No celular, o botão fica em **Ferramentas**. Se houver um módulo selecionado, escolha **Projeto inteiro** ou **Só este módulo**.
 2. No passo **1. Escolha a foto**, escolha a foto ou o vídeo em **Foto ou vídeo do ambiente**.
 3. Se for vídeo, o editor mostra alguns quadros. Escolha aquele em que o chão aparece melhor. Para trocar o arquivo, clique em **Escolher outro arquivo**.
 4. No passo **2. Marque os 4 cantos no chão**, toque nos quatro cantos do retângulo, em ordem: 1, 2, 3 e 4, sem pular nem cruzar. Do canto 1 ao 2 é a largura. Do canto 2 ao 3 é a profundidade.

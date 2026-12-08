@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { escolherNoMenu, itensDoMenu } from "./menus";
 
 const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
 const HASH = "c".repeat(64);
@@ -86,7 +87,7 @@ async function simular(page: Page, papeis: string[], inicial: Record<string, unk
 
 const abrirPainel = async (page: Page) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Empresa", exact: true }).click();
+  await escolherNoMenu(page, "Dados da empresa");
   const painel = page.getByRole("region", { name: "Empresa", exact: true });
   await expect(painel.getByLabel("Nome da empresa (obrigatório)")).toHaveValue("Marcenaria Silva");
   return painel;
@@ -197,8 +198,7 @@ test("projetista vê os dados da empresa sem poder editar", async ({ page }) => 
 test("modo demonstração: sem botão Empresa", async ({ page }) => {
   await page.route("**/auth/sessao", (r) => r.fulfill({ json: { autenticado: false } }));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Projetos" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Empresa", exact: true })).toHaveCount(0);
+  expect(await itensDoMenu(page)).not.toContain("Dados da empresa");
 });
 
 test("projeto novo nasce com o padrão da empresa e o orçamento copia o padrão para o projeto atual", async ({ page }) => {
@@ -208,7 +208,7 @@ test("projeto novo nasce com o padrão da empresa e o orçamento copia o padrão
   await page.goto("/");
   await carga;
   await expect(page.getByRole("button", { name: "Empresa", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Novo", exact: true }).click();
+  await escolherNoMenu(page, "Novo projeto");
   await page.getByRole("dialog", { name: "Novo projeto" }).getByRole("button", { name: "Criar projeto" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Projeto criado com o padrão da empresa" })).toBeVisible();
   const documentos = page.getByRole("region", { name: "Documentos do projeto" });

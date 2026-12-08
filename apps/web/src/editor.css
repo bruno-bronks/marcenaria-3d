@@ -1,0 +1,122 @@
+/* Casca do editor (SPEC-009): barra do topo, 3D, painéis e documentos nas três faixas. Escrito da compacta para a ampla;
+   768 e 1200 px são os únicos limites de largura (src/lib/faixa.svelte.ts repete os mesmos valores).
+
+   .casca     coluna da altura da tela: [faixa da exclusão] barra, faixas de aviso, conteúdo
+   .rolagem   o que rola: o editor (.ws, do tamanho da área) e, abaixo, .paginas (Documentos e painéis da empresa)
+   Compacta   .ws = 3D + folha + barra inferior; .paginas toma o lugar do 3D. O 3D nunca sai do layout: só encolhe ou se
+              esconde com visibility, para o WebGL não ser recriado nem perder o tamanho. */
+
+.casca { --barra: 56px; --inferior: 58px; display: flex; flex-direction: column; min-height: 100vh; min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+.conteudo { position: relative; flex: 1 0 300px; }   /* tela muito baixa (celular deitado, zoom alto): a página rola em vez de espremer o 3D */
+.rolagem { position: absolute; inset: 0; overflow: hidden; }
+
+/* ---------- barra do topo ---------- */
+.top { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 4px; height: var(--barra); padding: 0 6px 0 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top .sp { display: none; }
+.top .brand { flex: none; }
+.top .projname { width: 100%; min-width: 0; height: 46px; padding: 2px 8px 18px; font-weight: 600; text-overflow: ellipsis; }
+
+/* itens dos menus (suspensos e gaveta) */
+.item-menu { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
+.item-menu:hover { background: var(--surface2); }
+.item-menu:focus-visible { outline-offset: -2px; }
+.item-menu .icone { color: var(--muted); }
+
+/* ---------- editor: compacta ---------- */
+.ws { display: grid; height: 100%; min-height: 0; grid-template: minmax(0, 1fr) var(--inferior) / minmax(0, 1fr); }
+.stage { position: relative; grid-area: 1 / 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--stage); }
+.panel { display: none; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; background: var(--surface); }
+.panel:focus { outline: none; }
+.panel .sec:last-child { border-bottom: 0; }
+.folha-cab { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; background: var(--surface); border-bottom: 1px solid var(--line); }
+.folha-cab .ptabs { flex: 1; min-width: 0; position: static; border-bottom: 0; }
+.folha-cab h2 { flex: 1; padding: 0 14px; font-size: 19px; }
+.folha-botoes { display: flex; flex: none; }
+.folha-botoes .btn { justify-content: center; width: 44px; height: 46px; padding: 0; }
+
+.areas { grid-area: -2 / 1; z-index: 2; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--surface); border-top: 1px solid var(--line); }
+.areas button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; border-top: 3px solid transparent; background: none; color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; }
+.areas button[aria-current] { color: var(--ink); border-top-color: var(--pencil); font-weight: 600; }
+.areas button:focus-visible { outline-offset: -3px; }
+
+@media (max-width: 767.98px) {
+  /* A folha divide a altura com o 3D, que encolhe: o módulo em edição continua inteiro à vista. */
+  :is([data-area="montar"], [data-area="props"]) .ws { grid-template-rows: minmax(0, 42fr) minmax(0, 58fr) var(--inferior); }
+  .folha-alta:is([data-area="montar"], [data-area="props"]) .ws { grid-template-rows: minmax(0, 16fr) minmax(0, 84fr) var(--inferior); }
+  [data-area="montar"] .panel.left, [data-area="props"] .panel.right { grid-area: 2 / 1; display: block; z-index: 1; box-shadow: 0 -6px 20px rgba(10, 15, 16, .16); animation: folha .16s ease-out; }
+  .folha-alta:is([data-area="montar"], [data-area="props"]) .tools { display: none; }
+  /* A dica e o atalho só quando ajudam: com a folha aberta, o que resta do 3D é do móvel. */
+  [data-area="montar"] .stage .dica, [data-area="props"] .stage .dica, [data-area="props"] .stage .atalho-editar, .stage .atalho-editar + .dica { display: none; }
+
+  .paginas { display: none; position: absolute; inset: 0 0 var(--inferior); z-index: 1; overflow: auto; overscroll-behavior: contain; background: var(--surface); }
+  :is([data-area="documentos"], [data-area="producao"], [data-area="empresa"], [data-area="equipe"], [data-area="plano"]) .paginas { display: block; }
+  :is([data-area="documentos"], [data-area="producao"], [data-area="empresa"], [data-area="equipe"], [data-area="plano"]) .stage { visibility: hidden; }
+  /* Uma página por vez: as outras continuam montadas, só fora da vista. */
+  [data-area="documentos"] .paginas > :not(#documentos), [data-area="producao"] .paginas > :not(#producao), [data-area="empresa"] .paginas > :not(#empresa),
+  [data-area="equipe"] .paginas > :not(#equipe), [data-area="plano"] .paginas > :not(#plano) { display: none; }
+  .casca .toast { bottom: calc(var(--inferior) + 14px); width: max-content; }
+  .casca .dpane { padding: 14px 12px 32px; }
+  .casca .dtabs { padding: 0 4px; }
+}
+/* Celular deitado: a folha vai para o lado; embaixo, ela e o 3D ficariam com meia dúzia de linhas. */
+@media (max-width: 767.98px) and (orientation: landscape) and (max-height: 480px) {
+  :is([data-area="montar"], [data-area="props"]) .ws, .folha-alta:is([data-area="montar"], [data-area="props"]) .ws { grid-template: minmax(0, 1fr) var(--inferior) / minmax(0, 1fr) minmax(0, 320px); }
+  [data-area="montar"] .panel.left, [data-area="props"] .panel.right { grid-area: 1 / 2; }
+  .areas { grid-column: 1 / -1; }
+  .folha-alta .tools { display: flex !important; }
+  .folha-botoes .btn:first-child { display: none; }
+}
+@keyframes folha { from { translate: 0 24px; opacity: .4; } }
+
+/* ---------- média: 3D + painel lateral com abas ---------- */
+@media (min-width: 768px) {
+  .rolagem { overflow: auto; }
+  .top { gap: 8px; padding: 0 12px 0 16px; }
+  .top .sp { display: block; flex: 1; }
+  .top .projname { width: 200px; field-sizing: content; min-width: 90px; max-width: 320px; flex: 0 1 auto; height: 38px; padding: 4px 8px; }
+  @supports (field-sizing: content) { .top .projname { width: auto; } }
+  /* As abas dos Documentos ficam à vista no pé da tela: quem chega descobre que o orçamento e o plano de corte estão ali. */
+  .ws { height: max(300px, calc(100% - 48px)); grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 320px; border-bottom: 1px solid var(--line); }
+  .stage { grid-area: 1 / 1 / -1; }
+  .areas { grid-area: 1 / 2; grid-template-columns: 1fr 1fr; gap: 4px; padding: 6px; border-top: 0; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface2); }
+  .areas .so-compacta, .folha-botoes { display: none; }
+  .areas button { flex-direction: row; gap: 8px; min-height: 38px; border: 1px solid transparent; border-radius: 6px; font-size: 14px; }
+  .areas button[aria-current] { background: var(--surface); border-color: var(--line); box-shadow: inset 0 -3px var(--pencil); }
+  .panel { grid-area: 2 / 2; border-left: 1px solid var(--line); }
+  [data-lado="montar"] .panel.left, [data-lado="props"] .panel.right { display: block; }
+  .panel.right .folha-cab { display: none; }
+  .paginas { min-height: 100%; }   /* documento curto: ainda rola até o topo, sem sobra do 3D acima das abas */
+  .docs + .docs { border-top: 1px solid var(--line); }
+}
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  [data-lado="props"] .stage .atalho-editar { display: none; }
+}
+
+/* ---------- ampla: três colunas ---------- */
+@media (min-width: 1200px) {
+  .ws { grid-template: minmax(0, 1fr) / 290px minmax(0, 1fr) 310px; }
+  .areas { display: none; }
+  .stage { grid-area: 1 / 2; }
+  .stage .atalho-editar { display: none; }
+  .panel { display: block; }
+  .panel.left { grid-area: 1 / 1; border-left: 0; border-right: 1px solid var(--line); }
+  .panel.right { grid-area: 1 / 3; }
+  .panel .folha-cab { min-height: 45px; }
+  .panel.right .folha-cab { display: flex; }
+}
+
+/* ---------- toque (R16): 44 px e campos de 16 px ---------- */
+@media (max-width: 767.98px), (pointer: coarse) {
+  .casca :is(.btn, .chip, .item-menu, .ptabs button, .dtabs button, .areas button, .panel .item, select, .inp, input:not([type="checkbox"], [type="radio"], [type="range"])) { min-height: 44px; }
+  .casca :is(.btn, .chip) { min-width: 44px; justify-content: center; }
+  .casca .chip { padding: 0 14px; }
+  .casca :is(input, select, textarea) { font-size: 16px; }
+  .casca :is(input[type="checkbox"], input[type="radio"]) { width: 24px; height: 24px; accent-color: var(--blue); }
+  .casca .field { margin: 0; min-height: 48px; }
+  .casca .field > label { display: flex; align-items: center; min-height: 44px; }
+  .casca .panel :is(summary, .link) { display: list-item; list-style-position: inside; min-height: 44px; line-height: 44px; }
+  .casca .panel .link { display: inline-block; }
+  .casca input[type="range"] { height: 44px; }
+  .casca .historico .btn { width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .casca .panel { animation: none; } }

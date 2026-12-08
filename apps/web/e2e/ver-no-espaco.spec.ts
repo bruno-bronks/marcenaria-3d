@@ -1,6 +1,7 @@
 // F7.2 (SPEC-008 R11–R16, ADR-0029): "Ver no meu espaço" em navegador real. O Chromium do Playwright não tem realidade
 // aumentada, então o diálogo mostra o 3D do <model-viewer> e a mensagem de aparelho sem suporte (R14).
 import { expect, test, type Page } from "@playwright/test";
+import { editorPronto } from "./menus";
 
 const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
 const SEM_AR = "Este aparelho não abre a realidade aumentada pelo navegador. No celular, use o Chrome no Android ou o Safari no iPhone.";
@@ -24,7 +25,7 @@ test("editor: o visualizador só carrega no clique e abre o projeto inteiro", as
   const pedidos: string[] = [];
   page.on("request", (r) => pedidos.push(r.url()));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Projetos" })).toBeVisible();
+  await editorPronto(page);
   expect(pedidos.some((u) => u.includes("model-viewer"))).toBe(false);
 
   await page.getByRole("button", { name: "Ver no meu espaço" }).first().click();

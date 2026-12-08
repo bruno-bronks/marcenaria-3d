@@ -5,6 +5,7 @@
 import { deflateSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { editorPronto } from "./menus";
 
 const LARGURA = 1600;
 const ALTURA = 1200;
@@ -110,7 +111,7 @@ async function pegadaDoDesenho(canvas: Locator) {
 
 async function abrirDialogo(page: Page) {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Projetos" })).toBeVisible();
+  await editorPronto(page);
 }
 
 test("editor: marca os 4 cantos, calcula, desenha o móvel no WebGL e baixa movel-na-foto.png", async ({ page }) => {
@@ -287,6 +288,7 @@ test("proposta pública: o botão fica ao lado de “Ver no meu espaço” e a i
 test("celular: a foto, os campos e os botões cabem na largura da tela, sem rolagem horizontal", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await abrirDialogo(page);
+  await page.getByRole("button", { name: "Ferramentas" }).click();
   await page.getByRole("button", { name: "Móvel na foto" }).click();
   const dlg = page.getByTestId("dialogo-movel-na-foto");
   await dlg.getByTestId("entrada-foto-movel").setInputFiles({ name: "casa.png", mimeType: "image/png", buffer: fotoDoPiso() });

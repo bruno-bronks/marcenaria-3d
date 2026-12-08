@@ -1,6 +1,7 @@
 // F3.3 (ADR-0019): painel Produção em navegador real, com sessão e API simuladas por page.route.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { escolherNoMenu, itensDoMenu } from "./menus";
 
 const ordem = (n: number, status: string) => ({
   id: `00000000-0000-4000-8000-00000000000${n}`, numero: n, codigo: `OP-000${n}`, status, projetoId: "p1", projeto: `Cozinha ${n}`,
@@ -30,7 +31,7 @@ async function simular(page: Page, papeis: string[]) {
 test("produção: abre o painel pela barra, vê a fila e inicia a produção", async ({ page }) => {
   const mudancas = await simular(page, ["producao"]);
   await page.goto("/");
-  await page.getByRole("button", { name: "Produção" }).click();
+  await escolherNoMenu(page, "Produção");
   const painel = page.getByRole("region", { name: "Produção" });
   await expect(painel.getByText("OP-0001")).toBeVisible();
   await expect(painel.getByRole("tab", { name: /A fazer\s*1/ })).toHaveAttribute("aria-selected", "true");
@@ -47,7 +48,7 @@ test("produção: abre o painel pela barra, vê a fila e inicia a produção", a
 test("projetista vê a fila sem botões de mudança de status", async ({ page }) => {
   await simular(page, ["projetista"]);
   await page.goto("/");
-  await page.getByRole("button", { name: "Produção" }).click();
+  await escolherNoMenu(page, "Produção");
   await expect(page.getByText("OP-0001")).toBeVisible();
   await expect(page.getByRole("button", { name: "Iniciar produção" })).toHaveCount(0);
 });
@@ -55,6 +56,5 @@ test("projetista vê a fila sem botões de mudança de status", async ({ page })
 test("modo demonstração: sem botão Produção", async ({ page }) => {
   await page.route("**/auth/sessao", (r) => r.fulfill({ json: { autenticado: false } }));
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Projetos" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Produção" })).toHaveCount(0);
+  expect(await itensDoMenu(page)).not.toContain("Produção");
 });

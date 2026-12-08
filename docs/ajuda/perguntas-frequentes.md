@@ -14,15 +14,15 @@ Veja a caixa de spam e confira se o endereço foi digitado certo. A tela promete
 
 Fale com o dono da conta. Para entrar numa marcenaria que já existe, o dono precisa convidar o seu e-mail em **Equipe**. Veja [Equipe e plano](equipe-e-plano.md).
 
-### Por que não vejo o botão Equipe, Produção ou Plano?
+### Por que não vejo a opção Equipe, Produção ou Plano?
 
-Cada botão aparece só para quem tem o papel certo. **Equipe** é só do dono. **Produção** aparece para o dono, os projetistas e a produção. **Plano** e **Empresa** aparecem para quem está com a conta aberta. Se você precisa de outro papel, peça ao dono.
+Elas ficam no menu **Empresa** (no celular e no tablet, no **Menu**). Cada opção aparece só para quem tem o papel certo. **Equipe** é só do dono. **Produção** aparece para o dono, os projetistas e a produção. **Plano** e **Dados da empresa** aparecem para quem está com a conta aberta. Se você precisa de outro papel, peça ao dono.
 
 ## Projetos
 
 ### O meu projeto sumiu. Como recuperar?
 
-1. Clique em **Projetos** e procure o projeto na lista.
+1. No menu **Projeto**, clique em **Projetos** e procure o projeto na lista.
 2. Se você usa conta, olhe também em **Na nuvem, ainda não neste navegador** e em **Arquivados**.
 3. Se foi um módulo que sumiu, use Ctrl+Z para desfazer.
 

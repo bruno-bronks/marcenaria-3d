@@ -5,7 +5,7 @@ Os arquivos para a oficina e para a CNC são gerados no servidor, sempre a parti
 ## Gerar os arquivos de um projeto
 
 1. Abra o projeto.
-2. Clique em **Documentos**, na barra do topo.
+2. Clique em **Documentos** (na barra do topo; no celular, na barra de baixo).
 3. Abra a aba **Arquivos e etiquetas**.
 4. Na seção **Produção**, clique no botão do arquivo que você quer.
 
@@ -52,7 +52,7 @@ Se as medidas do ambiente ainda são estimadas por fotos, os botões ficam desli
 
 Quando o cliente aprova um orçamento, o Esquadro cria uma ordem de produção. Ela guarda os arquivos daquela versão aprovada, mesmo que você altere o projeto depois.
 
-1. Clique em **Produção**, na barra do topo. O botão aparece para o dono, os projetistas e a produção.
+1. Abra o menu **Empresa** e clique em **Produção** (no celular e no tablet, no **Menu**). A opção aparece para o dono, os projetistas e a produção.
 2. O painel **Ordens de produção** mostra as abas **A fazer**, **Em produção**, **Pronta**, **Entregue** e **Cancelada**, cada uma com a quantidade de ordens.
 3. Cada ordem mostra o código, o nome do projeto e a versão da proposta.
 4. Para avançar a ordem, clique em **Iniciar produção**, depois em **Marcar pronta** e por fim em **Marcar entregue**.

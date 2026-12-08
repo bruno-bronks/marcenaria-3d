@@ -20,7 +20,7 @@ Sem entrar na conta, o editor funciona em modo demonstração. Seus projetos fic
 
 ## Preencher os dados da empresa
 
-Depois de entrar, clique em **Empresa** na barra do topo. O painel tem duas partes. Só o dono altera os dados; os outros papéis apenas consultam.
+Depois de entrar, abra o menu **Empresa**, na barra do topo, e clique em **Dados da empresa**. O painel tem duas partes. Só o dono altera os dados; os outros papéis apenas consultam.
 
 1. Em **Identidade**, preencha **Nome da empresa** (obrigatório), **Razão social**, **Telefone**, **E-mail comercial**, **Endereço** e, se quiser, **CPF ou CNPJ**.
 2. Escolha a **Cor principal** da proposta.
@@ -33,20 +33,24 @@ A identidade aparece na proposta e na página que o cliente abre. O padrão come
 
 ## Criar o primeiro projeto
 
-1. Clique em **Novo**, na barra do topo.
+1. Abra o menu **Projeto**, na barra do topo, e clique em **Novo projeto**.
 2. Escreva o **Nome** do projeto.
 3. Em **Começar com**, escolha **Ambiente vazio** ou **Cozinha de exemplo**. O exemplo é bom para conhecer as telas.
 4. Clique em **Criar projeto**.
 5. Na aba **Ambiente**, informe a largura, a profundidade e o pé-direito do cômodo e os dados do cliente.
 6. Na aba **Módulos**, clique no tipo de módulo que você quer, por exemplo **Balcão**.
-7. Clique no módulo na cena 3D ou na lista e ajuste as medidas no painel da direita.
-8. Clique em **Documentos**, na barra do topo, para ver o orçamento, a lista de material e o plano de corte.
+7. Clique no módulo na cena 3D ou na lista e ajuste as medidas em **Propriedades**.
+8. Clique em **Documentos** (na barra do topo; no celular, na barra de baixo) para ver o orçamento, a lista de material e o plano de corte.
 
 O projeto é salvo sozinho, a cada alteração. Os detalhes de cada passo estão em [Ambiente e módulos](ambiente-e-modulos.md).
 
+## Onde ficam os menus
+
+No computador, a barra do topo tem os menus **Projeto**, **Empresa** e o da sua conta. No celular e no tablet, toque no botão **Menu**, o de três riscos, no canto da barra do topo: ele mostra os mesmos grupos.
+
 ## Abrir, duplicar e arquivar projetos
 
-Clique em **Projetos** para ver a lista.
+No menu **Projeto**, clique em **Projetos** para ver a lista.
 
 - **Abrir** troca para o projeto escolhido.
 - **Duplicar o projeto aberto** cria uma cópia para você testar variações.
@@ -56,7 +60,7 @@ Clique em **Projetos** para ver a lista.
 
 ## Guardar uma cópia do projeto
 
-**Exportar projeto** baixa um arquivo `.esquadro.json`. **Importar projeto** abre um arquivo desse tipo. Serve para levar um projeto a outro computador ou guardar uma cópia de segurança. A exportação pede login.
+No menu **Projeto**, **Exportar projeto** baixa um arquivo `.esquadro.json`. **Importar projeto** abre um arquivo desse tipo. Serve para levar um projeto a outro computador ou guardar uma cópia de segurança. A exportação pede login.
 
 ## Desfazer e refazer
 
@@ -64,7 +68,7 @@ Os botões de seta, perto do nome do projeto, desfazem e refazem alterações. N
 
 ## Tema claro ou escuro
 
-O botão com meio círculo, na barra do topo, alterna entre o tema claro e o escuro.
+No menu da sua conta, clique em **Usar tema escuro** ou **Usar tema claro**. Sem login, as opções estão no botão de três pontos. No celular e no tablet, ficam no **Menu**.
 
 ## Próximo passo
 

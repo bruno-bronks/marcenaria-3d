@@ -22,9 +22,9 @@ Na prática:
 
 ## Convidar uma pessoa
 
-Só o dono vê o botão **Equipe**, na barra do topo.
+Só o dono vê a opção **Equipe**, no menu **Empresa** (no celular e no tablet, no **Menu**).
 
-1. Clique em **Equipe**.
+1. Abra o menu **Empresa** e clique em **Equipe**.
 2. Em **Convidar pessoa**, preencha **Nome** e **E-mail**.
 3. Marque os **Papéis** da pessoa.
 4. Clique em **Enviar convite**.
@@ -42,7 +42,7 @@ As mudanças valem no próximo acesso da pessoa, em até 15 minutos. A empresa s
 
 ## Ver o plano
 
-Clique em **Plano**, na barra do topo. O botão aparece para quem está com a conta aberta. O painel mostra:
+Abra o menu **Empresa** e clique em **Plano** (no celular e no tablet, no **Menu**). A opção aparece para quem está com a conta aberta. O painel mostra:
 
 - o plano atual e a situação dele, como **Período de teste**, **Assinatura em dia**, **Pagamento atrasado** ou **Sem plano ativo**;
 - quantos projetos novos a empresa criou no mês, quantas consultas de IA usou e quantas pessoas há na equipe, em relação aos limites;

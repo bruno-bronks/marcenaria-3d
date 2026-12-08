@@ -4,7 +4,7 @@ O plano de corte mostra como as peças dos módulos são arrumadas nas chapas, q
 
 ## Onde ver
 
-1. Clique em **Documentos**, na barra do topo.
+1. Clique em **Documentos** (na barra do topo; no celular, na barra de baixo).
 2. Abra a aba **Plano de corte**.
 
 Para cada material e espessura, o Esquadro desenha as chapas. Cada peça aparece com o seu código e as suas medidas. O número ao lado do título da chapa é o aproveitamento daquela chapa.

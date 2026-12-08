@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Status | Aceita (pedido do Bronks em 2026-12-07) |
-| Versão | 1.0 |
+| Versão | 1.1 |
 | Requisitos | RNF-050, RNF-052 |
 | Plano | [F9](../../14-roadmap/F9-plano.md) |
 
@@ -62,5 +62,17 @@ O editor foi desenhado para telas de 1280 px ou mais. Medido em 2026-12-07, com 
 | T-SPEC-009-05 | axe sem violações nas três faixas, claro e escuro, menus abertos |
 | T-SPEC-009-06 | Painéis da empresa: abrir, salvar, fechar com confirmação e foco |
 
+## 4. Decisões de implementação (F9.1)
+- **D1. A tela é uma coluna da altura da janela.** A barra e os avisos ficam fixos; só o conteúdo abaixo deles rola. Assim nada cobre a barra ou o 3D. Em telas muito baixas, a página inteira rola em vez de espremer o 3D. O CSS está em `apps/web/src/editor.css`.
+- **D2. O aviso de exclusão da conta fica acima da barra.** Menus e gaveta abrem da barra para baixo e nunca o cobrem. Os outros avisos ficam abaixo da barra.
+- **D3. Nada é desmontado ao mudar de faixa.** O CSS esconde os painéis. Na compacta, a folha divide a altura com o 3D, que encolhe e continua mostrando o móvel; com o aparelho deitado, a folha vai para o lado.
+- **D4. O ângulo da câmera se abre em palcos mais altos que largos**, para o ambiente caber. A posição da câmera não muda.
+- **D5. As ferramentas seguem a largura do palco, não a da tela**, porque ele muda com os painéis. Por isso há limites próprios (560, 800 e 960 px) além de 768 e 1200.
+- **D6. As abas dos Documentos aparecem no pé da tela** nas faixas média e ampla. Escolher uma delas rola até o conteúdo.
+- **D7. Na compacta, um painel da empresa aparece sozinho na tela** (Produção, Empresa, Equipe ou Plano), até a F9.2.
+- **D8. Esc fecha uma coisa por vez:** diálogo ou menu, depois a folha, depois a seleção. Delete não apaga módulo com o foco na barra, na navegação, nos documentos ou com um diálogo aberto.
+- **D9. O item "Empresa" passou a se chamar "Dados da empresa"**, para não repetir o nome do menu; "Novo" virou "Novo projeto".
+
 ## Histórico
+- v1.1 (2026-12-07) — F9.1: decisões de implementação.
 - v1.0 (2026-12-07) — Especificação inicial.

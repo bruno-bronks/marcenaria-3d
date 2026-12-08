@@ -44,8 +44,10 @@
 <RevisaoTecnica {editor} />
 
 <style>
-  .item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 6px 4px; cursor: pointer; text-align: left; color: inherit; }
+  .plist li { padding: 1px 0; }
+  .item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px; background: none; border: 0; border-radius: 4px; padding: 6px; cursor: pointer; text-align: left; color: inherit; }
   .item .d { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .item[aria-current="true"] { font-weight: 600; background: var(--surface2); }
+  .item[aria-current="true"] { font-weight: 600; background: var(--surface2); box-shadow: inset 3px 0 var(--pencil); }
+  .item:hover { background: var(--surface2); }
   .vazio { color: var(--muted); padding: 6px 4px; }
 </style>

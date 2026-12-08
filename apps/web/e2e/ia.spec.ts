@@ -199,13 +199,15 @@ test("celular: gerar e aplicar numa tela de 390 px, sem rolagem lateral na pági
   await page.setViewportSize({ width: 390, height: 844 });
   await simular(page);
   await page.goto("/");
+  await page.getByRole("button", { name: "Documentos", exact: true }).click();   // barra inferior (SPEC-009 R8)
   await page.getByRole("tab", { name: "Assistente IA" }).click();
   await pedir(page);
   await expect(page.getByTestId("ia-proposta")).toBeVisible();
   const largura = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth, janela: window.innerWidth }));
   expect(largura.doc).toBeLessThanOrEqual(largura.janela);
   await page.getByRole("button", { name: "Aplicar" }).click();
-  await expect(page.getByRole("button", { name: /Balcão IA/ })).toBeAttached();
+  await page.getByRole("button", { name: "Montar", exact: true }).click();   // a lista de módulos fica na folha Montar
+  await expect(page.getByRole("button", { name: /Balcão IA/ })).toBeVisible();
 });
 
 test("acessibilidade: o painel com a proposta não tem violações (axe)", async ({ page }) => {

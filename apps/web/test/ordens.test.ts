@@ -248,6 +248,7 @@ describe("botão Produção na barra", () => {
 
   it("aparece com login e papel que vê ordens; abre o painel ao clicar", async () => {
     const abrir = await barra({ autenticado: true, papeis: ["producao"] });
+    await fireEvent.click(screen.getByRole("button", { name: "Empresa" }));
     await fireEvent.click(screen.getByRole("button", { name: "Produção" }));
     expect(abrir).toHaveBeenCalled();
   });
@@ -259,6 +260,7 @@ describe("botão Produção na barra", () => {
     ["sem papéis", { autenticado: true }],
   ] as const)("não aparece: %s", async (_n, estado) => {
     await barra(estado as EstadoSessao | null);
+    expect(screen.queryByRole("button", { name: "Empresa" })).toBeNull();   // sem nenhum item, o menu Empresa nem aparece
     expect(screen.queryByRole("button", { name: "Produção" })).toBeNull();
   });
 });

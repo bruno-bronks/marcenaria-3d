@@ -1,6 +1,7 @@
 // F3.4d (SPEC-007 R23): painel Equipe em navegador real, com sessão e API simuladas por page.route.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { escolherNoMenu, itensDoMenu } from "./menus";
 
 type Membro = { id: string; nome: string; email: string; papeis: string[]; situacao: string; voce: boolean };
 
@@ -38,7 +39,7 @@ async function simular(page: Page, papeis: string[]) {
 test("equipe: o dono convida, muda o papel e remove", async ({ page }) => {
   const pedidos = await simular(page, ["dono"]);
   await page.goto("/");
-  await page.getByRole("button", { name: "Equipe" }).click();
+  await escolherNoMenu(page, "Equipe");
   const painel = page.getByRole("region", { name: "Equipe" });
   await expect(painel.getByTestId("membro")).toHaveCount(2);
 
@@ -68,6 +69,5 @@ test("equipe: o dono convida, muda o papel e remove", async ({ page }) => {
 test("projetista não vê o botão Equipe", async ({ page }) => {
   await simular(page, ["projetista"]);
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Projetos" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Equipe" })).toHaveCount(0);
+  expect(await itensDoMenu(page)).not.toContain("Equipe");
 });

@@ -18,7 +18,7 @@ Em outros navegadores de celular, o recurso pode não abrir. Se aparecer a mensa
 
 1. Abra o projeto no celular, com o Chrome (Android) ou o Safari (iPhone).
 2. Se o projeto ainda não tem módulo, adicione um. O botão fica desligado enquanto não houver módulo, e a dica diz "Adicione um módulo ao projeto para vê-lo no seu espaço."
-3. Clique em **Ver no meu espaço**.
+3. Toque em **Ferramentas** e em **Ver no meu espaço**.
 4. Se houver um módulo selecionado, escolha **Projeto inteiro** ou **Só este módulo**.
 5. Espere o aviso "Preparando o modelo…" sumir. A janela **Seu projeto em tamanho real** mostra o modelo em 3D, e você pode girar com o dedo.
 6. Toque no botão **Ver no meu espaço** dentro da janela para abrir a câmera.

@@ -164,7 +164,8 @@ describe("aplicação do padrão em projeto novo", () => {
       const sessao = criarEmpresaSessao(criarEmpresa((async () => resp(200, empresaBase({ configComercial: padrao }))) as unknown as typeof fetch));
       if (carregada) await sessao.carregar();
       const { unmount } = render(BarraTopo, { editor: ed, tema: "light", aoTrocarTema: () => {}, avisar: () => {}, conta: c, empresa: sessao, aoAbrirEmpresa: () => {} });
-      await fireEvent.click(screen.getByRole("button", { name: "Novo" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Projeto" }));
+      await fireEvent.click(screen.getByRole("button", { name: "Novo projeto" }));
       await fireEvent.click(await screen.findByRole("button", { name: "Criar projeto" }));
       expect(ed.projeto.settings.margem).toBe(esperado);
       unmount();
@@ -180,6 +181,7 @@ describe("botão Empresa na barra", () => {
   it.each([["dono"], ["projetista"], ["producao"], ["leitura"]])("aparece com login para %s", async (papel) => {
     const abrir = await montar([papel]);
     await fireEvent.click(screen.getByRole("button", { name: "Empresa" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Dados da empresa" }));
     expect(abrir).toHaveBeenCalled();
   });
   it("não aparece na demonstração", async () => {

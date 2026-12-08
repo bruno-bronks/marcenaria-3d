@@ -3,7 +3,11 @@
   import type { ResumoProjeto } from "../lib/persistencia";
   import { slug } from "../lib/formato";
   import Conta from "./Conta.svelte";
-  import AvisoDemonstracao from "./AvisoDemonstracao.svelte";
+  import Icone from "./Icone.svelte";
+  import ItensConta from "./ItensConta.svelte";
+  import Suspenso from "./Suspenso.svelte";
+  import { faixa } from "../lib/faixa.svelte";
+  import { infoNuvem } from "../lib/status-nuvem";
   import type { Conta as EstadoConta } from "../lib/conta.svelte";
   import type { Sincronizador } from "../lib/sincronizador.svelte";
   import type { ResumoRemoto } from "../lib/nuvem";
@@ -126,37 +130,83 @@
     alvo.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "start" });
     alvo.focus({ preventScroll: true });
   }
+
+  // Menus (SPEC-009 R4–R7): na faixa ampla, menus suspensos; nas outras, uma gaveta modal com os mesmos grupos. A gaveta abre
+  // ABAIXO da barra, para não cobrir a faixa legal da exclusão da conta, que fica acima dela.
+  let cabecalho = $state<HTMLElement>();
+  let gaveta = $state<HTMLDialogElement>();
+  let gavetaAberta = $state(false);
+  let gavetaTopo = $state(0);
+  let importarEl: HTMLInputElement;
+  const temGrupoEmpresa = $derived(veProducao || veEmpresa || veEquipe || (!!aoAbrirPlano && conta.autenticado));
+  const nuvem = $derived(sync ? infoNuvem(conta, sync) : null);
+  const medirBarra = () => { gavetaTopo = Math.max(0, Math.round(cabecalho?.getBoundingClientRect().bottom ?? 0)); };
+  function abrirGaveta() { medirBarra(); gaveta?.showModal(); gavetaAberta = true; }
+  /** Fecha antes de agir: o foco volta ao botão Menu, e um diálogo aberto pela ação também o devolve para lá. */
+  function escolherNaGaveta(acao?: () => unknown) { gaveta?.close(); acao?.(); }
+  $effect(() => { if (faixa.ampla) gavetaAberta = false; });
+
   const data = (t: number) => new Date(t).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 </script>
 
-<header class="top">
-  <div class="brand" aria-label="Esquadro 3D">
+<svelte:window onresize={() => { if (gavetaAberta) medirBarra(); }} />
+
+{#snippet itensProjeto(escolher: (acao?: () => unknown) => void)}
+  <button class="item-menu" type="button" onclick={() => escolher(abrirNovo)}><Icone nome="novo" />Novo projeto</button>
+  <button class="item-menu" type="button" onclick={() => escolher(abrirLista)}><Icone nome="pasta" />Projetos</button>
+  <button class="item-menu" type="button" onclick={() => escolher(exportar)}><Icone nome="exportar" />Exportar projeto</button>
+  <button class="item-menu" type="button" onclick={() => escolher(() => importarEl.click())}><Icone nome="importar" />Importar projeto</button>
+{/snippet}
+{#snippet itensEmpresa(escolher: (acao?: () => unknown) => void)}
+  {#if veProducao}<button class="item-menu" type="button" onclick={() => escolher(aoAbrirProducao)}><Icone nome="producao" />Produção</button>{/if}
+  {#if veEmpresa}<button class="item-menu" type="button" onclick={() => escolher(aoAbrirEmpresa)}><Icone nome="empresa" />Dados da empresa</button>{/if}
+  {#if veEquipe}<button class="item-menu" type="button" onclick={() => escolher(aoAbrirEquipe)}><Icone nome="equipe" />Equipe</button>{/if}
+  {#if aoAbrirPlano && conta.autenticado}<button class="item-menu" type="button" onclick={() => escolher(aoAbrirPlano)}><Icone nome="plano" />Plano</button>{/if}
+{/snippet}
+
+<header class="top" bind:this={cabecalho}>
+  <div class="brand" role="img" aria-label="Esquadro 3D">
     <svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 3h6v14h14v6H3z" fill="var(--pencil)"/><path d="M3 3h6v14h14v6H3z" fill="none" stroke="var(--ink)" stroke-width="1.4"/><path d="M5 7h2M5 10h2M5 13h2M12 19v2M15 19v2M18 19v2" stroke="var(--ink)" stroke-width="1.2"/></svg>
-    Esquadro
+    <span class="marca" aria-hidden="true">Esquadro</span>
   </div>
-  <label class="sr" for="nomeProjeto">Nome do projeto</label>
-  <input id="nomeProjeto" class="projname" value={editor.projeto.name} onchange={(e) => editor.renomear(e.currentTarget.value)} />
-  {#if sync}<StatusNuvem {conta} {sync} />{/if}
-  <button class="btn ghost" type="button" disabled={!editor.podeDesfazer} onclick={() => editor.desfazer()} title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button>
-  <button class="btn ghost" type="button" disabled={!editor.podeRefazer} onclick={() => editor.refazer()} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">↷</button>
+  <div class="titulo">
+    <label class="sr" for="nomeProjeto">Nome do projeto</label>
+    <input id="nomeProjeto" class="projname" value={editor.projeto.name} onchange={(e) => editor.renomear(e.currentTarget.value)} />
+    {#if sync}<StatusNuvem {conta} {sync} />{/if}
+  </div>
+  <div class="historico">
+    <button class="btn ghost so-icone" type="button" disabled={!editor.podeDesfazer} onclick={() => editor.desfazer()} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><Icone nome="desfazer" tamanho={20} /></button>
+    <button class="btn ghost so-icone" type="button" disabled={!editor.podeRefazer} onclick={() => editor.refazer()} title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer"><Icone nome="refazer" tamanho={20} /></button>
+  </div>
   <span class="sp"></span>
-  <button class="btn" type="button" onclick={irParaDocumentos} title="Orçamento, lista de material, plano de corte, arquivos e etiquetas">Documentos</button>
-  {#if veProducao}<button class="btn" type="button" onclick={aoAbrirProducao} title="Fila de ordens de produção das propostas aprovadas">Produção</button>{/if}
-  {#if veEmpresa}<button class="btn" type="button" onclick={aoAbrirEmpresa} title="Perfil, logo e padrão comercial da empresa">Empresa</button>{/if}
-  {#if veEquipe}<button class="btn" type="button" onclick={aoAbrirEquipe} title="Convidar pessoas e definir os papéis da equipe">Equipe</button>{/if}
-  {#if aoAbrirPlano && conta.autenticado}<button class="btn" type="button" onclick={aoAbrirPlano} title="Plano da empresa, limites e uso">Plano</button>{/if}
-  <button class="btn" type="button" onclick={abrirNovo}>Novo</button>
-  <button class="btn" type="button" onclick={abrirLista}>Projetos</button>
-  <button class="btn" type="button" onclick={exportar}>Exportar projeto</button>
-  <label class="btn" for="importarArquivo">Importar projeto<input id="importarArquivo" class="sr" type="file" accept=".json,application/json" onchange={importar} /></label>
-  <a class="btn ghost" href="/ajuda" target="_blank" rel="noopener" title="Guias passo a passo do Esquadro (abre em nova aba)">Ajuda<span class="sr"> (abre em nova aba)</span></a>
-  <button class="btn ghost" type="button" onclick={aoTrocarTema} aria-label="Alternar tema claro ou escuro" aria-pressed={tema === "dark"}>◐</button>
-  <Conta {conta} {avisar} />
-  <AvisoDemonstracao {conta} />
+  <button class="btn docs-barra" type="button" onclick={irParaDocumentos} title="Orçamento, lista de material, plano de corte, arquivos e etiquetas"><Icone nome="documento" />Documentos</button>
+  {#if faixa.ampla}
+    <Suspenso id="menu-projeto" rotulo="Projeto" itens={itensProjeto} />
+    {#if temGrupoEmpresa}<Suspenso id="menu-empresa" rotulo="Empresa" itens={itensEmpresa} />{/if}
+  {/if}
+  <Conta {conta} {avisar} {tema} {aoTrocarTema} sessaoExpirada={conta.autenticado && sync?.situacao === "sessao-expirada"} />
+  {#if !faixa.ampla}
+    <button class="btn ghost menu-barra" type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={gavetaAberta} onclick={abrirGaveta}><Icone nome="menu" tamanho={24} /></button>
+  {/if}
 </header>
+<input bind:this={importarEl} id="importarArquivo" type="file" hidden aria-label="Arquivo do projeto" accept=".json,application/json" onchange={importar} />
+
+{#if !faixa.ampla}
+  <!-- Toque no fundo: o alvo do evento é o próprio <dialog>. Esc e foco preso são do navegador. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <dialog class="gaveta" bind:this={gaveta} aria-labelledby="tituloGaveta" style:--gaveta-topo="{gavetaTopo}px" onclose={() => (gavetaAberta = false)} onclick={(e) => { if (e.target === gaveta) gaveta?.close(); }}>
+    <div class="gaveta-corpo">
+      <div class="gaveta-cab"><h2 id="tituloGaveta">Menu</h2><button class="btn ghost so-icone" type="button" aria-label="Fechar menu" onclick={() => gaveta?.close()}><Icone nome="fechar" tamanho={20} /></button></div>
+      {#if nuvem}<p class="gaveta-nuvem"><b>{nuvem.texto}.</b> {nuvem.dica}</p>{/if}
+      <section aria-labelledby="gav-projeto"><h3 id="gav-projeto">Projeto</h3>{@render itensProjeto(escolherNaGaveta)}</section>
+      {#if temGrupoEmpresa}<section aria-labelledby="gav-empresa"><h3 id="gav-empresa">Empresa</h3>{@render itensEmpresa(escolherNaGaveta)}</section>{/if}
+      <section aria-labelledby="gav-conta"><h3 id="gav-conta">{conta.autenticado ? "Conta" : "Conta e ajuda"}</h3><ItensConta {conta} {tema} {aoTrocarTema} escolher={escolherNaGaveta} /></section>
+    </div>
+  </dialog>
+{/if}
 
 <dialog bind:this={dlgEntrar} aria-labelledby="tituloEntrar">
-  <div class="dh"><h2 id="tituloEntrar">Entre para exportar</h2><button class="btn ghost" type="button" aria-label="Fechar" onclick={() => dlgEntrar.close()}>✕</button></div>
+  <div class="dh"><h2 id="tituloEntrar">Entre para exportar</h2><button class="btn ghost so-icone" type="button" aria-label="Fechar" onclick={() => dlgEntrar.close()}><Icone nome="fechar" tamanho={20} /></button></div>
   <div class="db"><p>Exportar o projeto é para quem tem conta no Esquadro. Entre para exportar e guardar seus projetos na nuvem. O que você fez até agora continua salvo neste navegador. Ainda não tem conta? <a href="/cadastro">Criar conta da marcenaria</a>.</p></div>
   <div class="df">
     <button class="btn" type="button" onclick={() => dlgEntrar.close()}>Agora não</button>
@@ -165,7 +215,7 @@
 </dialog>
 
 <dialog bind:this={dlgNovo} aria-labelledby="tituloNovo">
-  <div class="dh"><h2 id="tituloNovo">Novo projeto</h2><button class="btn ghost" type="button" aria-label="Fechar" onclick={() => dlgNovo.close()}>✕</button></div>
+  <div class="dh"><h2 id="tituloNovo">Novo projeto</h2><button class="btn ghost so-icone" type="button" aria-label="Fechar" onclick={() => dlgNovo.close()}><Icone nome="fechar" tamanho={20} /></button></div>
   <div class="db stack">
     <div><label class="lab" for="npNome">Nome</label><input id="npNome" class="inp" bind:value={novoNome} /></div>
     <div><label class="lab" for="npBase">Começar com</label>
@@ -175,9 +225,9 @@
 </dialog>
 
 <dialog bind:this={dlgProjetos} aria-labelledby="tituloProjetos">
-  <div class="dh"><h2 id="tituloProjetos">Projetos</h2><button class="btn ghost" type="button" aria-label="Fechar" onclick={() => dlgProjetos.close()}>✕</button></div>
+  <div class="dh"><h2 id="tituloProjetos">Projetos</h2><button class="btn ghost so-icone" type="button" aria-label="Fechar" onclick={() => dlgProjetos.close()}><Icone nome="fechar" tamanho={20} /></button></div>
   <div class="db">
-    <h3 class="sec">Neste navegador</h3>
+    <h3 class="sub-lista">Neste navegador</h3>
     <ul class="lista" aria-label="Projetos neste navegador">
       {#each projetos as p (p.id)}
         <li>
@@ -191,7 +241,7 @@
       {/each}
     </ul>
     {#if conta.autenticado}
-      <h3 class="sec">Na nuvem, ainda não neste navegador</h3>
+      <h3 class="sub-lista">Na nuvem, ainda não neste navegador</h3>
       {#if carregandoNuvem}
         <p class="vazio">Consultando a nuvem…</p>
       {:else if soNaNuvem.length}
@@ -207,7 +257,7 @@
         <p class="vazio">Todos os seus projetos da nuvem já estão neste navegador.</p>
       {/if}
       {#if arquivados.length}
-        <h3 class="sec">Arquivados</h3>
+        <h3 class="sub-lista">Arquivados</h3>
         <ul class="lista" aria-label="Projetos arquivados">
           {#each arquivados as p (p.id)}
             <li>
@@ -225,16 +275,38 @@
 </dialog>
 
 <style>
-  a.btn { color: inherit; text-decoration: none; }
-  .sec { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 4px 0 8px; }
-  .sec + .lista { margin-bottom: 14px; }
+  .sub-lista { font-size: 15px; color: var(--muted); margin: 8px 0; }
+  .sub-lista + .lista { margin-bottom: 14px; }
   .vazio { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
-  .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-  .lista li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .lista { list-style: none; margin: 0; padding: 0; }
+  .lista li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .lista li > div { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
   .lista small { display: block; color: var(--muted); font-size: 12px; }
-  dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 0; width: min(560px, 94vw); }
-  dialog::backdrop { background: rgba(0, 0, 0, .35); }
-  .dh, .df { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; }
-  .db { padding: 6px 14px 12px; max-height: 60vh; overflow: auto; }
-  .df { justify-content: flex-end; border-top: 1px solid var(--line); }
+  @media (min-width: 768px) { .lista li > div { flex: 1 1 0; } }
+
+  .so-icone { justify-content: center; min-width: 38px; min-height: 38px; padding: 0; }
+  .historico { display: flex; flex: none; }
+  .docs-barra, .marca { display: none; }
+  .titulo { position: relative; flex: 1 1 0; min-width: 0; display: flex; }
+  .menu-barra { flex: none; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; }
+  @media (min-width: 768px) {
+    .marca { display: inline; }
+    .docs-barra { display: inline-flex; flex: none; min-height: 38px; }
+    .titulo { flex: 0 1 auto; gap: 10px; align-items: center; }
+  }
+
+  .gaveta { position: fixed; inset: var(--gaveta-topo) 0 0 auto; margin: 0; width: min(320px, 88vw); max-width: none; height: auto; max-height: none; overflow: auto;
+    border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: 0 0 0 100vmax rgba(10, 15, 16, .45); clip-path: inset(0 0 0 -100vw); }
+  .gaveta::backdrop { background: transparent; }
+  .gaveta[open] { animation: gaveta .16s ease-out; }
+  @keyframes gaveta { from { translate: 24px 0; opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .gaveta[open] { animation: none; } }
+  .gaveta-corpo { min-height: 100%; padding: 0 8px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .gaveta-cab { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 6px 0 6px 10px; background: var(--surface); }
+  .gaveta-cab h2 { font-size: 20px; }
+  .gaveta-nuvem { margin: 0 2px 4px; padding: 8px 10px; border-radius: 6px; background: var(--surface2); font-size: 13px; color: var(--muted); }
+  .gaveta-nuvem b { color: var(--ink); }
+  .gaveta section { padding: 8px 0; border-top: 1px solid var(--line); }
+  .gaveta-nuvem + section { margin-top: 8px; }
+  .gaveta h3 { padding: 2px 10px 4px; font-size: 14px; color: var(--muted); }
 </style>

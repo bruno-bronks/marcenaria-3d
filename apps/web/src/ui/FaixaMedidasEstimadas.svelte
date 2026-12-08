@@ -51,8 +51,9 @@
 </dialog>
 
 <style>
-  .faixa { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; font-size: 14px;
-    background: var(--surface); border-bottom: 2px solid var(--danger); color: var(--ink); text-align: center; }
+  .faixa { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 6px 12px; font-size: 13px; line-height: 1.35;
+    background: var(--surface); border-bottom: 2px solid var(--danger); color: var(--ink); }
+  @media (min-width: 768px) { .faixa { flex-wrap: nowrap; padding: 6px 16px; font-size: 14px; } .faixa .btn { flex: none; } }
   dialog { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 0; width: min(520px, 94vw); }
   dialog::backdrop { background: rgba(0, 0, 0, .35); }
   .dlg { padding: 16px 18px; display: grid; gap: 10px; }

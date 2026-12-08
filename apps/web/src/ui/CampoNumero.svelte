@@ -15,7 +15,7 @@
 <div>
   <label class="lab" for={id}>{rotulo}</label>
   <div class="num">
-    <input {id} type="number" value={valor} step={passo} {min} {max} onchange={confirmar} />
+    <input {id} type="number" inputmode="decimal" value={valor} step={passo} {min} {max} onchange={confirmar} />
     <span>{unidade}</span>
   </div>
 </div>

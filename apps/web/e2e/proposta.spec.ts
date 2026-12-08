@@ -54,7 +54,7 @@ test("cliente abre o link, vê o total, aprova pelo diálogo e vê o resultado (
   await expect(page.getByRole("region", { name: "Visualização 3D do projeto" }).locator("canvas")).toBeVisible();
   await expect(page.getByText(/Não foi possível (mostrar|carregar|desenhar) o 3D/)).toHaveCount(0);
   // Só a página pública: nada do editor.
-  await expect(page.getByRole("button", { name: "Projetos" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Projeto", exact: true })).toHaveCount(0);
 
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
@@ -89,5 +89,5 @@ test("link desconhecido: mensagem de proposta não encontrada", async ({ page })
   await simularApi(page, { status: 404, corpo: { codigo: "PROPOSTA_NAO_ENCONTRADA" } });
   await page.goto(`/p/o/${TOKEN}`);
   await expect(page.getByText("Proposta não encontrada. Confira o link recebido.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Projetos" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Projeto", exact: true })).toHaveCount(0);
 });

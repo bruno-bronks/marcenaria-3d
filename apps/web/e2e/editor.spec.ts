@@ -1,6 +1,7 @@
 // E2E da F2.1 em navegador real: WebGL, Web Worker, IndexedDB e service worker de verdade.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { editorPronto } from "./menus";
 
 const total = (page: Page) => page.getByTestId("total").textContent();
 
@@ -20,7 +21,7 @@ async function cenaDesenhada(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Projetos" })).toBeVisible();
+  await editorPronto(page);
 });
 
 test("UC-01: abre com o projeto de exemplo, cena 3D desenhada e orçamento calculado no worker", async ({ page }) => {

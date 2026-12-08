@@ -4,6 +4,7 @@
   import type { Editor } from "../lib/editor.svelte";
   import { brl, medidas } from "../lib/formato";
   import CampoNumero from "./CampoNumero.svelte";
+  import Icone from "./Icone.svelte";
   import Contador from "./Contador.svelte";
   import AvisosEstruturais from "./AvisosEstruturais.svelte";
   import { camposDeUso, opcoesUso, temUso } from "../lib/estrutura";
@@ -22,16 +23,27 @@
   const BORDAS = ["C1", "C2", "L1", "L2"] as const;
 </script>
 
-<div class="sec insp-head">
-  {#if m}
+{#if m}
+  <div class="sec cab-modulo">
     <label class="sr" for="nomeMod">Nome do módulo</label>
-    <input id="nomeMod" class="inp" value={m.nome} onchange={(e) => alterar({ nome: e.currentTarget.value })} />
-    <p class="hint">{TIPOS_MODULO[m.type].nome} · {medidas(m.w, m.h, m.d)} · {brl(valorModulo)}</p>
-  {:else}
-    <h3>Projeto</h3>
-    <p class="insp-empty">Selecione um módulo na cena ou na lista para editar medidas, composição, materiais e peças.</p>
-  {/if}
-</div>
+    <input id="nomeMod" class="nome-modulo" value={m.nome} onchange={(e) => alterar({ nome: e.currentTarget.value })} />
+    <p class="hint">{TIPOS_MODULO[m.type].nome} · {medidas(m.w, m.h, m.d)}</p>
+    <p class="valor">{brl(valorModulo)}</p>
+  </div>
+{:else}
+  <div class="sem-selecao">
+    <span class="desenho"><Icone nome="selecionar" tamanho={40} /></span>
+    <h3>Nenhum módulo selecionado</h3>
+    <p>Selecione um módulo na cena ou na lista para editar medidas, composição, materiais e peças.</p>
+    {#if editor.projeto.modules.length && editor.resultado}
+      <dl class="resumo">
+        <div><dt>Módulos</dt><dd>{editor.projeto.modules.length}</dd></div>
+        <div><dt>Peças</dt><dd>{editor.resultado.pecas.length}</dd></div>
+        <div><dt>Preço de venda</dt><dd>{brl(editor.resultado.total)}</dd></div>
+      </dl>
+    {/if}
+  </div>
+{/if}
 
 {#if m}
   <div class="sec">
@@ -162,7 +174,21 @@
 {/if}
 
 <style>
-  .parts { list-style: none; margin: 0; padding: 0; max-height: 32vh; overflow: auto; }
+  .cab-modulo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: baseline; }
+  .cab-modulo .hint { margin: 0 0 0 5px; }
+  .nome-modulo { grid-column: 1 / -1; width: calc(100% + 5px); margin-left: -1px; padding: 3px 5px; border: 1px solid transparent; border-radius: 4px; background: transparent; font-family: "Barlow Condensed", sans-serif; font-size: 21px; font-weight: 600; text-overflow: ellipsis; }
+  .nome-modulo:hover, .nome-modulo:focus { border-color: var(--line); background: var(--surface2); }
+  .valor { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sem-selecao { padding: 28px 20px; text-align: center; color: var(--muted); }
+  .sem-selecao h3 { color: var(--ink); font-size: 19px; margin: 8px 0 4px; }
+  .sem-selecao p { margin: 0 auto; max-width: 32ch; font-size: 14px; }
+  .desenho { display: inline-block; }
+  .resumo { margin: 24px 0 0; border-top: 1px solid var(--line); text-align: left; }
+  .resumo div { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .resumo dd { margin: 0; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .parts { list-style: none; margin: 0; padding: 0; }
+  @media (min-width: 1200px) { .parts { max-height: 32vh; overflow: auto; } }
+  .parts li { display: block; padding: 0; }   /* a grade global de .parts li espremia o botão na coluna de 12 px */
   .item { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 4px; cursor: pointer; text-align: left; color: inherit; font-size: 13px; }
   .item .d { margin-left: auto; color: var(--muted); opacity: 1; font-variant-numeric: tabular-nums; }   /* sobrepõe .parts li .d { opacity: .8 }, que reprovava o contraste (axe) */
   .item[aria-current="true"] { background: var(--surface2); font-weight: 600; }

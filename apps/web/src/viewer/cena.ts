@@ -344,7 +344,12 @@ export class Cena {
     const pai = this.canvas.parentElement ?? this.canvas;
     const w = Math.max(1, pai.clientWidth), h = Math.max(1, pai.clientHeight);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.camera.aspect = w / h;
+    // Palco mais alto que largo (celular em pé): abre o ângulo para o ambiente caber na largura. A câmera não sai do lugar.
+    const abertura = Math.min(1.5, Math.max(1, 0.8 / this.camera.aspect));
+    this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(22.5)) * abertura));
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);   // mudar o tamanho apaga o canvas: desenha já, sem um quadro em branco
     this.pedirQuadro();
   }
 

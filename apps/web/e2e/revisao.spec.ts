@@ -211,6 +211,7 @@ test("celular: revisar numa tela de 390 px, sem rolagem lateral na página", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await simular(page);
   await page.goto("/");
+  await page.getByRole("button", { name: "Documentos", exact: true }).click();   // barra inferior (SPEC-009 R8)
   await page.getByRole("tab", { name: "Assistente IA" }).click();
   await botaoRevisar(page).click();
   await expect(page.getByTestId("rev-resultado")).toBeVisible();
