@@ -64,7 +64,7 @@ Formato baseado em cenários de atributo de qualidade (fonte → estímulo → a
 |---|---|---|---|
 | RNF-050 | Acessibilidade | WCAG 2.2 AA nos fluxos fora do canvas 3D; canvas com alternativa em lista navegável | axe-core no Playwright |
 | RNF-051 | Idioma | pt-BR completo, com strings externalizadas (pronto para i18n) | Lint de strings |
-| RNF-052 | Responsivo | Editor utilizável em ≥ 1280 px; proposta e aprovação do cliente em ≥ 360 px | Testes visuais |
+| RNF-052 | Responsivo | Todo o sistema, inclusive o editor, utilizável em ≥ 360 px, sem rolagem lateral em ≥ 320 px (SPEC-009) | Playwright por faixa de largura |
 | RNF-053 | Offline | Editor carrega e funciona sem rede após o primeiro acesso | Teste Playwright com rede desligada |
 
 ## Observabilidade

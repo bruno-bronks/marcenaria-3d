@@ -1,0 +1,14 @@
+# F9 — Experiência e responsividade (plano)
+
+| Campo | Valor |
+|---|---|
+| Status | Em andamento (pedido do Bronks em 2026-12-07) |
+| Especificação | [SPEC-009](../02-spec-driven/specs/SPEC-009-experiencia-e-responsividade.md) |
+| Quem executa | Agente `designer-ux`, com a skill `ux-esquadro` |
+| Critério de saída | T-SPEC-009-01 a 06 verdes e conferência do Bronks no celular dele |
+
+| Incremento | Entrega | Requisitos |
+|---|---|---|
+| F9.1 — Menus e editor | Barra de uma linha, menus responsivos, editor nas três faixas, ferramentas do 3D | R1–R12, R16 e R18 no editor |
+| F9.2 — Painéis e documentos | Produção, Empresa, Equipe e Plano sobre o editor; orçamento, tabelas e plano de corte no celular | R13, R14, R17 |
+| F9.3 — Páginas e acabamento | Cadastro, proposta, ajuda; primeiro uso; revisão visual final | R15, R17, R18 |

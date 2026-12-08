@@ -14,6 +14,8 @@ Para delegar tarefas de código, use a skill **roteador-modelos** (`.claude/skil
 | médio | `executor-medio` | Sonnet |
 | complexo | `executor-complexo` | Opus |
 
+Interface, usabilidade e responsividade em `apps/web` vão para o agente **`designer-ux`** (Opus), com a skill **ux-esquadro** (`.claude/skills/ux-esquadro/`). O Bronks pediu esse agente em 2026-12-07.
+
 O usuário autorizou o uso desses subagentes para executar tarefas classificadas pelo roteador. Quem chama sempre revisa o diff, roda as suítes e faz o commit; os executores não fazem commit, deploy nem acessam a VPS.
 
 ## Comandos
